@@ -1,0 +1,79 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  Index,
+} from 'typeorm';
+
+/**
+ * Audit Log Entity
+ *
+ * Maps to the `audit_logs` table (per backend.md Section 6.1).
+ * Immutable — no updates, no deletes.
+ * Records every user action with before/after snapshots.
+ */
+export enum AuditActionType {
+  LOGIN = 'login',
+  GENERATE = 'generate',
+  APPROVE = 'approve',
+  REJECT = 'reject',
+  EDIT = 'edit',
+  REGENERATE = 'regenerate',
+  EXPORT = 'export',
+  CONFIG_CHANGE = 'config_change',
+  USER_CREATE = 'user_create',
+  USER_UPDATE = 'user_update',
+  PARSE = 'parse',
+}
+
+export enum AuditEntityType {
+  TEST_CASE = 'test_case',
+  TEST_STEP = 'test_step',
+  JIRA_TICKET = 'jira_ticket',
+  USER = 'user',
+  SETTINGS = 'settings',
+  EXPORT = 'export',
+}
+
+@Entity('audit_logs')
+export class AuditLog {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Index()
+  @Column({ type: 'uuid', name: 'user_id' })
+  userId!: string;
+
+  @Column({ type: 'varchar', length: 50, name: 'user_role' })
+  userRole!: string;
+
+  @Index()
+  @Column({ type: 'enum', enum: AuditActionType, name: 'action_type' })
+  actionType!: AuditActionType;
+
+  @Index()
+  @Column({ type: 'enum', enum: AuditEntityType, name: 'entity_type' })
+  entityType!: AuditEntityType;
+
+  @Column({ type: 'uuid', nullable: true, name: 'entity_id' })
+  entityId!: string | null;
+
+  @Column({ type: 'jsonb', nullable: true, name: 'before_snapshot' })
+  beforeSnapshot!: Record<string, any> | null;
+
+  @Column({ type: 'jsonb', nullable: true, name: 'after_snapshot' })
+  afterSnapshot!: Record<string, any> | null;
+
+  @Column({ type: 'varchar', length: 45, nullable: true, name: 'ip_address' })
+  ipAddress!: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true, name: 'user_agent' })
+  userAgent!: string | null;
+
+  @Index()
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt!: Date;
+
+  // No updated_at — immutable, no deletes
+}

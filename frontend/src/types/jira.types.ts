@@ -1,0 +1,169 @@
+/**
+ * Jira ticket and project related types
+ */
+
+export type JiraTicketStatus =
+  | 'new'
+  | 'updated'
+  | 'parsing'
+  | 'ready_for_generation'
+  | 'generation_queued'
+  | 'generating'
+  | 'completed'
+  | 'skipped';
+
+export interface JiraProject {
+  id: string;
+  projectKey: string;
+  projectName: string;
+  jiraUrl?: string;
+  pollingEnabled: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface JiraTicket {
+  id: string;
+  jiraKey: string;
+  summary: string;
+  description?: string;
+  projectKey: string;
+  jiraId?: string;
+  status: JiraTicketStatus;
+  priority: string;
+  assignee?: string;
+  reporter?: string;
+  module?: string;
+  acceptanceCriteria?: string[];
+  storyPoints?: number;
+  issueType?: string;
+  labels?: string[];
+  customFields?: Record<string, unknown>;
+  fetchedAt: string;
+  updatedAt: string;
+  externalUrl?: string;
+  jiraStatus?: string;
+  rawContent?: Record<string, unknown>;
+  parsedFields?: {
+    storyId?: string;
+    title?: string;
+    module?: string;
+    description?: string;
+    acceptanceCriteria?: string[];
+  };
+}
+
+export interface JiraComment {
+  author: { name: string; avatarUrl?: string };
+  created: string;
+  body: string;
+}
+
+export interface JiraAttachment {
+  filename: string;
+  url: string;
+  size: number;
+}
+
+export interface TicketFilters {
+  search?: string;
+  projectKey?: string;
+  status?: JiraTicketStatus;
+  priority?: string;
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  limit?: number;
+  pageSize?: number;
+}
+
+export interface JiraTicketStats {
+  total: number;
+  ready: number;
+  new: number;
+  generated: number;
+  inProgress: number;
+  failed: number;
+  lastSyncedAt: string | null;
+  lastSyncedBy: string | null;
+}
+
+export interface TicketDetail extends JiraTicket {
+  parseResults?: {
+    module: string;
+    acceptanceCriteria: string[];
+    storyPoints: number;
+  };
+  generationHistory?: {
+    jobId: string;
+    generatedAt: string;
+    testCaseCount: number;
+  }[];
+}
+
+export interface JiraWebhookPayload {
+  issue: {
+    id: string;
+    key: string;
+    fields: {
+      summary: string;
+      description: string;
+      project: { key: string };
+      status: { name: string };
+      priority: { name: string };
+      assignee: { emailAddress: string } | null;
+      reporter: { emailAddress: string } | null;
+    };
+  };
+  changelog?: {
+    items: Array<{
+      field: string;
+      fromString: string;
+      toString: string;
+    }>;
+  };
+}
+
+export interface AddProjectPayload {
+  projectKey: string;
+  projectName: string;
+  jiraUrl?: string;
+  pollingEnabled?: boolean;
+}
+
+// ─── Webhook Types ───────────────────────────────────────
+
+export type JiraWebhookEvent =
+  | 'jira:issue_created'
+  | 'jira:issue_updated'
+  | 'jira:issue_deleted'
+  | 'jira:sprint_started'
+  | 'jira:sprint_closed';
+
+export interface JiraWebhookRegistration {
+  id: string;
+  name: string;
+  callbackUrl: string;
+  events: JiraWebhookEvent[];
+  projectKey: string | null;
+  active: boolean;
+  secret: string;
+  triggerCount: number;
+  lastTriggeredAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RegisterWebhookPayload {
+  name: string;
+  events: JiraWebhookEvent[];
+  projectKey?: string;
+}
+
+export interface UpdateWebhookPayload {
+  name?: string;
+  events?: JiraWebhookEvent[];
+  active?: boolean;
+  projectKey?: string;
+}

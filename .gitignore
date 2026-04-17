@@ -1,0 +1,20 @@
+node_modules
+.playwright-mcp
+docker-build.log
+
+# backend build/runtime output
+backend/node_modules/
+backend/dist/
+backend/.env
+
+# frontend build/runtime output
+frontend/node_modules/
+frontend/dist/
+frontend/.env.development
+frontend/.env.production
+
+# editor and OS artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

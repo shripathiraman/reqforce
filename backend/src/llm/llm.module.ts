@@ -1,0 +1,66 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { LlmService } from './llm.service';
+import { OpenAIProvider } from './providers/openai.provider';
+import { GroqProvider } from './providers/groq.provider';
+import { TokenTrackerService } from './token-tracker.service';
+import { BudgetManagerService } from './budget-manager.service';
+import { TokenUsage } from './entities/token-usage.entity';
+import { SettingsModule } from '../settings/settings.module';
+import { forwardRef } from '@nestjs/common';
+
+/**
+ * LLM Module
+ *
+ * Wires provider API keys dynamically from the primary/fallback config.
+ * If a provider is used as primary, it gets PRIMARY_API_KEY.
+ * If it's used as fallback, it gets FALLBACK_API_KEY.
+ * If a provider is used as both (primary === fallback), primary key is used.
+ */
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([TokenUsage]),
+    ConfigModule,
+    forwardRef(() => SettingsModule),
+  ],
+  providers: [
+    // Inject the correct API key for OpenAI based on its role (primary or fallback)
+    {
+      provide: 'OPENAI_API_KEY',
+      useFactory: (configService: ConfigService) => {
+        const primaryProvider = configService.get<string>('llm.primary.provider', 'groq');
+        if (primaryProvider === 'openai') {
+          return configService.get<string>('llm.primary.apiKey', '');
+        }
+        return configService.get<string>('llm.fallback.apiKey', '');
+      },
+      inject: [ConfigService],
+    },
+    // Inject the correct API key for Groq based on its role (primary or fallback)
+    {
+      provide: 'GROQ_API_KEY',
+      useFactory: (configService: ConfigService) => {
+        const primaryProvider = configService.get<string>('llm.primary.provider', 'groq');
+        if (primaryProvider === 'groq') {
+          return configService.get<string>('llm.primary.apiKey', '');
+        }
+        return configService.get<string>('llm.fallback.apiKey', '');
+      },
+      inject: [ConfigService],
+    },
+    LlmService,
+    OpenAIProvider,
+    GroqProvider,
+    TokenTrackerService,
+    BudgetManagerService,
+  ],
+  exports: [
+    LlmService,
+    TokenTrackerService,
+    BudgetManagerService,
+    OpenAIProvider,
+    GroqProvider,
+  ],
+})
+export class LlmModule {}

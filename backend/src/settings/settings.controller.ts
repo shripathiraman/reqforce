@@ -1,0 +1,118 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Body,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiBody,
+} from '@nestjs/swagger';
+import { SettingsService } from './settings.service';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import {
+  UpdateLlmSettingsDto,
+  LlmSettingsResponseDto,
+  TestLlmConnectionDto,
+  TestLlmConnectionResponseDto,
+  UpdateBudgetSettingsDto,
+  BudgetSettingsResponseDto,
+  BudgetUsageResponseDto,
+  DetailedBudgetUsageResponseDto,
+} from './dto/settings.dto';
+
+@ApiTags('settings')
+@ApiBearerAuth('bearer')
+@Controller('settings')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
+export class SettingsController {
+  constructor(private readonly settingsService: SettingsService) {}
+
+  @Get('llm')
+  @ApiOperation({ summary: 'Get LLM configuration (merged settings)', description: 'Returns the currently active LLM provider and model configuration. Settings are merged from environment defaults and database overrides. Includes provider name, model, temperature, max tokens, and API key status (masked). Admin-only.' })
+  @ApiResponse({ status: 200, description: 'Current LLM settings', type: LlmSettingsResponseDto })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
+  async getLlmSettings() {
+    return this.settingsService.getLlmSettings();
+  }
+
+  @Patch('llm')
+  @ApiOperation({ summary: 'Update LLM provider and model settings', description: 'Updates the LLM provider configuration stored in the database. Changes take effect immediately for new generation jobs. Supports switching between OpenAI, Anthropic, Google, and Azure OpenAI providers. Admin-only.' })
+  @ApiBody({ type: UpdateLlmSettingsDto })
+  @ApiResponse({ status: 200, description: 'LLM settings updated', type: LlmSettingsResponseDto })
+  @ApiResponse({ status: 400, description: 'Validation error (invalid provider, temperature, or token limits)' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
+  async updateLlmSettings(
+    @Body() dto: UpdateLlmSettingsDto,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.settingsService.updateLlmSettings(dto, userId);
+  }
+
+  @Post('llm/test-connection')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Test LLM provider API key', description: 'Validates an API key by sending a lightweight request to the specified LLM provider. Returns success/failure status. Admin-only.' })
+  @ApiBody({ type: TestLlmConnectionDto })
+  @ApiResponse({ status: 200, description: 'Connection test result', type: TestLlmConnectionResponseDto })
+  @ApiResponse({ status: 400, description: 'Validation error (unsupported provider)' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
+  async testLlmConnection(@Body() dto: TestLlmConnectionDto) {
+    return this.settingsService.testLlmConnection(dto.provider, dto.apiKey);
+  }
+
+  @Post('llm/reset')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reset LLM settings to factory defaults', description: 'Deletes all database overrides for LLM configuration, reverting to environment variable defaults. Admin-only.' })
+  @ApiResponse({ status: 200, description: 'LLM settings reset to defaults', type: LlmSettingsResponseDto })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
+  async resetLlmSettings(@CurrentUser('sub') userId: string) {
+    return this.settingsService.resetLlmSettings(userId);
+  }
+
+  @Get('budget')
+  @ApiOperation({ summary: 'Get budget configuration', description: 'Returns the current budget limits and threshold percentages. Budget can be configured as monthly dollar limits with warning and critical thresholds. Admin-only.' })
+  @ApiResponse({ status: 200, description: 'Current budget settings', type: BudgetSettingsResponseDto })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
+  async getBudgetSettings() {
+    return this.settingsService.getBudgetSettings();
+  }
+
+  @Patch('budget')
+  @ApiOperation({ summary: 'Update budget allocation and thresholds', description: 'Updates the monthly budget limit and notification thresholds. When usage crosses a threshold, notifications are sent to admin users. Admin-only.' })
+  @ApiBody({ type: UpdateBudgetSettingsDto })
+  @ApiResponse({ status: 200, description: 'Budget settings updated', type: BudgetSettingsResponseDto })
+  @ApiResponse({ status: 400, description: 'Validation error (negative budget, threshold out of range)' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
+  async updateBudgetSettings(
+    @Body() dto: UpdateBudgetSettingsDto,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.settingsService.updateBudgetSettings(dto, userId);
+  }
+
+  @Get('budget/usage')
+  @ApiOperation({ summary: 'Get current budget usage vs limits', description: 'Returns real-time budget consumption data including total spend, remaining budget, percentage used, and breakdown by action type. Admin-only.' })
+  @ApiResponse({ status: 200, description: 'Real-time budget consumption with breakdown', type: DetailedBudgetUsageResponseDto })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
+  async getBudgetUsage() {
+    return this.settingsService.getBudgetUsage();
+  }
+}

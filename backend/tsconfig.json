@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2021",
+    "sourceMap": true,
+    "outDir": "./dist",
+    "baseUrl": "./",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "strictNullChecks": true,
+    "noImplicitAny": true,
+    "strictBindCallApply": true,
+    "forceConsistentCasingInFileNames": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@common/*": ["src/common/*"],
+      "@config/*": ["src/config/*"],
+      "@auth/*": ["src/auth/*"],
+      "@users/*": ["src/users/*"],
+      "@jira/*": ["src/jira/*"],
+      "@parser/*": ["src/parser/*"],
+      "@generator/*": ["src/generator/*"],
+      "@llm/*": ["src/llm/*"],
+      "@chatbot/*": ["src/chatbot/*"],
+      "@export/*": ["src/export/*"],
+      "@notifications/*": ["src/notifications/*"],
+      "@audit/*": ["src/audit/*"],
+      "@dashboard/*": ["src/dashboard/*"],
+      "@health/*": ["src/health/*"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist", "test", "**/*spec.ts"]
+}

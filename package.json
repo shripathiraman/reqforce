@@ -1,0 +1,16 @@
+{
+  "name": "reqforge",
+  "version": "1.0.0",
+  "description": "Full-stack application with backend (NestJS) and frontend (Vite)",
+  "main": "index.js",
+  "author": "",
+  "license": "ISC",
+  "scripts": {
+    "dev:all": "concurrently \"cd backend && pnpm start:dev\" \"cd frontend && npm run dev\"",
+    "redis:up": "docker-compose up -d",
+    "redis:down": "docker-compose down"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

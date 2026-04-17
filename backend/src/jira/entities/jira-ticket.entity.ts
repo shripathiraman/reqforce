@@ -1,0 +1,105 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  JoinColumn,
+} from 'typeorm';
+
+/**
+ * Jira Ticket Entity
+ *
+ * Maps to the `jira_tickets` table (per backend.md Section 6.1).
+ * Stores raw and parsed Jira ticket data with lifecycle status tracking.
+ */
+export enum JiraTicketStatus {
+  NEW = 'new',
+  UPDATED = 'updated',
+  PARSING = 'parsing',
+  READY_FOR_GENERATION = 'ready_for_generation',
+  GENERATION_QUEUED = 'generation_queued',
+  GENERATING = 'generating',
+  COMPLETED = 'completed',
+  SKIPPED = 'skipped',
+}
+
+@Entity('jira_tickets')
+export class JiraTicket {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column({ type: 'varchar', length: 50, unique: true, name: 'jira_key' })
+  jiraKey!: string;
+
+  @Column({ type: 'varchar', length: 100, name: 'jira_id' })
+  jiraId!: string;
+
+  @Column({ type: 'uuid', name: 'project_id' })
+  projectId!: string;
+
+  @Column({ type: 'varchar', length: 500 })
+  summary!: string;
+
+  @Column({ type: 'text', nullable: true })
+  description!: string | null;
+
+  @Column({ type: 'varchar', length: 100, name: 'jira_status', nullable: true })
+  jiraStatus!: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  priority!: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true, name: 'issue_type' })
+  issueType!: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  assignee!: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  reporter!: string | null;
+
+  @Column({ type: 'float', nullable: true, name: 'story_points' })
+  storyPoints!: number | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  labels!: string[] | null;
+
+  @Column({ type: 'jsonb', nullable: true, name: 'custom_fields' })
+  customFields!: Record<string, any> | null;
+
+  @Column({ type: 'jsonb', nullable: true, name: 'raw_content' })
+  rawContent!: Record<string, any> | null;
+
+  @Column({ type: 'jsonb', nullable: true, name: 'parsed_fields' })
+  parsedFields!: Record<string, any> | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  module!: string | null;
+
+  @Column({ type: 'jsonb', nullable: true, name: 'acceptance_criteria' })
+  acceptanceCriteria!: string[] | null;
+
+  @Column({
+    type: 'enum',
+    enum: JiraTicketStatus,
+    default: JiraTicketStatus.NEW,
+  })
+  status!: JiraTicketStatus;
+
+  @Column({ type: 'timestamptz', nullable: true, name: 'fetched_at' })
+  fetchedAt!: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true, name: 'parsed_at' })
+  parsedAt!: Date | null;
+
+  @Column({ type: 'uuid', nullable: true, name: 'fetched_by' })
+  fetchedBy!: string | null;
+
+  @CreateDateColumn({ name: 'created_at' })
+  createdAt!: Date;
+
+  @UpdateDateColumn({ name: 'updated_at' })
+  updatedAt!: Date;
+}

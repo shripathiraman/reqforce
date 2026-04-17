@@ -1,0 +1,126 @@
+import { useState } from 'react';
+import { useTokenUsageList, useTokenUsageSummary } from '@/hooks/useTokenUsage';
+import { PageContainer } from '@/components/shared/PageContainer';
+import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { Card, CardContent } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { AlertCircle } from 'lucide-react';
+import { TokenUsageLayout } from '@/components/admin/token-usage/TokenUsageLayout';
+import { PageHeader } from '@/components/admin/token-usage/PageHeader';
+import { SummaryCards } from '@/components/admin/token-usage/SummaryCards';
+import { ChartsSection } from '@/components/admin/token-usage/ChartsSection';
+import { FilterBar } from '@/components/admin/token-usage/FilterBar';
+import { TokenUsageTable } from '@/components/admin/token-usage/TokenUsageTable';
+import { DetailPanel } from '@/components/admin/token-usage/DetailPanel';
+import { UIStates } from '@/components/admin/token-usage/UIStates';
+import type { TokenUsageDto } from '@/types/token-usage.types';
+
+export function TokenUsagePage() {
+  const [filters, setFilters] = useState({
+    page: 1,
+    limit: 10,
+    startDate: undefined as string | undefined,
+    endDate: undefined as string | undefined,
+    provider: undefined as string | undefined,
+    actionType: undefined as string | undefined,
+    status: undefined as string | undefined,
+  });
+
+  const [selectedRecord, setSelectedRecord] = useState<TokenUsageDto | null>(null);
+  const [detailPanelOpen, setDetailPanelOpen] = useState(false);
+
+  const listQuery = useTokenUsageList({
+    page: filters.page,
+    limit: filters.limit,
+    startDate: filters.startDate,
+    endDate: filters.endDate,
+    provider: filters.provider,
+    actionType: filters.actionType,
+    status: filters.status,
+  });
+
+  const summaryQuery = useTokenUsageSummary({
+    startDate: filters.startDate,
+    endDate: filters.endDate,
+  });
+
+  const isSummaryLoading = summaryQuery.isPending;
+  const isListLoading = listQuery.isPending;
+  const listError = listQuery.isError;
+  const summaryError = summaryQuery.isError;
+  const error = listError || summaryError;
+
+  return (
+    <PageContainer title="Token Usage Analytics" description="Monitor LLM API costs and usage." showHeader={false}>
+      <ErrorBoundary>
+        <TokenUsageLayout>
+          <PageHeader />
+
+          {error && (
+            <Card className="border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-900/20 mb-6">
+              <CardContent className="pt-6">
+                <div className="flex gap-3">
+                  <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-medium text-red-800 dark:text-red-200">Error</p>
+                    <p className="text-sm text-red-700 dark:text-red-300">
+                      Failed to load token usage data. Please try again later.
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {isSummaryLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+              {[1, 2, 3, 4].map((i) => (
+                <Card key={i}>
+                  <CardContent className="pt-6">
+                    <Skeleton className="h-12 w-24 mb-2" />
+                    <Skeleton className="h-4 w-32" />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <SummaryCards summary={summaryQuery.data} isLoading={isSummaryLoading} />
+          )}
+
+          <ChartsSection summary={summaryQuery.data} isLoading={isSummaryLoading} />
+
+          <FilterBar
+            currentFilters={filters}
+            onFilterChange={(newFilters) => setFilters(newFilters)}
+          />
+
+          {isListLoading ? (
+            <UIStates state="skeleton" />
+          ) : listQuery.data?.data && listQuery.data.data.length === 0 ? (
+            <UIStates state="empty" />
+          ) : (
+            <TokenUsageTable
+              records={listQuery.data?.data || []}
+              isLoading={isListLoading}
+              currentPage={filters.page}
+              limit={filters.limit}
+              total={listQuery.data?.pagination.total || 0}
+              onPageChange={(page) => setFilters({ ...filters, page })}
+              onLimitChange={(limit) => setFilters({ ...filters, limit, page: 1 })}
+              onRowClick={(record) => {
+                setSelectedRecord(record);
+                setDetailPanelOpen(true);
+              }}
+            />
+          )}
+
+          <DetailPanel
+            record={selectedRecord}
+            isOpen={detailPanelOpen}
+            onClose={() => setDetailPanelOpen(false)}
+          />
+        </TokenUsageLayout>
+      </ErrorBoundary>
+    </PageContainer>
+  );
+}

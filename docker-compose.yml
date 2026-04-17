@@ -1,0 +1,85 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: reqforge-redis
+    ports:
+      - "6379:6379"
+    restart: always
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Uncomment if you want persistence
+    # volumes:
+    #   - redis_data:/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: reqforge-backend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      CORS_ORIGIN: http://localhost:5173
+      # Database - Supabase PostgreSQL
+      DB_HOST: aws-1-eu-north-1.pooler.supabase.com
+      DB_PORT: 6543
+      DB_NAME: postgres
+      DB_USER: postgres.bdxisdpjfpbtpbtmlvbw
+      DB_PASSWORD: Sailux@2023
+      DB_SSL: "true"
+      DB_MAX_CONNECTIONS: 10
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ""
+      # JWT
+      JWT_SECRET: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
+      JWT_ACCESS_EXPIRY: 900
+      JWT_REFRESH_EXPIRY: 604800
+      # Encryption (AES-256 for Jira tokens)
+      AES_ENCRYPTION_KEY: 5ff4d3ccb17be16bdb66a4d15f011434357c0897fb869369752c24c1a52deb0b
+      # LLM Providers
+      PRIMARY_PROVIDER: groq
+      FALLBACK_PROVIDER: openai
+      PRIMARY_API_KEY: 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
+      FALLBACK_API_KEY: sk-your-openai-key
+      # Model Tiers
+      PRIMARY_MODEL_SIMPLE: llama-3.1-8b-instant
+      PRIMARY_MODEL_LARGE: llama-3.3-70b-versatile
+      FALLBACK_MODEL_SIMPLE: gpt-4o-mini
+      FALLBACK_MODEL_LARGE: gpt-4o
+      # Task-Specific Tuning
+      LLM_PARSING_TEMPERATURE: 0.1
+      LLM_PARSING_MAX_TOKENS: 1024
+      LLM_PARSING_TIMEOUT_MS: 15000
+      LLM_GENERATION_TEMPERATURE: 0.3
+      LLM_GENERATION_MAX_TOKENS: 4096
+      LLM_GENERATION_TIMEOUT_MS: 60000
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: reqforge-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_BASE_URL: http://localhost:3000/api/v1
+    depends_on:
+      - backend
+    restart: unless-stopped

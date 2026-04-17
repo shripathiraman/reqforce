@@ -1,0 +1,148 @@
+/**
+ * API configuration and endpoints
+ */
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1';
+const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
+
+export const apiConfig = {
+  baseURL: API_BASE_URL,
+  socketURL: SOCKET_URL,
+  timeout: 30000,
+  retryAttempts: 2,
+  retryDelay: 1000,
+};
+
+/**
+ * API Endpoints map
+ */
+export const endpoints = {
+  // Auth
+  auth: {
+    login: '/auth/login',
+    register: '/auth/register',
+    logout: '/auth/logout',
+    refresh: '/auth/refresh',
+    profile: '/auth/me',
+    forgotPassword: '/auth/forgot-password',
+  },
+
+  // Users
+  users: {
+    list: '/users',
+    detail: (id: string) => `/users/${id}`,
+    create: '/users',
+    update: (id: string) => `/users/${id}`,
+    delete: (id: string) => `/users/${id}`,
+    export: '/users/export',
+    jiraToken: (id: string) => `/users/${id}/jira-token`,
+  },
+
+  // Jira Tickets
+  jira: {
+    tickets: '/jira/tickets',
+    stats: '/jira-tickets/stats',
+    ticketDetail: (id: string) => `/jira/tickets/${id}`,
+    projects: '/jira/projects',
+    projectDetail: (id: string) => `/jira/projects/${id}`,
+    sync: '/jira/sync',
+    webhook: '/jira/webhook',
+    webhooks: '/jira/webhooks',
+    webhookDetail: (id: string) => `/jira/webhooks/${id}`,
+    validateToken: '/jira/validate-token',
+  },
+
+  // Test Cases
+  testCases: {
+    list: '/test-cases',
+    detail: (id: string) => `/test-cases/${id}`,
+    create: '/test-cases',
+    update: (id: string) => `/test-cases/${id}`,
+    delete: (id: string) => `/test-cases/${id}`,
+    approve: (id: string) => `/test-cases/${id}/approve`,
+    reject: (id: string) => `/test-cases/${id}/reject`,
+    regenerate: (id: string) => `/test-cases/${id}/regenerate`,
+    bulkAction: '/test-cases/bulk-action',
+  },
+
+  // Generation Queue
+  generation: {
+    queue: '/generation/queue',
+    batch: '/generation/batch',
+    stats: '/generation/queue/stats',
+    jobDetail: (jobId: string) => `/generation/queue/${jobId}`,
+    trigger: '/generation/queue',
+    triggerBulk: '/generation/queue',
+    cancel: (jobId: string) => `/generation/queue/${jobId}/cancel`,
+    retry: (jobId: string) => `/generation/queue/${jobId}/retry`,
+  },
+
+  // Exports
+  exports: {
+    list: '/export',
+    trigger: '/export',
+    download: (jobId: string) => `/export/${jobId}/download`,
+    delete: (jobId: string) => `/export/${jobId}`,
+    history: '/export',
+    jobDetail: (jobId: string) => `/export/${jobId}`,
+    preview: '/export/preview',
+    modules: '/export/modules',
+  },
+
+  // Notifications
+  notifications: {
+    list: '/notifications',
+    markAsRead: (id: string) => `/notifications/${id}/read`,
+    markAllAsRead: '/notifications/mark-all-read',
+    unreadCount: '/notifications/unread-count',
+  },
+
+  // Dashboard
+  dashboard: {
+    stats: '/dashboard',
+    summary: '/dashboard/summary',
+    activity: '/dashboard/activity',
+    queueHealth: '/dashboard/queue-health',
+    recentTestCases: '/dashboard/recent-test-cases',
+    exportStatus: '/dashboard/export-status',
+    tokenUsageTrend: '/dashboard/token-usage-trend',
+    tokenUsage: '/dashboard/token-usage',
+  },
+
+  // Chatbot
+  chatbot: {
+    sessions: '/chatbot/sessions',
+    sessionDetail: (id: string) => `/chatbot/sessions/${id}`,
+    messages: (id: string) => `/chatbot/sessions/${id}/messages`,
+  },
+
+  // Settings & Configuration
+  settings: {
+    budget: '/settings/budget',
+    budgetUsage: '/settings/budget/usage',
+    llmConfig: '/settings/llm',
+    llmTestConnection: '/settings/llm/test-connection',
+    llmReset: '/settings/llm/reset',
+  },
+
+  // Audit Logs
+  audit: {
+    logs: '/audit/logs',
+    stats: '/audit/logs/stats',
+    detail: (id: string) => `/audit/logs/${id}`,
+  },
+
+  // Token Usage
+  tokenUsage: {
+    list: '/token-usage',
+    summary: '/token-usage/summary',
+    export: '/token-usage/export',
+  },
+};
+
+/**
+ * Get full API URL from endpoint path
+ */
+export const getApiUrl = (endpoint: string): string => {
+  return `${API_BASE_URL}${endpoint}`;
+};

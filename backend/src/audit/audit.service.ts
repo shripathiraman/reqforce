@@ -1,0 +1,244 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import {
+  AuditLog,
+  AuditActionType,
+  AuditEntityType,
+} from './entities/audit-log.entity';
+
+/**
+ * Audit Service
+ *
+ * Records immutable audit entries for every user action
+ * (per backend.md Section 4.3, Step 3).
+ *
+ * All records are append-only — no updates, no deletes.
+ */
+export interface AuditEntry {
+  userId: string;
+  userRole: string;
+  actionType: AuditActionType;
+  entityType: AuditEntityType;
+  entityId?: string;
+  beforeSnapshot?: Record<string, any>;
+  afterSnapshot?: Record<string, any>;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+export interface AuditFiltersAdvanced {
+  userId?: string;
+  userRole?: string;
+  actionType?: AuditActionType;
+  entityType?: AuditEntityType;
+  entityId?: string;
+  search?: string;
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  pageSize?: number;
+  sortBy?: string;
+  sortOrder?: 'ASC' | 'DESC';
+}
+
+@Injectable()
+export class AuditService {
+  private readonly logger = new Logger(AuditService.name);
+
+  constructor(
+    @InjectRepository(AuditLog)
+    private readonly auditLogRepository: Repository<AuditLog>,
+  ) {}
+
+  /**
+   * Record an audit log entry.
+   */
+  async log(entry: AuditEntry): Promise<AuditLog> {
+    const auditLog = this.auditLogRepository.create({
+      userId: entry.userId,
+      userRole: entry.userRole,
+      actionType: entry.actionType,
+      entityType: entry.entityType,
+      entityId: entry.entityId || null,
+      beforeSnapshot: entry.beforeSnapshot || null,
+      afterSnapshot: entry.afterSnapshot || null,
+      ipAddress: entry.ipAddress || null,
+      userAgent: entry.userAgent || null,
+    });
+
+    const saved = await this.auditLogRepository.save(auditLog);
+
+    this.logger.debug({
+      message: 'Audit log recorded',
+      action: entry.actionType,
+      entity: entry.entityType,
+      entityId: entry.entityId,
+      userId: entry.userId,
+    });
+
+    return saved;
+  }
+
+  /**
+   * Query audit logs with filters and pagination.
+   */
+  async findAll(filters: {
+    userId?: string;
+    actionType?: AuditActionType;
+    entityType?: AuditEntityType;
+    entityId?: string;
+    page?: number;
+    pageSize?: number;
+  }) {
+    const qb = this.auditLogRepository.createQueryBuilder('a');
+
+    if (filters.userId) {
+      qb.andWhere('a.user_id = :userId', { userId: filters.userId });
+    }
+    if (filters.actionType) {
+      qb.andWhere('a.action_type = :actionType', { actionType: filters.actionType });
+    }
+    if (filters.entityType) {
+      qb.andWhere('a.entity_type = :entityType', { entityType: filters.entityType });
+    }
+    if (filters.entityId) {
+      qb.andWhere('a.entity_id = :entityId', { entityId: filters.entityId });
+    }
+
+    const page = filters.page || 1;
+    const pageSize = filters.pageSize || 50;
+
+    qb.orderBy('a.created_at', 'DESC')
+      .skip((page - 1) * pageSize)
+      .take(pageSize);
+
+    const [data, total] = await qb.getManyAndCount();
+
+    return {
+      data,
+      pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    };
+  }
+
+  /**
+   * Advanced query with date ranges, search, role filters, and sorting.
+   */
+  async findAllAdvanced(filters: AuditFiltersAdvanced) {
+    const qb = this.auditLogRepository.createQueryBuilder('a');
+
+    if (filters.userId) {
+      qb.andWhere('a.user_id = :userId', { userId: filters.userId });
+    }
+    if (filters.userRole) {
+      qb.andWhere('a.user_role = :userRole', { userRole: filters.userRole });
+    }
+    if (filters.actionType) {
+      qb.andWhere('a.action_type = :actionType', { actionType: filters.actionType });
+    }
+    if (filters.entityType) {
+      qb.andWhere('a.entity_type = :entityType', { entityType: filters.entityType });
+    }
+    if (filters.entityId) {
+      qb.andWhere('a.entity_id = :entityId', { entityId: filters.entityId });
+    }
+    if (filters.search) {
+      qb.andWhere(
+        '(a.entity_id::text ILIKE :search OR a.user_id::text ILIKE :search OR a.ip_address ILIKE :search)',
+        { search: `%${filters.search}%` },
+      );
+    }
+    if (filters.startDate) {
+      qb.andWhere('a.created_at >= :startDate', { startDate: filters.startDate });
+    }
+    if (filters.endDate) {
+      qb.andWhere('a.created_at <= :endDate', { endDate: filters.endDate });
+    }
+
+    // Sorting
+    const allowedSortFields: Record<string, string> = {
+      createdAt: 'a.created_at',
+      actionType: 'a.action_type',
+      entityType: 'a.entity_type',
+      userRole: 'a.user_role',
+    };
+    const sortField = allowedSortFields[filters.sortBy || 'createdAt'] || 'a.created_at';
+    const sortOrder = filters.sortOrder === 'ASC' ? 'ASC' : 'DESC';
+    qb.orderBy(sortField, sortOrder);
+
+    const page = filters.page || 1;
+    const pageSize = Math.min(filters.pageSize || 25, 100);
+
+    qb.skip((page - 1) * pageSize).take(pageSize);
+
+    const [data, total] = await qb.getManyAndCount();
+
+    return {
+      data,
+      pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+    };
+  }
+
+  /**
+   * Get a single audit log by ID.
+   */
+  async findById(id: string): Promise<AuditLog> {
+    const log = await this.auditLogRepository.findOne({ where: { id } });
+    if (!log) {
+      throw new NotFoundException(`Audit log ${id} not found`);
+    }
+    return log;
+  }
+
+  /**
+   * Get summary statistics for the audit dashboard.
+   */
+  async getStats() {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const [totalLogs, todayCount, uniqueUsersResult, actionBreakdown] = await Promise.all([
+      this.auditLogRepository.count(),
+      this.auditLogRepository.count({ where: { createdAt: this.gte(todayStart) as any } }),
+      this.auditLogRepository
+        .createQueryBuilder('a')
+        .select('COUNT(DISTINCT a.user_id)', 'count')
+        .getRawOne(),
+      this.auditLogRepository
+        .createQueryBuilder('a')
+        .select('a.action_type', 'actionType')
+        .addSelect('COUNT(*)', 'count')
+        .where('a.created_at >= :todayStart', { todayStart })
+        .groupBy('a.action_type')
+        .getRawMany(),
+    ]);
+
+    // Count config_change actions today as "sensitive" events
+    const configChanges = actionBreakdown.find(
+      (a: any) => a.actionType === AuditActionType.CONFIG_CHANGE,
+    );
+
+    return {
+      totalLogs,
+      todayActivity: todayCount,
+      configChangesToday: parseInt(configChanges?.count || '0', 10),
+      uniqueUsers: parseInt(uniqueUsersResult?.count || '0', 10),
+    };
+  }
+
+  private gte(date: Date) {
+    // TypeORM MoreThanOrEqual equivalent for raw usage
+    const { MoreThanOrEqual } = require('typeorm');
+    return MoreThanOrEqual(date);
+  }
+
+  /**
+   * Get audit trail for a specific entity.
+   */
+  async getEntityHistory(entityType: AuditEntityType, entityId: string): Promise<AuditLog[]> {
+    return this.auditLogRepository.find({
+      where: { entityType, entityId },
+      order: { createdAt: 'DESC' },
+    });
+  }
+}
