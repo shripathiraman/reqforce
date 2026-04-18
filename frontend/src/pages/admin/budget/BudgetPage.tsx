@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -140,6 +141,7 @@ function CurrentUsageCard({ usage }: { usage?: any }) {
 function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
   const updateBudget = useSaveBudget();
   const { data: usage } = useBudgetUsage();
+  const budgetAlertsEnabled = useFeatureFlag('budget_alerts');
   const initialValues = getInitialBudgetValues(config);
   const [monthlyLimit, setMonthlyLimit] = useState(initialValues.monthlyLimit);
   const [alertThreshold, setAlertThreshold] = useState(initialValues.alertThreshold);
@@ -186,7 +188,7 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
   return (
     <div className="space-y-6">
       {/* Current Usage Section */}
-      <CurrentUsageCard usage={usage} />
+      {budgetAlertsEnabled && <CurrentUsageCard usage={usage} />}
 
       {/* Configuration Card */}
       <Card>
@@ -232,21 +234,23 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
                 />
               </div>
             </div>
-            <div>
-              <label className="text-sm font-medium">Alert Threshold</label>
-              <div className="flex items-center mt-1">
-                <Input 
-                  type="number" 
-                  value={alertThreshold} 
-                  onChange={(e) => setAlertThreshold(e.target.value)} 
-                  className="pr-7"
-                  step="1"
-                  min="0"
-                  max="100"
-                />
-                <span className="absolute mr-3 text-sm font-medium text-muted-foreground">%</span>
+            {budgetAlertsEnabled && (
+              <div>
+                <label className="text-sm font-medium">Alert Threshold</label>
+                <div className="flex items-center mt-1">
+                  <Input
+                    type="number"
+                    value={alertThreshold}
+                    onChange={(e) => setAlertThreshold(e.target.value)}
+                    className="pr-7"
+                    step="1"
+                    min="0"
+                    max="100"
+                  />
+                  <span className="absolute mr-3 text-sm font-medium text-muted-foreground">%</span>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Allocation Breakdown */}

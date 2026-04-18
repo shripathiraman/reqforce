@@ -17,6 +17,7 @@ import { cn } from '@/utils/cn';
 import { toast } from 'sonner';
 import type { ExportFormat, ExportFilters, ExportJob } from '@/types/export.types';
 import { getErrorMessage } from '@/utils/http';
+import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
 
 const formats: { value: ExportFormat; label: string; icon: typeof FileText; desc: string }[] = [
   { value: 'csv', label: 'CSV', icon: FileText, desc: 'Comma-separated values' },
@@ -56,6 +57,8 @@ export function ExportsPage() {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [activeStep, setActiveStep] = useState(1);
   const historyPageSize = 10;
+  const advancedFiltersEnabled = useFeatureFlag('advanced_filters');
+  const exportTemplatesEnabled = useFeatureFlag('export_templates');
   const [config, setConfig] = useState<ExportConfig>({
     includeSteps: true,
     includeMetadata: true,
@@ -241,19 +244,23 @@ export function ExportsPage() {
             </Card>
 
             {/* Advanced Filters */}
-            <div id="step-filters">
-              <AdvancedExportFilters
-                filters={filters}
-                onChange={setFilters}
-                onReset={() => setFilters({})}
-                modules={modules ?? []}
-              />
-            </div>
+            {advancedFiltersEnabled && (
+              <div id="step-filters">
+                <AdvancedExportFilters
+                  filters={filters}
+                  onChange={setFilters}
+                  onReset={() => setFilters({})}
+                  modules={modules ?? []}
+                />
+              </div>
+            )}
 
             {/* Export Configuration */}
-            <div id="step-fields">
-              <ExportConfiguration config={config} onChange={setConfig} />
-            </div>
+            {exportTemplatesEnabled && (
+              <div id="step-fields">
+                <ExportConfiguration config={config} onChange={setConfig} />
+              </div>
+            )}
 
             {/* Export Preview */}
             <div id="step-preview">

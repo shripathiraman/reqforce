@@ -40,6 +40,7 @@ import type { JiraTicket, TicketFilters } from '@/types/jira.types';
 import { getErrorMessage, getPaginatedItems } from '@/utils/http';
 import { TicketDetailDrawer } from './TicketDetailDrawer';
 import { JiraBulkActionBar } from './JiraBulkActionBar';
+import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
 
 const DEFAULT_TEST_CASE_TYPES = ['positive', 'negative', 'boundary', 'edge_case'] as const;
 const INSIGHTS_DISMISS_KEY = `jira.smartInsights.dismissed.${new Date().toISOString().slice(0, 10)}`;
@@ -180,6 +181,8 @@ export function JiraTicketsPage() {
   const queueGeneration = useQueueGeneration();
   const queueBatchGeneration = useQueueBatchGeneration();
   const isMobile = useMediaQuery('(max-width: 767px)');
+  const ticketDrawerEnabled = useFeatureFlag('ticket_detail_drawer');
+  const bulkOpsEnabled = useFeatureFlag('bulk_operations');
 
   const tickets = getPaginatedItems(data);
   const totalCount = stats?.total
@@ -769,7 +772,7 @@ export function JiraTicketsPage() {
 
       <TicketDetailDrawer
         ticket={detailedTicket ?? null}
-        open={!!selectedTicketId}
+        open={ticketDrawerEnabled && !!selectedTicketId}
         onClose={() => setSelectedTicketId(null)}
         onQueue={(ticketId) => queueTickets([ticketId])}
         isQueuing={queueGeneration.isPending}
@@ -779,7 +782,7 @@ export function JiraTicketsPage() {
       />
 
       {/* Floating Bulk Action Bar */}
-      {selectedTickets.length > 0 && (
+      {bulkOpsEnabled && selectedTickets.length > 0 && (
         <JiraBulkActionBar
           selectedCount={selectedTickets.length}
           isMutating={queueGeneration.isPending || syncMutation.isPending}

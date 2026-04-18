@@ -6,15 +6,18 @@ import { BottomNav } from './BottomNav';
 import { FloatingChatbot } from '@/components/shared/FloatingChatbot';
 import { useChatbot } from '@/providers/ChatbotProvider';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
 
 export function AppShell() {
   const { isOpen, sessionId, close } = useChatbot();
+  const isChatbotEnabled = useFeatureFlag('floating_chatbot');
+  const isMobileNavEnabled = useFeatureFlag('mobile_navigation');
 
   return (
     <TooltipProvider>
       <div className="flex h-screen w-full overflow-hidden bg-slate-50 dark:bg-slate-950">
         <Sidebar />
-        <MobileNav />
+        {isMobileNavEnabled && <MobileNav />}
 
         <div
           className="flex flex-1 flex-col min-w-0 overflow-hidden transition-all duration-200"
@@ -30,8 +33,7 @@ export function AppShell() {
 
         <BottomNav />
 
-        {/* Floating Chatbot Widget */}
-        {isOpen && sessionId && (
+        {isChatbotEnabled && isOpen && sessionId && (
           <FloatingChatbot sessionId={sessionId} onClose={close} />
         )}
       </div>
