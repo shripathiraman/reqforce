@@ -99,6 +99,20 @@ export function GenerationQueuePage() {
     setSelectedRows([]);
   }, [selectedQueuedIds, cancelJob]);
 
+  const handleNavigate = (direction: 'prev' | 'next') => {
+    if (!selectedJobId || !jobs.length) return;
+    const currentIndex = jobs.findIndex((j) => j.id === selectedJobId);
+    if (direction === 'prev' && currentIndex > 0) {
+      setSelectedJobId(jobs[currentIndex - 1].id);
+    } else if (direction === 'next' && currentIndex < jobs.length - 1) {
+      setSelectedJobId(jobs[currentIndex + 1].id);
+    }
+  };
+
+  const currentIndex = jobs.findIndex((j) => j.id === selectedJobId);
+  const hasPrev = currentIndex > 0;
+  const hasNext = currentIndex >= 0 && currentIndex < jobs.length - 1;
+
   const columns = useMemo<ColumnDef<GenerationJob, unknown>[]>(() => [
     {
       id: 'select',
@@ -336,6 +350,9 @@ export function GenerationQueuePage() {
         <GenerationJobDrawer
           jobId={selectedJobId}
           onClose={() => setSelectedJobId(null)}
+          onNavigate={handleNavigate}
+          hasPrev={hasPrev}
+          hasNext={hasNext}
           onRetry={(id) => {
             retryJob.mutate(id, {
               onSuccess: () => { toast.success('Job re-queued'); setSelectedJobId(null); },

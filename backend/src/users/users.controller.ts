@@ -109,10 +109,10 @@ export class UsersController {
   @ApiResponse({ status: 403, description: 'Insufficient permissions (admin role required)' })
   @ApiResponse({ status: 409, description: 'Email already exists' })
   async create(@Body() createUserDto: CreateUserDto) {
-    const user = await this.usersService.create(createUserDto);
-    // Return without sensitive fields
+    const { user, tempPassword } = await this.usersService.create(createUserDto);
+    // Return without sensitive fields; include tempPassword only if auto-generated
     const { passwordHash, jiraApiTokenEncrypted, refreshToken, ...result } = user;
-    return result;
+    return { ...result, ...(tempPassword ? { tempPassword } : {}) };
   }
 
   /**
@@ -211,6 +211,22 @@ export class UsersController {
   }
 
   /**
+   * POST /api/v1/users/:id/reset-password — Admin resets a user's password
+   */
+  @Post(':id/reset-password')
+  @Roles('admin')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Admin reset user password', description: 'Generates a new temporary password for the user, sets mustChangePassword = true. Returns the plain-text password once - admin must share it securely. Admin-only.' })
+  @ApiParam({ name: 'id', type: String, format: 'uuid', description: 'User UUID' })
+  @ApiResponse({ status: 200, description: 'Temporary password generated', schema: { properties: { tempPassword: { type: 'string' } } } })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin role required)' })
+  @ApiResponse({ status: 404, description: 'User not found' })
+  async adminResetPassword(@Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.adminResetPassword(id);
+  }
+
+  /**
    * PATCH /api/v1/users/:id/jira-token — Store/update encrypted Jira API token
    * Allowed for the user themselves (Self) or Admin.
    */
@@ -236,3 +252,4 @@ export class UsersController {
     return { message: 'Jira API token updated successfully' };
   }
 }
+

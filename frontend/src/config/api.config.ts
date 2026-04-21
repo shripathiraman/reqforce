@@ -25,6 +25,7 @@ export const endpoints = {
     refresh: '/auth/refresh',
     profile: '/auth/me',
     forgotPassword: '/auth/forgot-password',
+    changePassword: '/auth/change-password',
   },
 
   // Users
@@ -36,6 +37,7 @@ export const endpoints = {
     delete: (id: string) => `/users/${id}`,
     export: '/users/export',
     jiraToken: (id: string) => `/users/${id}/jira-token`,
+    resetPassword: (id: string) => `/users/${id}/reset-password`,
   },
 
   // Jira Tickets
@@ -43,8 +45,12 @@ export const endpoints = {
     tickets: '/jira/tickets',
     stats: '/jira-tickets/stats',
     ticketDetail: (id: string) => `/jira/tickets/${id}`,
+    ticketUpdate: (id: string) => `/jira/tickets/${id}`,
     projects: '/jira/projects',
     projectDetail: (id: string) => `/jira/projects/${id}`,
+    projectMeta: (key: string) => `/jira/projects/${key}/meta`,
+    projectConfig: (key: string) => `/jira/projects/${key}/config`,
+    projectSync: (key: string) => `/jira/projects/${key}/sync`,
     sync: '/jira/sync',
     webhook: '/jira/webhook',
     webhooks: '/jira/webhooks',
@@ -75,6 +81,12 @@ export const endpoints = {
     triggerBulk: '/generation/queue',
     cancel: (jobId: string) => `/generation/queue/${jobId}/cancel`,
     retry: (jobId: string) => `/generation/queue/${jobId}/retry`,
+  },
+
+  evaluation: {
+    trigger: '/evaluation/trigger',
+    run: (runId: string) => `/evaluation/runs/${runId}`,
+    latest: (testCaseId: string) => `/evaluation/results/${testCaseId}/latest`,
   },
 
   // Exports
@@ -123,6 +135,15 @@ export const endpoints = {
     llmConfig: '/settings/llm',
     llmTestConnection: '/settings/llm/test-connection',
     llmReset: '/settings/llm/reset',
+    featureFlags: '/settings/feature-flags',
+    featureFlagsReset: '/settings/feature-flags/reset',
+  },
+
+  // Requirement Scoring
+  requirementScoring: {
+    score: (ticketId: string) => `/requirement-scoring/${ticketId}/score`,
+    batch: '/requirement-scoring/batch',
+    evaluation: (ticketId: string) => `/requirement-scoring/${ticketId}`,
   },
 
   // Audit Logs

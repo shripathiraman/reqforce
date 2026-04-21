@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import type { ColumnDef } from '@tanstack/react-table';
 import { useTokenUsageList, useTokenUsageSummary } from '@/hooks/useTokenUsage';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { DataTable } from '@/components/shared/DataTable';
 import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertCircle } from 'lucide-react';
 import { TokenUsageLayout } from '@/components/admin/token-usage/TokenUsageLayout';
@@ -10,10 +13,80 @@ import { PageHeader } from '@/components/admin/token-usage/PageHeader';
 import { SummaryCards } from '@/components/admin/token-usage/SummaryCards';
 import { ChartsSection } from '@/components/admin/token-usage/ChartsSection';
 import { FilterBar } from '@/components/admin/token-usage/FilterBar';
-import { TokenUsageTable } from '@/components/admin/token-usage/TokenUsageTable';
 import { DetailPanel } from '@/components/admin/token-usage/DetailPanel';
 import { UIStates } from '@/components/admin/token-usage/UIStates';
 import type { TokenUsageDto } from '@/types/token-usage.types';
+import { formatActionType } from '@/utils/action-type';
+
+const STATUS_COLORS: Record<string, string> = {
+  success: 'bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-300',
+  failed: 'bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-300',
+  timeout: 'bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-300',
+};
+
+function formatDate(date: Date | string) {
+  return new Date(date).toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+
+const TOKEN_USAGE_COLUMNS: ColumnDef<TokenUsageDto>[] = [
+  {
+    accessorKey: 'createdAt',
+    header: 'Date',
+    cell: ({ row }) => <span className="text-sm">{formatDate(row.original.createdAt)}</span>,
+  },
+  {
+    accessorKey: 'userName',
+    header: 'User',
+    cell: ({ row }) => <span className="text-sm">{row.original.userName || 'Unknown'}</span>,
+  },
+  {
+    accessorKey: 'provider',
+    header: 'Provider',
+    cell: ({ row }) => <span className="text-sm">{row.original.provider.toUpperCase()}</span>,
+  },
+  {
+    accessorKey: 'model',
+    header: 'Model',
+    cell: ({ row }) => <span className="font-mono text-xs">{row.original.model}</span>,
+  },
+  {
+    accessorKey: 'actionType',
+    header: 'Action Type',
+    cell: ({ row }) => <span className="text-sm">{formatActionType(row.original.actionType)}</span>,
+  },
+  {
+    id: 'tokens',
+    header: 'Tokens',
+    enableSorting: false,
+    cell: ({ row }) => (
+      <span className="text-sm tabular-nums">
+        {(row.original.inputTokens + row.original.outputTokens).toLocaleString()}
+      </span>
+    ),
+  },
+  {
+    accessorKey: 'costEuro',
+    header: 'Cost',
+    cell: ({ row }) => <span className="text-sm tabular-nums">€{row.original.costEuro.toFixed(4)}</span>,
+  },
+  {
+    accessorKey: 'latencyMs',
+    header: 'Latency',
+    cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.latencyMs}ms</span>,
+  },
+  {
+    accessorKey: 'status',
+    header: 'Status',
+    cell: ({ row }) => (
+      <Badge className={STATUS_COLORS[row.original.status] || ''}>
+        {row.original.status}
+      </Badge>
+    ),
+  },
+];
 
 export function TokenUsagePage() {
   const [filters, setFilters] = useState({
@@ -28,6 +101,8 @@ export function TokenUsagePage() {
 
   const [selectedRecord, setSelectedRecord] = useState<TokenUsageDto | null>(null);
   const [detailPanelOpen, setDetailPanelOpen] = useState(false);
+
+  const columns = useMemo(() => TOKEN_USAGE_COLUMNS, []);
 
   const listQuery = useTokenUsageList({
     page: filters.page,
@@ -48,13 +123,33 @@ export function TokenUsagePage() {
   const isListLoading = listQuery.isPending;
   const listError = listQuery.isError;
   const summaryError = summaryQuery.isError;
+  const isRefreshing = listQuery.isFetching || summaryQuery.isFetching;
   const error = listError || summaryError;
+  const handleRefresh = () => {
+    listQuery.refetch();
+    summaryQuery.refetch();
+  };
+
+  const records = listQuery.data?.data || [];
+  const handleNavigate = (direction: 'prev' | 'next') => {
+    if (!selectedRecord || !records.length) return;
+    const currentIndex = records.findIndex((r) => r.id === selectedRecord.id);
+    if (direction === 'prev' && currentIndex > 0) {
+      setSelectedRecord(records[currentIndex - 1]);
+    } else if (direction === 'next' && currentIndex < records.length - 1) {
+      setSelectedRecord(records[currentIndex + 1]);
+    }
+  };
+
+  const currentIndex = records.findIndex((r) => r.id === selectedRecord?.id);
+  const hasPrev = currentIndex > 0;
+  const hasNext = currentIndex >= 0 && currentIndex < records.length - 1;
 
   return (
     <PageContainer title="Token Usage Analytics" description="Monitor LLM API costs and usage." showHeader={false}>
       <ErrorBoundary>
         <TokenUsageLayout>
-          <PageHeader />
+          <PageHeader onRefresh={handleRefresh} isRefreshing={isRefreshing} />
 
           {error && (
             <Card className="border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-900/20 mb-6">
@@ -99,14 +194,17 @@ export function TokenUsagePage() {
           ) : listQuery.data?.data && listQuery.data.data.length === 0 ? (
             <UIStates state="empty" />
           ) : (
-            <TokenUsageTable
-              records={listQuery.data?.data || []}
+            <DataTable
+              columns={columns}
+              data={listQuery.data?.data || []}
               isLoading={isListLoading}
+              manualPagination
               currentPage={filters.page}
-              limit={filters.limit}
-              total={listQuery.data?.pagination.total || 0}
+              totalPages={Math.ceil((listQuery.data?.pagination.total || 0) / filters.limit)}
+              totalCount={listQuery.data?.pagination.total || 0}
+              pageSize={filters.limit}
               onPageChange={(page) => setFilters({ ...filters, page })}
-              onLimitChange={(limit) => setFilters({ ...filters, limit, page: 1 })}
+              onPageSizeChange={(limit) => setFilters({ ...filters, limit, page: 1 })}
               onRowClick={(record) => {
                 setSelectedRecord(record);
                 setDetailPanelOpen(true);
@@ -118,6 +216,9 @@ export function TokenUsagePage() {
             record={selectedRecord}
             isOpen={detailPanelOpen}
             onClose={() => setDetailPanelOpen(false)}
+            onNavigate={handleNavigate}
+            hasPrev={hasPrev}
+            hasNext={hasNext}
           />
         </TokenUsageLayout>
       </ErrorBoundary>

@@ -26,13 +26,20 @@ export class GroqProvider extends BaseLlmProvider {
   private readonly COST_PER_OUTPUT_TOKEN = 0.00000079; // ~$0.79/1M tokens
 
   constructor(
-    @Inject('GROQ_API_KEY') private readonly apiKey: string,
+    @Inject('GROQ_API_KEY') private apiKey: string,
   ) {
     super('Groq');
 
     this.client = new Groq({
       apiKey: this.apiKey,
     });
+  }
+
+  updateApiKey(key: string): void {
+    if (key && key !== this.apiKey) {
+      this.apiKey = key;
+      this.client = new Groq({ apiKey: key });
+    }
   }
 
   /**

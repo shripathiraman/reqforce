@@ -4,8 +4,6 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-  ManyToOne,
-  JoinColumn,
 } from 'typeorm';
 
 /**
@@ -97,9 +95,35 @@ export class JiraTicket {
   @Column({ type: 'uuid', nullable: true, name: 'fetched_by' })
   fetchedBy!: string | null;
 
+  @Column({ type: 'smallint', nullable: true, name: 'requirement_score' })
+  requirementScore!: number | null;
+
+  @Column({ type: 'smallint', nullable: true, name: 'requirement_score_pct' })
+  requirementScorePct!: number | null;
+
+  @Column({ type: 'timestamptz', nullable: true, name: 'requirement_scored_at' })
+  requirementScoredAt!: Date | null;
+
+  @Column({ type: 'jsonb', nullable: true, name: 'requirement_evaluation' })
+  requirementEvaluation!: Record<string, any> | null;
+
+  @Column({ type: 'smallint', default: 1, name: 'requirement_score_version' })
+  requirementScoreVersion!: number;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt!: Date;
+}
+
+export function getRequirementScoreLabel(
+  score: number | null | undefined,
+  pct: number | null | undefined,
+): string {
+  if (score === null || score === undefined) return 'Unscored';
+  const p = pct ?? 0;
+  if (p >= 89) return 'Auto-Generate Ready';
+  if (p >= 60) return 'Needs Improvement';
+  return 'Poor';
 }

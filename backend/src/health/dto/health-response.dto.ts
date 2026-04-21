@@ -23,6 +23,9 @@ export class HealthChecksDto {
 
   @ApiProperty({ type: ComponentHealthDto, description: 'Fallback LLM provider health' })
   fallback!: ComponentHealthDto;
+
+  @ApiProperty({ type: ComponentHealthDto, description: 'Evaluation sidecar (DeepEval) health' })
+  deepeval!: ComponentHealthDto;
 }
 
 export class HealthResponseDto {

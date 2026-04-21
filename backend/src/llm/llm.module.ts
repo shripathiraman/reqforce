@@ -4,11 +4,13 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LlmService } from './llm.service';
 import { OpenAIProvider } from './providers/openai.provider';
 import { GroqProvider } from './providers/groq.provider';
+import { GoogleProvider } from './providers/google.provider';
 import { TokenTrackerService } from './token-tracker.service';
 import { BudgetManagerService } from './budget-manager.service';
 import { TokenUsage } from './entities/token-usage.entity';
 import { SettingsModule } from '../settings/settings.module';
 import { forwardRef } from '@nestjs/common';
+import { User } from '../users/entities/user.entity';
 
 /**
  * LLM Module
@@ -20,7 +22,7 @@ import { forwardRef } from '@nestjs/common';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([TokenUsage]),
+    TypeOrmModule.forFeature([TokenUsage, User]),
     ConfigModule,
     forwardRef(() => SettingsModule),
   ],
@@ -49,9 +51,22 @@ import { forwardRef } from '@nestjs/common';
       },
       inject: [ConfigService],
     },
+    // Inject the correct API key for Google based on its role (primary or fallback)
+    {
+      provide: 'GOOGLE_API_KEY',
+      useFactory: (configService: ConfigService) => {
+        const primaryProvider = configService.get<string>('llm.primary.provider', 'groq');
+        if (primaryProvider === 'google' || primaryProvider === 'gemini') {
+          return configService.get<string>('llm.primary.apiKey', '');
+        }
+        return configService.get<string>('llm.fallback.apiKey', '');
+      },
+      inject: [ConfigService],
+    },
     LlmService,
     OpenAIProvider,
     GroqProvider,
+    GoogleProvider,
     TokenTrackerService,
     BudgetManagerService,
   ],
@@ -61,6 +76,7 @@ import { forwardRef } from '@nestjs/common';
     BudgetManagerService,
     OpenAIProvider,
     GroqProvider,
+    GoogleProvider,
   ],
 })
 export class LlmModule {}

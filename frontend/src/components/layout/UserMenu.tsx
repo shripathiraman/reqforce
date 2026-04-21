@@ -54,7 +54,7 @@ export function UserMenu() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => navigate('/admin/users')}>
+        <DropdownMenuItem onClick={() => navigate('/profile')}>
           <User className="h-4 w-4" />
           Profile
         </DropdownMenuItem>

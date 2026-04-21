@@ -22,6 +22,28 @@ export interface JiraProject {
   updatedAt?: string;
 }
 
+export interface RequirementDimensionScore {
+  score: number;
+  max: number;
+  notes: string;
+}
+
+export interface RequirementEvaluation {
+  totalScore: number;
+  totalPct: number;
+  breakdown: {
+    title: RequirementDimensionScore;
+    businessValue: RequirementDimensionScore;
+    acceptanceCriteria: RequirementDimensionScore;
+    clarityConstraints: RequirementDimensionScore;
+  };
+  improvements: string[];
+  revisedStoryProposal: string;
+  autoGenerateTriggered: boolean;
+}
+
+export type RequirementScoreLabel = 'Auto-Generate Ready' | 'Needs Improvement' | 'Poor' | 'Unscored';
+
 export interface JiraTicket {
   id: string;
   jiraKey: string;
@@ -51,6 +73,11 @@ export interface JiraTicket {
     description?: string;
     acceptanceCriteria?: string[];
   };
+  requirementScore?: number | null;
+  requirementScorePct?: number | null;
+  requirementScoreLabel?: RequirementScoreLabel;
+  requirementScoredAt?: string | null;
+  requirementEvaluation?: RequirementEvaluation | null;
 }
 
 export interface JiraComment {
@@ -129,6 +156,43 @@ export interface AddProjectPayload {
   projectName: string;
   jiraUrl?: string;
   pollingEnabled?: boolean;
+}
+
+export interface UpdateProjectPayload {
+  projectKey?: string;
+  projectName?: string;
+  jiraUrl?: string;
+  pollingEnabled?: boolean;
+}
+
+export interface JiraProjectConfig {
+  projectKey: string;
+  allowedIssueTypes: string[];
+  triggerStatuses: string[];
+  autoGenerate: boolean;
+  updatedAt?: string;
+}
+
+export interface SaveProjectConfigPayload {
+  allowedIssueTypes?: string[];
+  triggerStatuses?: string[];
+  autoGenerate?: boolean;
+}
+
+export interface JiraProjectMetaIssueType {
+  name: string;
+  iconUrl?: string;
+}
+
+export interface JiraProjectMetaStatus {
+  name: string;
+  statusCategory?: string;
+}
+
+export interface JiraProjectMeta {
+  projectKey: string;
+  issueTypes: JiraProjectMetaIssueType[];
+  statuses: JiraProjectMetaStatus[];
 }
 
 // ─── Webhook Types ───────────────────────────────────────

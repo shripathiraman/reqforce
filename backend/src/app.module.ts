@@ -20,6 +20,10 @@ import { SettingsModule } from './settings/settings.module';
 import { TokenUsageModule } from './token-usage/token-usage.module';
 import { MonitoringModule } from './metrics/monitoring.module';
 import { AppConfig } from './config/entities/app-config.entity';
+import { EvaluationModule } from './evaluation/evaluation.module';
+import { ProfileModule } from './profile/profile.module';
+import { CoverageModule } from './coverage/coverage.module';
+import { RequirementScoringModule } from './requirement-scoring/requirement-scoring.module';
 
 @Module({
   imports: [
@@ -110,6 +114,10 @@ import { AppConfig } from './config/entities/app-config.entity';
     SettingsModule,
     TokenUsageModule,
     MonitoringModule,
+    EvaluationModule,
+    ProfileModule,
+    CoverageModule,
+    RequirementScoringModule,
   ],
 })
 export class AppModule {}

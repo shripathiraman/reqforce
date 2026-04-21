@@ -22,6 +22,7 @@ import {
 } from '@/hooks/useTestCaseMutations';
 import { useAuth } from '@/providers/AuthProvider';
 import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { EvalScoreCard } from './EvalScoreCard';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/utils/http';
 import {
@@ -35,12 +36,17 @@ import {
   RotateCcw,
   MessageSquare,
   Loader2,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import type { TestCasePriority, TestStep } from '@/types/test-case.types';
 
 interface TestCaseDrawerProps {
   testCaseId: string | null;
   onClose: () => void;
+  onNavigate?: (id: string) => void;
+  hasPrev?: boolean;
+  hasNext?: boolean;
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
@@ -204,7 +210,13 @@ function RejectPanel({ onConfirm, onCancel, isLoading }: RejectPanelProps) {
   );
 }
 
-export function TestCaseDrawer({ testCaseId, onClose }: TestCaseDrawerProps) {
+export function TestCaseDrawer({
+  testCaseId,
+  onClose,
+  onNavigate,
+  hasPrev = false,
+  hasNext = false,
+}: TestCaseDrawerProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [showRejectPanel, setShowRejectPanel] = useState(false);
   const [editTitle, setEditTitle] = useState('');
@@ -320,24 +332,38 @@ export function TestCaseDrawer({ testCaseId, onClose }: TestCaseDrawerProps) {
         className="w-full sm:max-w-[640px] flex flex-col p-0 gap-0"
         hideCloseButton
       >
-        <SheetDescription className="sr-only">Test case details and actions</SheetDescription>
+        <SheetHeader className="sr-only">
+          <SheetTitle>Test Case Detail</SheetTitle>
+          <SheetDescription>View and manage test case details.</SheetDescription>
+        </SheetHeader>
 
         {isLoading ? (
           <div className="flex flex-col h-full">
-            <div className="px-6 py-5 border-b space-y-3">
-              <div className="flex items-center gap-2">
-                <Skeleton className="h-5 w-24" />
-                <Skeleton className="h-5 w-16" />
+            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
+              <div className="flex items-center gap-2 px-6 pt-5 pb-2">
+                <div className="flex items-center gap-0.5">
+                  <div className="h-8 w-8 rounded bg-muted animate-pulse" />
+                  <div className="h-8 w-8 rounded bg-muted animate-pulse" />
+                </div>
+                <div className="mx-auto h-5 w-32 rounded bg-muted animate-pulse" />
+                <div className="h-8 w-8 rounded bg-muted animate-pulse" />
               </div>
-              <Skeleton className="h-6 w-4/5" />
+              <div className="flex items-center justify-between px-6 pb-3">
+                <div className="h-6 w-24 rounded bg-muted animate-pulse" />
+                <div className="flex gap-2">
+                  <div className="h-6 w-16 rounded bg-muted animate-pulse" />
+                  <div className="h-6 w-16 rounded bg-muted animate-pulse" />
+                </div>
+              </div>
             </div>
             <div className="flex-1 px-6 py-4 space-y-4">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-2/3" />
-              <Skeleton className="h-32 w-full mt-4" />
+              <div className="h-4 w-full rounded bg-muted animate-pulse" />
+              <div className="h-4 w-2/3 rounded bg-muted animate-pulse" />
+              <div className="h-32 w-full mt-4 rounded bg-muted animate-pulse" />
             </div>
           </div>
-        ) : error || !testCase ? (
+        ) :
+ error || !testCase ? (
           <div className="flex flex-col items-center justify-center h-full gap-3 px-6 text-center">
             <p className="text-muted-foreground text-sm">Failed to load test case.</p>
             <Button variant="outline" size="sm" onClick={handleClose}>
@@ -346,41 +372,78 @@ export function TestCaseDrawer({ testCaseId, onClose }: TestCaseDrawerProps) {
           </div>
         ) : (
           <div className="flex flex-col h-full">
-            {/* Header */}
-            <SheetHeader className="px-6 pt-5 pb-4 border-b shrink-0 space-y-0">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {testCase.testCaseId && (
-                    <code className="rounded bg-muted px-2 py-0.5 text-xs font-mono font-semibold">
-                      {testCase.testCaseId}
-                    </code>
-                  )}
-                  <StatusBadge status={testCase.status} />
-                  <TypeBadge type={testCase.type} />
-                  <PriorityBadge priority={testCase.priority} />
+            {/* Standard Header Row 1 */}
+            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
+              <div className="flex items-center gap-2 px-6 pt-4 pb-2">
+                <div className="flex items-center gap-0.5">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={!hasPrev || !onNavigate}
+                    onClick={() => hasPrev && onNavigate && onNavigate('prev')}
+                    title="Previous record"
+                  >
+                    <ChevronUp className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={!hasNext || !onNavigate}
+                    onClick={() => hasNext && onNavigate && onNavigate('next')}
+                    title="Next record"
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                  </Button>
                 </div>
+
+                <div className="mx-auto text-sm font-bold text-foreground">
+                  Test Case Detail
+                </div>
+
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="shrink-0 h-8 w-8 p-0"
+                  className="h-8 w-8 p-0"
                   onClick={handleClose}
                 >
                   <X className="h-4 w-4" />
                 </Button>
               </div>
 
-              {isEditing ? (
-                <Input
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  className="mt-2 font-semibold"
-                />
+              {/* Standard Header Row 2 */}
+              <div className="flex items-center justify-between px-6 pb-3">
+                <div className="flex items-center gap-2 overflow-hidden">
+                  {testCase.testCaseId && (
+                    <code className="rounded bg-muted px-2 py-0.5 text-xs font-mono font-semibold truncate max-w-[200px]">
+                      {testCase.testCaseId}
+                    </code>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <StatusBadge status={testCase.status} />
+                  <PriorityBadge priority={testCase.priority} />
+                </div>
+              </div>
+
+              {/* Title display */}
+              {!isEditing ? (
+                <div className="px-6 pb-4">
+                  <p className="text-sm font-semibold leading-snug text-center text-foreground">
+                    {testCase.title}
+                  </p>
+                </div>
               ) : (
-                <SheetTitle className="text-base font-semibold mt-2 leading-snug text-left">
-                  {testCase.title}
-                </SheetTitle>
+                <div className="px-6 pb-4">
+                  <Input
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="font-semibold"
+                  />
+                </div>
               )}
-            </SheetHeader>
+            </div>
 
             {/* Tabs body */}
             <div className="flex-1 overflow-hidden flex flex-col">
@@ -407,6 +470,8 @@ export function TestCaseDrawer({ testCaseId, onClose }: TestCaseDrawerProps) {
                 </TabsList>
 
                 <TabsContent value="overview" className="flex-1 overflow-y-auto px-6 py-5 mt-0 space-y-5">
+                  <EvalScoreCard testCaseId={testCase.id} />
+
                   {/* Metadata */}
                   <div className="grid grid-cols-2 gap-4">
                     {isEditing ? (

@@ -1,22 +1,20 @@
 import { useState, useMemo } from 'react';
 import { format } from 'date-fns';
+import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import {
   Shield,
   Activity,
   Users,
   Settings2,
   Search,
-  ChevronDown,
-  ChevronUp,
-  ChevronLeft,
-  ChevronRight,
   X,
   Eye,
   Loader2,
-  ArrowUpDown,
   FileText,
   Copy,
 } from 'lucide-react';
+import { DataTable } from '@/components/shared/DataTable';
+import { AuditDetailDrawer } from './AuditDetailDrawer';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -347,271 +345,7 @@ function SnapshotDiff({
   );
 }
 
-// ─── Detail Drawer ───────────────────────────────────────
-function AuditDetailDrawer({
-  log,
-  onClose,
-}: {
-  log: AuditLog;
-  onClose: () => void;
-}) {
-  const actionBadge = getActionBadge(log.actionType);
-  const entityBadge = getEntityBadge(log.entityType);
-
-  return (
-    <>
-      {/* Overlay */}
-      <div className="fixed inset-0 z-40 bg-black/30" onClick={onClose} />
-      {/* Drawer */}
-      <div className="fixed right-0 top-0 z-50 h-full w-full max-w-xl border-l bg-background shadow-xl animate-in slide-in-from-right overflow-y-auto">
-        {/* Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-background px-6 py-4">
-          <div className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-primary" />
-            <h2 className="text-base font-semibold">Audit Log Detail</h2>
-          </div>
-          <Button variant="ghost" size="sm" onClick={onClose} className="h-8 w-8 p-0">
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <div className="space-y-6 p-6">
-          {/* Metadata Grid */}
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">Action</p>
-              <Badge variant="secondary" className={cn('shadow-none font-medium', actionBadge.className)}>
-                {actionBadge.label}
-              </Badge>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">Entity</p>
-              <Badge variant="outline" className={cn('shadow-none font-medium', entityBadge.className)}>
-                {entityBadge.label}
-              </Badge>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">User Role</p>
-              <Badge variant="secondary" className={cn('shadow-none font-medium capitalize', getRoleBadge(log.userRole))}>
-                {log.userRole.replace('_', ' ')}
-              </Badge>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">Timestamp</p>
-              <p className="text-sm font-medium">{format(new Date(log.createdAt), 'MMM dd, yyyy HH:mm:ss')}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">User ID</p>
-              <p className="text-xs font-mono text-foreground break-all">{log.userId}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">Entity ID</p>
-              <p className="text-xs font-mono text-foreground break-all">{log.entityId || '—'}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">IP Address</p>
-              <p className="text-xs font-mono text-foreground">{log.ipAddress || '—'}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">Log ID</p>
-              <p className="text-xs font-mono text-muted-foreground break-all">{log.id}</p>
-            </div>
-          </div>
-
-          {/* User Agent */}
-          {log.userAgent && (
-            <div>
-              <p className="text-xs text-muted-foreground mb-1">User Agent</p>
-              <p className="text-xs font-mono text-muted-foreground bg-muted/50 rounded-md px-3 py-2 break-all">
-                {log.userAgent}
-              </p>
-            </div>
-          )}
-
-          {/* Snapshot Diff */}
-          <div>
-            <h3 className="text-sm font-semibold mb-3">Change Comparison</h3>
-            <SnapshotDiff before={log.beforeSnapshot} after={log.afterSnapshot} />
-          </div>
-        </div>
-      </div>
-    </>
-  );
-}
-
-// ─── Table ───────────────────────────────────────────────
-function AuditTable({
-  data,
-  isLoading,
-  sortBy,
-  sortOrder,
-  onSort,
-  onRowClick,
-}: {
-  data: AuditLog[];
-  isLoading: boolean;
-  sortBy: string;
-  sortOrder: string;
-  onSort: (field: string) => void;
-  onRowClick: (log: AuditLog) => void;
-}) {
-  function SortHeader({ field, children }: { field: string; children: React.ReactNode }) {
-    const active = sortBy === field;
-    return (
-      <button
-        className="flex items-center gap-1 hover:text-foreground transition-colors"
-        onClick={() => onSort(field)}
-      >
-        {children}
-        {active ? (
-          sortOrder === 'ASC' ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />
-        ) : (
-          <ArrowUpDown className="h-3 w-3 opacity-40" />
-        )}
-      </button>
-    );
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  if (!data.length) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
-        <Shield className="h-12 w-12 mb-3 opacity-30" />
-        <p className="text-sm font-medium">No audit logs found</p>
-        <p className="text-xs mt-1">Try adjusting your filters</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b bg-muted/30 text-xs text-muted-foreground">
-            <th className="whitespace-nowrap px-4 py-3 text-left font-medium">
-              <SortHeader field="createdAt">Timestamp</SortHeader>
-            </th>
-            <th className="whitespace-nowrap px-4 py-3 text-left font-medium">
-              <SortHeader field="actionType">Action</SortHeader>
-            </th>
-            <th className="whitespace-nowrap px-4 py-3 text-left font-medium">
-              <SortHeader field="entityType">Entity</SortHeader>
-            </th>
-            <th className="whitespace-nowrap px-4 py-3 text-left font-medium">
-              <SortHeader field="userRole">Role</SortHeader>
-            </th>
-            <th className="whitespace-nowrap px-4 py-3 text-left font-medium">User ID</th>
-            <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Entity ID</th>
-            <th className="whitespace-nowrap px-4 py-3 text-left font-medium">IP Address</th>
-            <th className="whitespace-nowrap px-4 py-3 text-left font-medium">Changes</th>
-            <th className="whitespace-nowrap px-4 py-3 text-right font-medium sr-only">Details</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y">
-          {data.map((log) => {
-            const actionBadge = getActionBadge(log.actionType);
-            const entityBadge = getEntityBadge(log.entityType);
-            const hasSnapshot = log.beforeSnapshot || log.afterSnapshot;
-            const changedFields = countChangedFields(log.beforeSnapshot, log.afterSnapshot);
-            return (
-              <tr
-                key={log.id}
-                className="hover:bg-muted/30 transition-colors cursor-pointer group"
-                onClick={() => onRowClick(log)}
-              >
-                <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-muted-foreground">
-                  {format(new Date(log.createdAt), 'MMM dd, HH:mm:ss')}
-                </td>
-                <td className="px-4 py-3">
-                  <Badge variant="secondary" className={cn('shadow-none text-[11px] font-medium', actionBadge.className)}>
-                    {actionBadge.label}
-                  </Badge>
-                </td>
-                <td className="px-4 py-3">
-                  <Badge variant="outline" className={cn('shadow-none text-[11px] font-medium', entityBadge.className)}>
-                    {entityBadge.label}
-                  </Badge>
-                </td>
-                <td className="px-4 py-3">
-                  <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium capitalize', getRoleBadge(log.userRole))}>
-                    {log.userRole.replace('_', ' ')}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-xs font-mono text-muted-foreground max-w-[120px]">
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          className="flex items-center gap-1 hover:text-foreground transition-colors truncate"
-                          onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(log.userId); toast.success('User ID copied'); }}
-                        >
-                          {log.userId.slice(0, 8)}…
-                          <Copy className="h-3 w-3 opacity-0 group-hover:opacity-50" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent side="top"><p className="font-mono text-xs">{log.userId}</p><p className="text-[10px] text-muted-foreground">Click to copy</p></TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </td>
-                <td className="px-4 py-3 text-xs font-mono text-muted-foreground max-w-[120px]">
-                  {log.entityId ? (
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            className="flex items-center gap-1 hover:text-foreground transition-colors truncate"
-                            onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(log.entityId!); toast.success('Entity ID copied'); }}
-                          >
-                            {log.entityId.slice(0, 8)}…
-                            <Copy className="h-3 w-3 opacity-0 group-hover:opacity-50" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent side="top"><p className="font-mono text-xs">{log.entityId}</p><p className="text-[10px] text-muted-foreground">Click to copy</p></TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  ) : '—'}
-                </td>
-                <td className="px-4 py-3 text-xs font-mono text-muted-foreground">
-                  {log.ipAddress || '—'}
-                </td>
-                <td className="px-4 py-3">
-                  {hasSnapshot ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
-                      <span className="font-medium">{changedFields}</span> field{changedFields !== 1 ? 's' : ''}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground/50">—</span>
-                  )}
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 transition-opacity"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRowClick(log);
-                    }}
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                  </Button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
+// ─── Helpers ─────────────────────────────────────────────
 function countChangedFields(
   before: Record<string, unknown> | null,
   after: Record<string, unknown> | null,
@@ -627,69 +361,145 @@ function countChangedFields(
   return count;
 }
 
-// ─── Pagination ──────────────────────────────────────────
-function Pagination({
-  page,
-  pageSize,
-  total,
-  totalPages,
-  onPageChange,
-  onPageSizeChange,
-}: {
-  page: number;
-  pageSize: number;
-  total: number;
-  totalPages: number;
-  onPageChange: (p: number) => void;
-  onPageSizeChange: (s: number) => void;
-}) {
-  const start = (page - 1) * pageSize + 1;
-  const end = Math.min(page * pageSize, total);
-
-  return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t text-sm">
-      <div className="flex items-center gap-2 text-muted-foreground">
-        <span className="text-xs">
-          Showing {start}–{end} of {total.toLocaleString()}
+function buildAuditColumns(onRowClick: (log: AuditLog) => void): ColumnDef<AuditLog>[] {
+  return [
+    {
+      accessorKey: 'createdAt',
+      header: 'Timestamp',
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          {format(new Date(row.original.createdAt), 'MMM dd, HH:mm:ss')}
         </span>
-        <span className="text-xs">|</span>
-        <span className="text-xs">Rows per page:</span>
-        <Select value={String(pageSize)} onValueChange={(v) => onPageSizeChange(parseInt(v))}>
-          <SelectTrigger className="h-7 w-[65px] text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PAGE_SIZE_OPTIONS.map((s) => (
-              <SelectItem key={s} value={String(s)}>{s}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="flex items-center gap-1">
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 w-8 p-0"
-          disabled={page <= 1}
-          onClick={() => onPageChange(page - 1)}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <span className="px-3 text-xs tabular-nums text-muted-foreground">
-          Page {page} of {totalPages}
+      ),
+    },
+    {
+      accessorKey: 'actionType',
+      header: 'Action',
+      cell: ({ row }) => {
+        const b = getActionBadge(row.original.actionType);
+        return (
+          <Badge variant="secondary" className={cn('shadow-none text-[11px] font-medium', b.className)}>
+            {b.label}
+          </Badge>
+        );
+      },
+    },
+    {
+      accessorKey: 'entityType',
+      header: 'Entity',
+      cell: ({ row }) => {
+        const b = getEntityBadge(row.original.entityType);
+        return (
+          <Badge variant="outline" className={cn('shadow-none text-[11px] font-medium', b.className)}>
+            {b.label}
+          </Badge>
+        );
+      },
+    },
+    {
+      accessorKey: 'userRole',
+      header: 'Role',
+      cell: ({ row }) => (
+        <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium capitalize', getRoleBadge(row.original.userRole))}>
+          {row.original.userRole.replace('_', ' ')}
         </span>
+      ),
+    },
+    {
+      accessorKey: 'userId',
+      header: 'User ID',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                className="flex items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
+                onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(row.original.userId); toast.success('User ID copied'); }}
+              >
+                {row.original.userId.slice(0, 8)}…
+                <Copy className="h-3 w-3 opacity-50" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              <p className="font-mono text-xs">{row.original.userId}</p>
+              <p className="text-[10px] text-muted-foreground">Click to copy</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      ),
+    },
+    {
+      accessorKey: 'entityId',
+      header: 'Entity ID',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const id = row.original.entityId;
+        if (!id) return <span className="text-xs text-muted-foreground/50">—</span>;
+        return (
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  className="flex items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(id); toast.success('Entity ID copied'); }}
+                >
+                  {id.slice(0, 8)}…
+                  <Copy className="h-3 w-3 opacity-50" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                <p className="font-mono text-xs">{id}</p>
+                <p className="text-[10px] text-muted-foreground">Click to copy</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        );
+      },
+    },
+    {
+      accessorKey: 'ipAddress',
+      header: 'IP Address',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <span className="font-mono text-xs text-muted-foreground">
+          {row.original.ipAddress || '—'}
+        </span>
+      ),
+    },
+    {
+      id: 'changes',
+      header: 'Changes',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const log = row.original;
+        const hasSnapshot = log.beforeSnapshot || log.afterSnapshot;
+        if (!hasSnapshot) return <span className="text-xs text-muted-foreground/50">—</span>;
+        const n = countChangedFields(log.beforeSnapshot, log.afterSnapshot);
+        return (
+          <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+            <span className="font-medium">{n}</span> field{n !== 1 ? 's' : ''}
+          </span>
+        );
+      },
+    },
+    {
+      id: 'details',
+      header: '',
+      enableSorting: false,
+      size: 40,
+      cell: ({ row }) => (
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
-          className="h-8 w-8 p-0"
-          disabled={page >= totalPages}
-          onClick={() => onPageChange(page + 1)}
+          className="h-7 w-7 p-0"
+          onClick={(e) => { e.stopPropagation(); onRowClick(row.original); }}
         >
-          <ChevronRight className="h-4 w-4" />
+          <Eye className="h-3.5 w-3.5" />
         </Button>
-      </div>
-    </div>
-  );
+      ),
+    },
+  ];
 }
 
 // ─── Mobile Card ─────────────────────────────────────────
@@ -745,13 +555,25 @@ export function AuditPage() {
     setFilters((prev) => ({ ...prev, ...partial }));
   };
 
-  const handleSort = (field: string) => {
-    setFilters((prev) => ({
-      ...prev,
-      sortBy: field,
-      sortOrder: prev.sortBy === field && prev.sortOrder === 'DESC' ? 'ASC' : 'DESC',
-    }));
+  const columns = useMemo(() => buildAuditColumns((log) => setSelectedLog(log)), []);
+
+  const sortingState = useMemo(() => [{
+    id: filters.sortBy || 'createdAt',
+    desc: (filters.sortOrder || 'DESC') === 'DESC',
+  }], [filters.sortBy, filters.sortOrder]);
+
+  const logs = data?.data || [];
+
+  const handleNavigate = (direction: 'prev' | 'next') => {
+    if (!selectedLog || !logs.length) return;
+    const currentIndex = logs.findIndex((l) => l.id === selectedLog.id);
+    if (direction === 'prev' && currentIndex > 0) setSelectedLog(logs[currentIndex - 1]);
+    else if (direction === 'next' && currentIndex < logs.length - 1) setSelectedLog(logs[currentIndex + 1]);
   };
+
+  const currentIndex = logs.findIndex((l) => l.id === selectedLog?.id);
+  const hasPrev = currentIndex > 0;
+  const hasNext = currentIndex >= 0 && currentIndex < logs.length - 1;
 
   return (
     <PageContainer
@@ -759,62 +581,63 @@ export function AuditPage() {
       description="Review, filter, and inspect activity history across the platform."
     >
       <div className="space-y-4">
-        {/* Stats */}
         <StatsCards />
-
-        {/* Filters */}
         <AuditFiltersBar filters={filters} onChange={updateFilters} />
 
-        {/* Table (desktop) + Cards (mobile) */}
-        <Card className="border-border/50 overflow-hidden">
-          {/* Desktop */}
-          <div className="hidden md:block">
-            <AuditTable
-              data={data?.data || []}
-              isLoading={isLoading}
-              sortBy={filters.sortBy || 'createdAt'}
-              sortOrder={filters.sortOrder || 'DESC'}
-              onSort={handleSort}
-              onRowClick={setSelectedLog}
-            />
-          </div>
-
-          {/* Mobile */}
-          <div className="md:hidden p-4 space-y-3">
-            {isLoading ? (
-              <div className="flex justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-              </div>
-            ) : !data?.data.length ? (
-              <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-                <Shield className="h-10 w-10 mb-2 opacity-30" />
-                <p className="text-sm">No audit logs found</p>
-              </div>
-            ) : (
-              data.data.map((log) => (
-                <MobileAuditCard key={log.id} log={log} onClick={() => setSelectedLog(log)} />
-              ))
-            )}
-          </div>
-
-          {/* Pagination */}
-          {data?.pagination && (
-            <Pagination
-              page={data.pagination.page}
-              pageSize={data.pagination.pageSize}
-              total={data.pagination.total}
-              totalPages={data.pagination.totalPages}
-              onPageChange={(p) => updateFilters({ page: p })}
-              onPageSizeChange={(s) => updateFilters({ pageSize: s, page: 1 })}
-            />
-          )}
+        {/* Desktop */}
+        <Card className="border-border/50 overflow-hidden hidden md:block">
+          <DataTable
+            columns={columns}
+            data={logs}
+            isLoading={isLoading}
+            onRowClick={setSelectedLog}
+            manualPagination
+            manualSorting
+            sorting={sortingState}
+            onSortingChange={(s) => {
+              if (s.length > 0) {
+                updateFilters({ sortBy: s[0].id, sortOrder: s[0].desc ? 'DESC' : 'ASC', page: 1 });
+              }
+            }}
+            currentPage={data?.pagination.page ?? 1}
+            totalPages={data?.pagination.totalPages ?? 1}
+            totalCount={data?.pagination.total ?? 0}
+            pageSize={filters.pageSize}
+            onPageChange={(p) => updateFilters({ page: p })}
+            onPageSizeChange={(s) => updateFilters({ pageSize: s, page: 1 })}
+          />
         </Card>
-      </div>
 
-      {/* Detail Drawer */}
-      {selectedLog && (
-        <AuditDetailDrawer log={selectedLog} onClose={() => setSelectedLog(null)} />
-      )}
+        {/* Mobile cards */}
+        <div className="md:hidden space-y-3">
+          {isLoading ? (
+            <div className="flex justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : !logs.length ? (
+            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+              <Shield className="h-10 w-10 mb-2 opacity-30" />
+              <p className="text-sm">No audit logs found</p>
+            </div>
+          ) : (
+            logs.map((log) => (
+              <MobileAuditCard key={log.id} log={log} onClick={() => setSelectedLog(log)} />
+            ))
+          )}
+        </div>
+
+        <AuditDetailDrawer
+          log={selectedLog}
+          onClose={() => setSelectedLog(null)}
+          onNavigate={handleNavigate}
+          hasPrev={hasPrev}
+          hasNext={hasNext}
+          getActionBadge={getActionBadge}
+          getEntityBadge={getEntityBadge}
+          getRoleBadge={getRoleBadge}
+          SnapshotDiff={SnapshotDiff}
+        />
+      </div>
     </PageContainer>
   );
 }

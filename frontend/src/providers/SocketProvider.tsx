@@ -99,6 +99,29 @@ export function SocketProvider({ children }: SocketProviderProps) {
       toast.error(`Generation failed${data.ticketKey ? ` for ${data.ticketKey}` : ''}: ${data.error}`);
     });
 
+    newSocket.on('evaluation:queued', (data: { runId: string; testCaseCount: number }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.evaluation.all });
+      toast.info(`Evaluation queued for ${data.testCaseCount} test case${data.testCaseCount === 1 ? '' : 's'}`);
+    });
+
+    newSocket.on('evaluation:progress', (data: { runId: string; completed: number; total: number }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.evaluation.run(data.runId) });
+      if (data.completed === data.total) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.evaluation.all });
+      }
+    });
+
+    newSocket.on('evaluation:completed', (data: { runId: string; averageScore: number; passedCount: number; failedCount: number }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.evaluation.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.testCases.all });
+      toast.success(`Evaluation completed: ${Math.round(data.averageScore * 100)}% average score`);
+    });
+
+    newSocket.on('evaluation:failed', (data: { runId: string; error: string }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.evaluation.all });
+      toast.error(`Evaluation failed: ${data.error}`);
+    });
+
     // Notification events
     newSocket.on('notification:new', (data: Notification) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });

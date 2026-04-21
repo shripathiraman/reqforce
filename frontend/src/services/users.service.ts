@@ -25,6 +25,12 @@ type UsersResponse = {
 
 type CreateUserPayload = Partial<User> & {
   password?: string;
+  setupMethod?: 'temp_password' | 'send_email';
+  requirePasswordReset?: boolean;
+};
+
+type CreateUserResponse = User & {
+  tempPassword?: string;
 };
 
 const normalizeUser = (user: UserRecord): User => {
@@ -73,9 +79,13 @@ export const usersService = {
   /**
    * Create a new user
    */
-  create: async (userData: CreateUserPayload): Promise<User> => {
-    const response = await apiClient.post<UserRecord>(endpoints.users.create, userData);
-    return normalizeUser(response.data);
+  create: async (userData: CreateUserPayload): Promise<CreateUserResponse> => {
+    const response = await apiClient.post<UserRecord & { tempPassword?: string }>(
+      endpoints.users.create,
+      userData,
+    );
+    const { tempPassword, ...userRecord } = response.data;
+    return { ...normalizeUser(userRecord), tempPassword };
   },
 
   /**
@@ -123,6 +133,17 @@ export const usersService = {
   reactivate: async (id: string): Promise<User> => {
     const response = await apiClient.patch<UserRecord>(endpoints.users.update(id).replace(id, `${id}/reactivate`));
     return normalizeUser(response.data);
+  },
+
+  /**
+   * Admin reset a user's password — generates a new temp password server-side
+   * and returns it once for the admin to share securely.
+   */
+  resetPassword: async (id: string): Promise<{ tempPassword: string }> => {
+    const response = await apiClient.post<{ tempPassword: string }>(
+      endpoints.users.resetPassword(id),
+    );
+    return response.data;
   },
 
   /**

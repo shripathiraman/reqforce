@@ -14,6 +14,7 @@ import { GENERATOR_SYSTEM_PROMPT, buildGeneratorUserPrompt } from './generator-p
 import { LlmActionType, RelatedEntityType } from '../llm/entities/token-usage.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
+import { JiraTicket, JiraTicketStatus } from '../jira/entities/jira-ticket.entity';
 
 /**
  * Generator Worker Processor
@@ -70,6 +71,8 @@ export class GeneratorWorkerProcessor extends WorkerHost {
     private readonly testCaseRepository: Repository<TestCase>,
     @InjectRepository(TestStep)
     private readonly testStepRepository: Repository<TestStep>,
+    @InjectRepository(JiraTicket)
+    private readonly ticketRepository: Repository<JiraTicket>,
     private readonly llmService: LlmService,
     private readonly budgetManager: BudgetManagerService,
     private readonly configService: ConfigService,
@@ -90,6 +93,11 @@ export class GeneratorWorkerProcessor extends WorkerHost {
     await this.updateJobStatus(generationJobId, GenerationJobStatus.PROCESSING, {
       stage: 'starting',
       progress: 0,
+    });
+
+    // ── Ticket: GENERATING ──────────────────────────────────
+    await this.ticketRepository.update(ticketId, {
+      status: JiraTicketStatus.GENERATING,
     });
 
     try {
@@ -197,6 +205,11 @@ export class GeneratorWorkerProcessor extends WorkerHost {
         coverageSummary,
       });
 
+      // ── Ticket: COMPLETED ────────────────────────────────────
+      await this.ticketRepository.update(ticketId, {
+        status: JiraTicketStatus.COMPLETED,
+      });
+
       // Send success notification
       await this.notificationsService.send(
         userId,
@@ -236,6 +249,11 @@ export class GeneratorWorkerProcessor extends WorkerHost {
 
       await this.jobRepository.update(generationJobId, {
         errorMessage: error.message,
+      });
+
+      // ── Ticket: revert to READY so it can be retried ────────
+      await this.ticketRepository.update(ticketId, {
+        status: JiraTicketStatus.READY_FOR_GENERATION,
       });
 
       // Send failure notification

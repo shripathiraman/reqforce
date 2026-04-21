@@ -2,6 +2,7 @@ import {
   Injectable,
   UnauthorizedException,
   ConflictException,
+  BadRequestException,
   Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -12,6 +13,13 @@ import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { User, UserRole, UserStatus } from '../users/entities/user.entity';
+import { AuditService } from '../audit/audit.service';
+import { AuditActionType, AuditEntityType } from '../audit/entities/audit-log.entity';
+
+interface LoginAuditContext {
+  ipAddress?: string;
+  userAgent?: string;
+}
 
 /**
  * Auth Service
@@ -35,13 +43,14 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly auditService: AuditService,
   ) {}
 
   /**
    * Register a new user.
    */
   async register(dto: RegisterDto) {
-    const user = await this.usersService.create({
+    const { user } = await this.usersService.create({
       email: dto.email,
       password: dto.password,
       name: dto.name,
@@ -67,7 +76,7 @@ export class AuthService {
   /**
    * Login with email and password.
    */
-  async login(dto: LoginDto) {
+  async login(dto: LoginDto, auditContext?: LoginAuditContext) {
     const user = await this.usersService.findByEmail(dto.email);
 
     if (!user) {
@@ -90,13 +99,25 @@ export class AuthService {
     );
 
     if (!isPasswordValid) {
+      await this.logLoginAudit(user, 'failed', auditContext, 'Invalid email or password');
       throw new UnauthorizedException('Invalid email or password');
     }
 
     const tokens = await this.generateTokens(user);
     await this.usersService.updateRefreshToken(user.id, tokens.refreshToken);
 
+    await this.logLoginAudit(user, 'success', auditContext);
+
     this.logger.log(`User logged in: ${user.email}`);
+
+    // If the user must change their password, signal the client without issuing
+    // full session tokens — they must complete the change-password flow first.
+    if (user.mustChangePassword) {
+      return {
+        mustChangePassword: true,
+        userId: user.id,
+      };
+    }
 
     return {
       ...tokens,
@@ -105,6 +126,52 @@ export class AuthService {
         email: user.email,
         name: user.name,
         role: user.role,
+      },
+    };
+  }
+
+  /**
+   * Change password for a user who must reset on first login.
+   * Validates current password, sets new password, clears the flag,
+   * then issues normal access + refresh tokens.
+   */
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const user = await this.usersService.findById(userId);
+    const fullUser = await this.usersService.findByEmail(user.email);
+
+    if (!fullUser) {
+      throw new UnauthorizedException('Invalid request');
+    }
+
+    const isValid = await this.usersService.validatePassword(
+      currentPassword,
+      fullUser.passwordHash,
+    );
+
+    if (!isValid) {
+      throw new BadRequestException('Current password is incorrect');
+    }
+
+    if (currentPassword === newPassword) {
+      throw new BadRequestException('New password must be different from the current password');
+    }
+
+    await this.usersService.updatePassword(userId, newPassword);
+
+    // Fetch updated user to build tokens
+    const updatedUser = await this.usersService.findById(userId);
+    const tokens = await this.generateTokens(fullUser);
+    await this.usersService.updateRefreshToken(userId, tokens.refreshToken);
+
+    this.logger.log(`Password changed for user: ${userId}`);
+
+    return {
+      ...tokens,
+      user: {
+        id: updatedUser.id,
+        email: updatedUser.email,
+        name: updatedUser.name,
+        role: updatedUser.role,
       },
     };
   }
@@ -217,5 +284,32 @@ export class AuthService {
       refreshToken,
       expiresIn: accessExpiry,
     };
+  }
+
+  private async logLoginAudit(
+    user: User,
+    outcome: 'success' | 'failed',
+    auditContext?: LoginAuditContext,
+    reason?: string,
+  ): Promise<void> {
+    try {
+      await this.auditService.log({
+        userId: user.id,
+        userRole: user.role,
+        actionType: AuditActionType.LOGIN,
+        entityType: AuditEntityType.USER,
+        entityId: user.id,
+        afterSnapshot: {
+          email: user.email,
+          outcome,
+          ...(reason ? { reason } : {}),
+        },
+        ipAddress: auditContext?.ipAddress,
+        userAgent: auditContext?.userAgent,
+      });
+    } catch (error: any) {
+      // Authentication must not fail if audit persistence is unavailable.
+      this.logger.error(`Login audit log failed for user ${user.id}: ${error.message}`);
+    }
   }
 }

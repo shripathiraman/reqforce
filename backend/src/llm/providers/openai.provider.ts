@@ -18,20 +18,27 @@ import {
 @Injectable()
 export class OpenAIProvider extends BaseLlmProvider {
   readonly name = 'openai';
-  private readonly client: OpenAI;
+  private client: OpenAI;
 
   // GPT-4o pricing (per token, in EUR — approximate)
   private readonly COST_PER_INPUT_TOKEN = 0.0000025; // ~$2.50/1M tokens
   private readonly COST_PER_OUTPUT_TOKEN = 0.00001; // ~$10/1M tokens
 
   constructor(
-    @Inject('OPENAI_API_KEY') private readonly apiKey: string,
+    @Inject('OPENAI_API_KEY') private apiKey: string,
   ) {
     super('OpenAI');
 
     this.client = new OpenAI({
       apiKey: this.apiKey,
     });
+  }
+
+  updateApiKey(key: string): void {
+    if (key && key !== this.apiKey) {
+      this.apiKey = key;
+      this.client = new OpenAI({ apiKey: key });
+    }
   }
 
   /**

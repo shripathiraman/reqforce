@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { LlmService, LlmCallOptions } from '../llm/llm.service';
@@ -42,6 +42,7 @@ export class ParserService {
 
   constructor(
     private readonly llmService: LlmService,
+    @Inject(forwardRef(() => JiraService))
     private readonly jiraService: JiraService,
     private readonly configService: ConfigService,
   ) {}

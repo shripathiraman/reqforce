@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsArray } from 'class-validator';
+import { IsOptional, IsString, IsArray, IsBoolean } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
@@ -15,4 +15,12 @@ export class SyncJiraDto {
   @IsArray()
   @IsString({ each: true })
   projectKeys?: string[];
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'When true, fetches all tickets regardless of last-updated time. Default is incremental (last 3 min).',
+  })
+  @IsOptional()
+  @IsBoolean()
+  fullSync?: boolean;
 }

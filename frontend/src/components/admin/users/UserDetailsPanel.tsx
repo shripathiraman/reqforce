@@ -1,9 +1,16 @@
-import React from 'react';
-import { X, Pencil, KeyRound, Mail, Power, Trash2, CheckCircle, Ban, RotateCcw, ShieldAlert } from 'lucide-react';
+import { X, Pencil, KeyRound, Mail, Power, Trash2, CheckCircle, Ban, RotateCcw, ShieldAlert, ChevronUp, ChevronDown, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from '@/components/ui/sheet';
 import { getAvatarColor } from '@/utils/avatar-colors';
 import type { User } from '@/types/user.types';
+import { cn } from '@/utils/cn';
 
 interface UserDetailsPanelProps {
   user: User | null;
@@ -14,6 +21,9 @@ interface UserDetailsPanelProps {
   onResendInvite: (user: User) => void;
   onToggleStatus: (user: User, action?: string) => void;
   onDelete: (user: User) => void;
+  onNavigate?: (direction: 'prev' | 'next') => void;
+  hasPrev?: boolean;
+  hasNext?: boolean;
 }
 
 function getRelativeTime(date: Date): string {
@@ -78,153 +88,238 @@ export function UserDetailsPanel({
   onResendInvite,
   onToggleStatus,
   onDelete,
+  onNavigate,
+  hasPrev = false,
+  hasNext = false,
 }: UserDetailsPanelProps) {
-  if (!isOpen || !user) return null;
-
   return (
-    <>
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black bg-opacity-50 z-40 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200 motion-reduce:opacity-50"
-        onClick={onClose}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      />
+    <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        side="right"
+        className="w-full sm:max-w-xl flex flex-col p-0 gap-0 overflow-hidden"
+        hideCloseButton
+      >
+        <SheetHeader className="sr-only">
+          <SheetTitle>User Management Detail</SheetTitle>
+          <SheetDescription>View and manage detailed information for this user.</SheetDescription>
+        </SheetHeader>
 
-      {/* Panel */}
-      <div className="fixed inset-0 lg:inset-auto lg:right-0 lg:top-0 lg:bottom-0 lg:w-[420px] bg-white z-50 flex flex-col overflow-y-auto motion-safe:animate-in motion-safe:slide-in-from-right motion-safe:duration-300 lg:motion-safe:duration-200">
-        {/* Header */}
-        <div className="border-b border-neutral-200 px-6 py-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-neutral-900">User Details</h2>
-          <button
-            onClick={onClose}
-            className="p-1.5 hover:bg-neutral-100 rounded-lg transition-colors text-neutral-500 hover:text-neutral-700"
-            aria-label="Close panel"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          {/* User header - horizontal layout */}
-          <div className="flex items-center gap-4 mb-6">
-            {(() => {
-              const avatarColor = getAvatarColor(user.email || user.id);
-              return (
-                <div className={`w-12 h-12 rounded-full ${avatarColor.bg} flex items-center justify-center text-base font-semibold ${avatarColor.text} flex-shrink-0`}>
-                  {user.name?.split(' ').map((n) => n[0]).join('').toUpperCase() || 'U'}
+        {user ? (
+          <div className="flex flex-col h-full overflow-hidden">
+            {/* Standard Header Row 1 */}
+            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
+              <div className="flex items-center gap-2 px-6 pt-5 pb-2">
+                <div className="flex items-center gap-0.5">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={!hasPrev || !onNavigate}
+                    onClick={() => hasPrev && onNavigate && onNavigate('prev')}
+                    title="Previous record"
+                  >
+                    <ChevronUp className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 w-8 p-0"
+                    disabled={!hasNext || !onNavigate}
+                    onClick={() => hasNext && onNavigate && onNavigate('next')}
+                    title="Next record"
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                  </Button>
                 </div>
-              );
-            })()}
-            <div className="min-w-0">
-              <h3 className="text-base font-semibold text-neutral-900 truncate">{user.name}</h3>
-              <p className="text-sm text-neutral-500 truncate">{user.email}</p>
-            </div>
-          </div>
 
-          {/* Role & Status - 2 column grid */}
-          <div className="grid grid-cols-2 gap-4 mb-6">
-            <div>
-              <p className="text-xs text-neutral-500 mb-1.5">Role</p>
-              <RoleBadge role={user.role} />
-            </div>
-            <div>
-              <p className="text-xs text-neutral-500 mb-1.5">Status</p>
-              <StatusBadge status={user.status} />
-            </div>
-          </div>
+                <div className="mx-auto text-sm font-bold text-foreground">
+                  User Management Detail
+                </div>
 
-          {/* Last Active & Created - 2 column grid */}
-          <div className="grid grid-cols-2 gap-4 mb-8 pb-6 border-b border-neutral-200">
-            <div>
-              <p className="text-xs text-neutral-500 mb-1">Last Active</p>
-              <p className="text-sm font-medium text-neutral-900">
-                {user.updatedAt
-                  ? getRelativeTime(new Date(user.updatedAt))
-                  : 'Never'}
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-neutral-500 mb-1">Created</p>
-              <p className="text-sm font-medium text-neutral-900">
-                {user.createdAt
-                  ? new Date(user.createdAt).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })
-                  : 'N/A'}
-              </p>
-            </div>
-          </div>
-
-          {/* Quick Actions */}
-          <div>
-            <h4 className="text-xs font-semibold text-neutral-500 uppercase tracking-wider mb-4">Quick Actions</h4>
-            <div className="space-y-1">
-              <button
-                onClick={() => onEdit(user)}
-                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 rounded-lg transition-colors"
-              >
-                <Pencil className="h-4 w-4 text-neutral-400" />
-                Edit User
-              </button>
-              <button
-                onClick={() => onResetPassword(user)}
-                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 rounded-lg transition-colors"
-              >
-                <KeyRound className="h-4 w-4 text-neutral-400" />
-                Reset Password
-              </button>
-              {user.status === 'pending' && (
-                <button
-                  onClick={() => onToggleStatus(user, 'activate')}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 w-8 p-0"
+                  onClick={onClose}
                 >
-                  <CheckCircle className="h-4 w-4 text-emerald-500" />
-                  Activate User
-                </button>
-              )}
-              {user.status === 'active' && (
-                <>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+
+              {/* Standard Header Row 2 */}
+              <div className="flex items-center justify-between px-6 pb-3">
+                <div className="flex items-center gap-3 overflow-hidden">
+                  <h3 className="text-[13px] font-bold text-foreground truncate">
+                    {user.name}
+                  </h3>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <RoleBadge role={user.role} />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <StatusBadge status={user.status} />
+                </div>
+              </div>
+
+              {/* Sub-header info */}
+              <div className="px-6 pb-4">
+                <p className="text-xs font-mono text-muted-foreground text-center truncate">
+                  User ID: {user.id}
+                </p>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto px-6 py-6 pb-20">
+              {/* User Avatar & Info Card */}
+              <div className="flex items-center gap-4 mb-8 bg-muted/30 p-4 rounded-xl border">
+                {(() => {
+                  const avatarColor = getAvatarColor(user.email || user.id);
+                  return (
+                    <div className={cn(`w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold flex-shrink-0 shadow-sm shadow-black/5`, avatarColor.bg, avatarColor.text)}>
+                      {user.name?.split(' ').map((n) => n[0]).join('').toUpperCase() || 'U'}
+                    </div>
+                  );
+                })()}
+                <div className="min-w-0">
+                  <h4 className="text-base font-semibold text-foreground truncate">{user.name}</h4>
+                  <p className="text-sm text-muted-foreground truncate flex items-center gap-1.5">
+                    <Mail className="h-3.5 w-3.5" />
+                    {user.email}
+                  </p>
+                </div>
+              </div>
+
+              {/* Detail Grid */}
+              <div className="grid grid-cols-2 gap-6 mb-8 border-b pb-6">
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Last Active</p>
+                  <p className="text-sm font-medium text-foreground">
+                    {user.updatedAt
+                      ? getRelativeTime(new Date(user.updatedAt))
+                      : 'Never'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Created On</p>
+                  <p className="text-sm font-medium text-foreground">
+                    {user.createdAt
+                      ? new Date(user.createdAt).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                      : 'N/A'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Quick Actions Section */}
+              <div>
+                <h4 className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest mb-4">Account Management</h4>
+                <div className="grid gap-2">
                   <button
-                    onClick={() => onToggleStatus(user, 'deactivate')}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 rounded-lg transition-colors"
+                    onClick={() => onEdit(user)}
+                    className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-foreground hover:bg-accent rounded-xl transition-all border bg-background hover:shadow-sm"
                   >
-                    <Ban className="h-4 w-4 text-neutral-400" />
-                    Deactivate User
+                    <div className="h-8 w-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600">
+                      <Pencil className="h-4 w-4" />
+                    </div>
+                    <div className="text-left">
+                      <p className="font-semibold">Edit Information</p>
+                      <p className="text-[10px] text-muted-foreground">Update profile and role</p>
+                    </div>
                   </button>
+
                   <button
-                    onClick={() => onToggleStatus(user, 'suspend')}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-amber-700 hover:bg-amber-50 rounded-lg transition-colors"
+                    onClick={() => onResetPassword(user)}
+                    className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-foreground hover:bg-accent rounded-xl transition-all border bg-background hover:shadow-sm"
                   >
-                    <ShieldAlert className="h-4 w-4 text-amber-500" />
-                    Suspend User
+                    <div className="h-8 w-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600">
+                      <KeyRound className="h-4 w-4" />
+                    </div>
+                    <div className="text-left">
+                      <p className="font-semibold">Reset Password</p>
+                      <p className="text-[10px] text-muted-foreground">Send temporary credentials</p>
+                    </div>
                   </button>
-                </>
-              )}
-              {(user.status === 'inactive' || user.status === 'suspended') && (
-                <button
-                  onClick={() => onToggleStatus(user, 'reactivate')}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
-                >
-                  <RotateCcw className="h-4 w-4 text-blue-500" />
-                  Reactivate User
-                </button>
-              )}
-              <button
-                onClick={() => onDelete(user)}
-                className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-              >
-                <Trash2 className="h-4 w-4 text-red-400" />
-                Delete User
-              </button>
+
+                  {user.status === 'pending' && (
+                    <button
+                      onClick={() => onToggleStatus(user, 'activate')}
+                      className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 rounded-xl transition-all border border-emerald-100 bg-emerald-50/30 hover:shadow-sm"
+                    >
+                      <div className="h-8 w-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600">
+                        <CheckCircle className="h-4 w-4" />
+                      </div>
+                      <div className="text-left">
+                        <p className="font-semibold">Activate Account</p>
+                        <p className="text-[10px] text-emerald-600/60">Grant immediate access</p>
+                      </div>
+                    </button>
+                  )}
+
+                  {user.status === 'active' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => onToggleStatus(user, 'deactivate')}
+                        className="flex items-center gap-3 px-3 py-3 text-sm font-medium text-foreground hover:bg-accent rounded-xl transition-all border bg-background shadow-none"
+                      >
+                        <Ban className="h-4 w-4 text-muted-foreground" />
+                        <span>Deactivate</span>
+                      </button>
+                      <button
+                        onClick={() => onToggleStatus(user, 'suspend')}
+                        className="flex items-center gap-3 px-3 py-3 text-sm font-medium text-amber-700 hover:bg-amber-50 rounded-xl transition-all border border-amber-100 bg-amber-50/30 shadow-none"
+                      >
+                        <ShieldAlert className="h-4 w-4 text-amber-500" />
+                        <span>Suspend</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {(user.status === 'inactive' || user.status === 'suspended') && (
+                    <button
+                      onClick={() => onToggleStatus(user, 'reactivate')}
+                      className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-blue-700 hover:bg-blue-50 rounded-xl transition-all border border-blue-100 bg-blue-50/30 hover:shadow-sm"
+                    >
+                      <div className="h-8 w-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600">
+                        <RotateCcw className="h-4 w-4" />
+                      </div>
+                      <div className="text-left">
+                        <p className="font-semibold">Reactivate User</p>
+                        <p className="text-[10px] text-blue-600/60">Restore account access</p>
+                      </div>
+                    </button>
+                  )}
+
+                  <div className="pt-4 mt-4 border-t">
+                    <button
+                      onClick={() => onDelete(user)}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-red-600 hover:bg-red-50 rounded-xl transition-all border border-red-100 bg-red-50/30 hover:shadow-sm"
+                    >
+                      <div className="h-8 w-8 rounded-lg bg-red-500/10 flex items-center justify-center text-red-600">
+                        <Trash2 className="h-4 w-4" />
+                      </div>
+                      <div className="text-left">
+                        <p className="font-semibold">Delete Account</p>
+                        <p className="text-[10px] text-red-600/60">Permanent removal</p>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
-    </>
+        ) : (
+          <div className="flex items-center justify-center h-full text-muted-foreground p-6 text-center">
+            <div className="space-y-2">
+              <Users className="h-10 w-10 mx-auto opacity-20" />
+              <p>No user selected.</p>
+            </div>
+          </div>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }

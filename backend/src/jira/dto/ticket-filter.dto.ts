@@ -24,6 +24,11 @@ export class TicketFilterDto {
   @IsString()
   module?: string;
 
+  @ApiPropertyOptional({ example: 'Story', description: 'Filter by Jira issue type (Story, Bug, Task, Epic, Sub-task)' })
+  @IsOptional()
+  @IsString()
+  issueType?: string;
+
   @ApiPropertyOptional({ example: 'login', description: 'Search in summary and description' })
   @IsOptional()
   @IsString()

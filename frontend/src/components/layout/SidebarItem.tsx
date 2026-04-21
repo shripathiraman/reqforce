@@ -30,7 +30,7 @@ export function SidebarItem({
         cn(
           'group relative flex items-center rounded-md text-sm font-medium transition-colors duration-150',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
-          collapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-2',
+          collapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2',
           indent && !collapsed && 'ml-6 text-xs',
           isActive
             ? 'bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-white'
@@ -43,12 +43,12 @@ export function SidebarItem({
         <>
           <Icon
             className={cn(
-              'h-4 w-4 shrink-0 transition-colors',
+              'h-5 w-5 shrink-0 transition-colors',
               isActive
                 ? 'text-slate-900 dark:text-white'
                 : 'text-slate-400 group-hover:text-slate-600 dark:text-slate-500 dark:group-hover:text-slate-300'
             )}
-            strokeWidth={1.75}
+            strokeWidth={2}
             aria-hidden="true"
           />
           {!collapsed && <span className="flex-1 truncate">{label}</span>}

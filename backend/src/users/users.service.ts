@@ -37,8 +37,10 @@ export class UsersService {
 
   /**
    * Create a new user (admin-created or self-registration).
+   * When setupMethod is 'temp_password' and no password is supplied,
+   * a secure random password is generated and returned once in the response.
    */
-  async create(dto: CreateUserDto): Promise<User> {
+  async create(dto: CreateUserDto): Promise<{ user: User; tempPassword?: string }> {
     // Check for duplicate email
     const existingUser = await this.userRepository.findOne({
       where: { email: dto.email },
@@ -48,8 +50,19 @@ export class UsersService {
       throw new ConflictException(`User with email ${dto.email} already exists`);
     }
 
+    let plainPassword: string | undefined;
+
+    if (dto.password) {
+      plainPassword = dto.password;
+    } else if (dto.setupMethod === 'temp_password' || !dto.setupMethod) {
+      plainPassword = this.generateTempPassword();
+    } else {
+      // send_email flow — no password yet (future implementation)
+      plainPassword = this.generateTempPassword();
+    }
+
     // Hash password
-    const passwordHash = await bcrypt.hash(dto.password, this.BCRYPT_SALT_ROUNDS);
+    const passwordHash = await bcrypt.hash(plainPassword, this.BCRYPT_SALT_ROUNDS);
 
     const user = this.userRepository.create({
       email: dto.email,
@@ -57,12 +70,45 @@ export class UsersService {
       name: dto.name,
       role: dto.role || UserRole.QA_TESTER,
       status: UserStatus.PENDING,
+      mustChangePassword: dto.requirePasswordReset ?? (dto.setupMethod === 'temp_password' || !dto.setupMethod),
     });
 
     const savedUser = await this.userRepository.save(user);
     this.logger.log(`User created: ${savedUser.id} (${savedUser.email})`);
 
-    return savedUser;
+    const tempPassword = dto.password ? undefined : plainPassword;
+    return { user: savedUser, tempPassword };
+  }
+
+  /**
+   * Generate a cryptographically secure temporary password.
+   * 16 characters — guaranteed upper, lower, digit, special.
+   */
+  private generateTempPassword(): string {
+    const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const lower = 'abcdefghijklmnopqrstuvwxyz';
+    const digits = '0123456789';
+    const special = '@#$!';
+    const all = upper + lower + digits + special;
+
+    const bytes = crypto.randomBytes(16);
+    const chars: string[] = [
+      upper[bytes[0] % upper.length],
+      lower[bytes[1] % lower.length],
+      digits[bytes[2] % digits.length],
+      special[bytes[3] % special.length],
+    ];
+    for (let i = 4; i < 16; i++) {
+      chars.push(all[bytes[i] % all.length]);
+    }
+
+    // Fisher-Yates shuffle
+    const shuffleBytes = crypto.randomBytes(16);
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = shuffleBytes[i] % (i + 1);
+      [chars[i], chars[j]] = [chars[j], chars[i]];
+    }
+    return chars.join('');
   }
 
   /**
@@ -288,10 +334,33 @@ export class UsersService {
   }
 
   /**
+   * Update password and clear mustChangePassword flag.
+   */
+  async updatePassword(id: string, newPassword: string): Promise<void> {
+    const passwordHash = await bcrypt.hash(newPassword, this.BCRYPT_SALT_ROUNDS);
+    await this.userRepository.update(id, { passwordHash, mustChangePassword: false });
+    this.logger.log(`Password updated for user: ${id}`);
+  }
+
+  /**
    * Validate password against stored hash.
    */
   async validatePassword(plainPassword: string, hashedPassword: string): Promise<boolean> {
     return bcrypt.compare(plainPassword, hashedPassword);
+  }
+
+  /**
+   * Admin-initiated password reset.
+   * Generates a new temp password, hashes it, sets mustChangePassword = true,
+   * and returns the plain-text password once so the admin can share it securely.
+   */
+  async adminResetPassword(id: string): Promise<{ tempPassword: string }> {
+    await this.findById(id);
+    const tempPassword = this.generateTempPassword();
+    const passwordHash = await bcrypt.hash(tempPassword, this.BCRYPT_SALT_ROUNDS);
+    await this.userRepository.update(id, { passwordHash, mustChangePassword: true });
+    this.logger.log(`Admin reset password for user: ${id}`);
+    return { tempPassword };
   }
 
   // ─── Encryption Helpers ────────────────────────────────────
@@ -339,3 +408,4 @@ export class UsersService {
     return decrypted;
   }
 }
+

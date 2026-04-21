@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { ColumnDef } from '@tanstack/react-table';
 import { formatDistanceToNow } from 'date-fns';
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { TestCaseDrawer } from '@/components/test-cases/TestCaseDrawer';
 import { useTestCases } from '@/hooks/useTestCases';
+import { useLatestEvaluationResult, useTriggerEvaluation } from '@/hooks/useEvaluation';
 import {
   useApproveTestCase,
   useRejectTestCase,
@@ -23,6 +24,25 @@ import { ClipboardList, CheckCircle, XCircle } from 'lucide-react';
 import type { TestCase, TestCaseFilters, TestCasePriority, TestCaseStatus, TestCaseType } from '@/types/test-case.types';
 import { getErrorMessage, getPaginatedItems } from '@/utils/http';
 import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { cn } from '@/utils/cn';
+
+function QualityScoreBadge({ testCaseId }: { testCaseId: string }) {
+  const { data } = useLatestEvaluationResult(testCaseId, !!testCaseId);
+  if (!data) return <span className="text-xs text-muted-foreground">—</span>;
+  const pct = Math.round(data.overallScore * 100);
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold',
+        pct >= 80 ? 'bg-emerald-100 text-emerald-700' :
+        pct >= 50 ? 'bg-amber-100 text-amber-700' :
+        'bg-rose-100 text-rose-700',
+      )}
+    >
+      {pct}%
+    </span>
+  );
+}
 
 const columns: ColumnDef<TestCase, unknown>[] = [
   {
@@ -68,6 +88,12 @@ const columns: ColumnDef<TestCase, unknown>[] = [
   },
   { accessorKey: 'traceabilityLink', header: 'Ticket', size: 120 },
   {
+    id: 'qualityScore',
+    header: 'Quality',
+    size: 90,
+    cell: ({ row }) => <QualityScoreBadge testCaseId={row.original.id} />,
+  },
+  {
     accessorKey: 'createdAt',
     header: 'Generated',
     size: 120,
@@ -88,6 +114,7 @@ export function TestCasesPage() {
   const approveMutation = useApproveTestCase();
   const rejectMutation = useRejectTestCase();
   const regenerateMutation = useRegenerateTestCase();
+  const triggerEvaluationMutation = useTriggerEvaluation();
 
   const testCases = getPaginatedItems(data);
   const totalCount = data?.pagination?.total ?? data?.total ?? testCases.length;
@@ -112,6 +139,20 @@ export function TestCasesPage() {
       setSearchParams((prev) => { prev.delete('tc'); return prev; }, { replace: true });
     }
   };
+
+  const handleNavigate = (direction: 'prev' | 'next') => {
+    if (!selectedId || !testCases.length) return;
+    const currentIndex = testCases.findIndex((tc) => tc.id === selectedId);
+    if (direction === 'prev' && currentIndex > 0) {
+      handleSelectRow(testCases[currentIndex - 1].id);
+    } else if (direction === 'next' && currentIndex < testCases.length - 1) {
+      handleSelectRow(testCases[currentIndex + 1].id);
+    }
+  };
+
+  const currentIndex = testCases.findIndex((tc) => tc.id === selectedId);
+  const hasPrev = currentIndex > 0;
+  const hasNext = currentIndex >= 0 && currentIndex < testCases.length - 1;
 
   const handleBulkApprove = () => {
     selectedRows.forEach((tc) => {
@@ -148,6 +189,25 @@ export function TestCasesPage() {
     setSelectedRows([]);
   };
 
+  const handleBulkEvaluate = () => {
+    if (selectedRows.length === 0) return;
+
+    triggerEvaluationMutation.mutate(
+      {
+        testCaseIds: selectedRows.map((testCase) => testCase.id),
+        metricSet: 'lite',
+        priority: 'normal',
+      },
+      {
+        onSuccess: (response) => {
+          toast.success(`Evaluation run ${response.runId.slice(0, 8)} queued`);
+          setSelectedRows([]);
+        },
+        onError: (err) => toast.error(getErrorMessage(err, 'Failed to queue evaluation')),
+      },
+    );
+  };
+
   return (
     <PageContainer title="Test Cases" description="Review, approve, and manage generated test cases.">
       <div className="space-y-4">
@@ -158,6 +218,22 @@ export function TestCasesPage() {
               {selectedRows.length} item{selectedRows.length !== 1 ? 's' : ''} selected
             </span>
             <div className="flex gap-2 ml-auto">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={isMutating || triggerEvaluationMutation.isPending}
+                onClick={handleBulkEvaluate}
+              >
+                <ClipboardList className="mr-1.5 h-4 w-4" /> Evaluate Selected ({selectedRows.length})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={isMutating}
+                onClick={handleBulkRegenerate}
+              >
+                <ClipboardList className="mr-1.5 h-4 w-4" /> Regenerate Selected ({selectedRows.length})
+              </Button>
               <Button
                 size="sm"
                 className="bg-emerald-600 hover:bg-emerald-700"
@@ -277,6 +353,9 @@ export function TestCasesPage() {
       <TestCaseDrawer
         testCaseId={selectedId}
         onClose={() => handleSelectRow(null)}
+        onNavigate={handleNavigate}
+        hasPrev={hasPrev}
+        hasNext={hasNext}
       />
     </PageContainer>
   );

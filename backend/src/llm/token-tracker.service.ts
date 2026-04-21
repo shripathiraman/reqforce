@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
@@ -32,13 +32,40 @@ export interface TokenUsageRecord {
 }
 
 @Injectable()
-export class TokenTrackerService {
+export class TokenTrackerService implements OnModuleInit {
   private readonly logger = new Logger(TokenTrackerService.name);
 
   constructor(
     @InjectRepository(TokenUsage)
     private readonly tokenUsageRepository: Repository<TokenUsage>,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.ensureEnumValues();
+  }
+
+  private async ensureEnumValues(): Promise<void> {
+    const missing = [
+      'parsing',
+      'generation',
+      'requirement_scoring',
+      'test_case_evaluation',
+      'coverage_analysis',
+      'chatbot_query',
+      'chatbot_action',
+      'chatbot_jira',
+    ];
+
+    for (const value of missing) {
+      try {
+        await this.tokenUsageRepository.query(
+          `ALTER TYPE token_usage_action_type_enum ADD VALUE IF NOT EXISTS '${value}'`,
+        );
+      } catch (err: any) {
+        this.logger.warn(`Could not ensure enum value '${value}': ${err.message}`);
+      }
+    }
+  }
 
   /**
    * Record a single LLM call.

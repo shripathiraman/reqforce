@@ -88,6 +88,8 @@ export const queryKeys = {
     projects: () => [...queryKeys.jiraTickets.all, 'projects'] as const,
     projectDetail: (id: string) => [...queryKeys.jiraTickets.all, 'project', id] as const,
     webhooks: () => [...queryKeys.jiraTickets.all, 'webhooks'] as const,
+    projectConfig: (key: string) => [...queryKeys.jiraTickets.all, 'config', key] as const,
+    projectMeta: (key: string) => [...queryKeys.jiraTickets.all, 'meta', key] as const,
   },
 
   // Test Cases
@@ -104,6 +106,13 @@ export const queryKeys = {
     job: (jobId: string) => [...queryKeys.generationQueue.all, 'job', jobId] as const,
     jobs: () => [...queryKeys.generationQueue.all, 'jobs'] as const,
     stats: () => [...queryKeys.generationQueue.all, 'stats'] as const,
+  },
+
+  // Evaluation
+  evaluation: {
+    all: ['evaluation'] as const,
+    latest: (testCaseId: string) => [...queryKeys.evaluation.all, 'latest', testCaseId] as const,
+    run: (runId: string) => [...queryKeys.evaluation.all, 'run', runId] as const,
   },
 
   // Notifications

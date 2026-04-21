@@ -90,7 +90,7 @@ export function ChatbotPage() {
 
   return (
     <PageContainer
-      title="AI Chat"
+      title="Smart Helper"
       description="Ask questions about your test cases, budget, and generation pipeline."
       actions={
         <div className="flex gap-2">

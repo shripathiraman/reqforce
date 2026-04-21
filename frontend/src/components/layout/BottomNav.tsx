@@ -13,7 +13,7 @@ const BOTTOM_ITEMS = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/jira-tickets', label: 'Jira', icon: Ticket },
   { href: '/test-cases', label: 'Tests', icon: FlaskConical },
-  { href: '/chatbot', label: 'AI Chat', icon: MessageSquareMore },
+  { href: '/chatbot', label: 'Helper', icon: MessageSquareMore },
 ];
 
 export function BottomNav() {

@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import type { TokenUsageSummaryDto } from '@/types/token-usage.types';
+import { formatActionType } from '@/utils/action-type';
 
 interface ChartsSectionProps {
   summary: TokenUsageSummaryDto | null;
@@ -8,12 +9,14 @@ interface ChartsSectionProps {
 }
 
 const COLORS: Record<string, string> = {
-  generation: '#3b82f6',
-  chatbot_query: '#10b981',
-  chatbot_action: '#f59e0b',
-  chatbot_jira: '#ef4444',
   parsing: '#8b5cf6',
-  intent: '#06b6d4',
+  requirement_scoring: '#a78bfa',
+  generation: '#3b82f6',
+  test_case_evaluation: '#06b6d4',
+  coverage_analysis: '#06b6d4',
+  chatbot_query: '#10b981',
+  chatbot_action: '#10b981',
+  chatbot_jira: '#10b981',
 };
 
 export function ChartsSection({ summary, isLoading }: ChartsSectionProps) {
@@ -44,8 +47,9 @@ export function ChartsSection({ summary, isLoading }: ChartsSectionProps) {
     : Object.entries(summary.byActionType ?? {});
 
   const donutData = byActionTypeEntries.map(([actionType, item]) => ({
-    name: String(actionType).replace(/_/g, ' '),
+    name: formatActionType(String(actionType)),
     value: toNumber((item as { cost?: unknown; totalCost?: unknown })?.cost ?? (item as { totalCost?: unknown })?.totalCost),
+    actionType: String(actionType),
   }));
 
   const lineData = (summary.dailyCost ?? []).map((item) => ({
@@ -71,15 +75,12 @@ export function ChartsSection({ summary, isLoading }: ChartsSectionProps) {
                 paddingAngle={2}
                 dataKey="value"
               >
-                {donutData.map((entry) => {
-                  const colorKey = entry.name.toLowerCase().replace(/ /g, '_');
-                  return (
-                    <Cell
-                      key={`${entry.name}-cell`}
-                      fill={COLORS[colorKey] || '#999'}
-                    />
-                  );
-                })}
+                {donutData.map((entry) => (
+                  <Cell
+                    key={`${entry.name}-cell`}
+                    fill={COLORS[entry.actionType] || '#999'}
+                  />
+                ))}
               </Pie>
               <Tooltip formatter={(value) => `€${value}`} />
               <Legend />

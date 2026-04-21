@@ -25,6 +25,7 @@ export interface HealthStatus {
     redis: ComponentHealth;
     primary: ComponentHealth;
     fallback: ComponentHealth;
+    deepeval: ComponentHealth;
   };
 }
 
@@ -49,13 +50,14 @@ export class HealthService {
    * Run all health checks and return aggregated status.
    */
   async getHealth(): Promise<HealthStatus> {
-    const [database, redis, providers] = await Promise.all([
+    const [database, redis, providers, deepeval] = await Promise.all([
       this.checkDatabase(),
       this.checkRedis(),
       this.checkLlmProviders(),
+      this.checkDeepeval(),
     ]);
 
-    const allChecks = { database, redis, ...providers };
+    const allChecks = { database, redis, ...providers, deepeval };
     const anyDown = Object.values(allChecks).some((c) => c.status === 'down');
 
     return {
@@ -134,5 +136,38 @@ export class HealthService {
           : `${routing.fallback.provider} API unreachable`,
       },
     };
+  }
+
+  private async checkDeepeval(): Promise<ComponentHealth> {
+    const start = Date.now();
+    const baseUrl = this.configService.get<string>('EVAL_SERVICE_URL', 'http://localhost:8100');
+    
+    // Convert 'eval-service' host to 'localhost' if running outside docker but connecting to local app
+    // However, since this runs in the backend container, 'eval-service' is correct.
+    
+    try {
+      const response = await fetch(`${baseUrl}/health`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      return { 
+        status: data.status === 'ok' ? 'up' : 'down', 
+        latencyMs: Date.now() - start,
+        message: `Evaluation engine: ${data.engine || 'unknown'}`
+      };
+    } catch (error: any) {
+      this.logger.warn(`DeepEval health check failed at ${baseUrl}: ${error.message}`);
+      return { 
+        status: 'down', 
+        latencyMs: Date.now() - start, 
+        message: error.message 
+      };
+    }
   }
 }

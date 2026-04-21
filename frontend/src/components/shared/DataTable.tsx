@@ -33,6 +33,9 @@ interface DataTableProps<TData> {
   onPageChange?: (page: number) => void;
   onPageSizeChange?: (size: number) => void;
   selectionTotalCount?: number;
+  manualSorting?: boolean;
+  sorting?: SortingState;
+  onSortingChange?: (sorting: SortingState) => void;
 }
 
 export function DataTable<TData>({
@@ -52,8 +55,12 @@ export function DataTable<TData>({
   onPageChange,
   onPageSizeChange,
   selectionTotalCount,
+  manualSorting = false,
+  sorting: controlledSorting,
+  onSortingChange: onSortingChangeProp,
 }: DataTableProps<TData>) {
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const [internalSorting, setInternalSorting] = useState<SortingState>([]);
+  const effectiveSorting = controlledSorting !== undefined ? controlledSorting : internalSorting;
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const [pagination, setPagination] = useState({
@@ -76,14 +83,19 @@ export function DataTable<TData>({
     data,
     columns,
     state: {
-      sorting,
+      sorting: effectiveSorting,
       columnFilters,
       rowSelection,
       pagination: controlledPagination,
       ...(columnVisibility !== undefined && { columnVisibility }),
     },
-    onSortingChange: setSorting,
+    onSortingChange: (updater) => {
+      const next = typeof updater === 'function' ? updater(effectiveSorting) : updater;
+      setInternalSorting(next);
+      onSortingChangeProp?.(next);
+    },
     onColumnFiltersChange: setColumnFilters,
+    manualSorting,
     onPaginationChange: (updater) => {
       const next = typeof updater === 'function' ? updater(controlledPagination) : updater;
 

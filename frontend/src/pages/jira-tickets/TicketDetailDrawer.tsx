@@ -38,6 +38,8 @@ import { parseADFToText } from '@/utils/parse-adf';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/query-keys.config';
+import { RequirementScoreBadge } from '@/components/jira/RequirementScoreBadge';
+import { RequirementTab } from '@/components/jira/RequirementTab';
 
 interface TicketDetailDrawerProps {
   ticket: JiraTicket | null;
@@ -122,20 +124,21 @@ function DrawerSkeleton() {
   return (
     <div className="flex h-full flex-col">
       {/* Header skeleton */}
-      <div className="space-y-3 border-b px-5 py-4">
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-7 w-7" />
-          <Skeleton className="h-7 w-7" />
-          <Skeleton className="h-6 w-20" />
-          <Skeleton className="h-5 w-5" />
-          <Skeleton className="ml-auto h-5 w-16" />
-          <Skeleton className="h-5 w-16" />
+      <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
+        <div className="flex items-center gap-2 px-5 pt-4 pb-2">
+          <div className="flex items-center gap-0.5">
+            <Skeleton className="h-7 w-7" />
+            <Skeleton className="h-7 w-7" />
+          </div>
+          <Skeleton className="mx-auto h-5 w-32" />
           <Skeleton className="h-7 w-7" />
         </div>
-        <Skeleton className="h-5 w-4/5" />
-        <div className="flex gap-2 border-t pt-3">
-          <Skeleton className="h-8 w-20" />
-          <Skeleton className="h-8 w-24" />
+        <div className="flex items-center justify-between px-5 pb-3">
+          <Skeleton className="h-6 w-24" />
+          <div className="flex gap-2">
+            <Skeleton className="h-6 w-20" />
+            <Skeleton className="h-6 w-20" />
+          </div>
         </div>
       </div>
       {/* Body skeleton */}
@@ -324,7 +327,7 @@ export function TicketDetailDrawer({
             <Tabs defaultValue="details" className="flex flex-1 flex-col overflow-hidden">
             {/* ── Sticky Header (3-row zone) ── */}
             <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-              {/* Row 1: Navigation + Key + Copy + Badges + Close */}
+              {/* Row 1: Navigation + Centered Heading + Close */}
               <div className="flex items-center gap-2 px-5 pt-4 pb-2">
                 <div className="flex items-center gap-0.5">
                   <button
@@ -347,22 +350,9 @@ export function TicketDetailDrawer({
                   </button>
                 </div>
 
-                <span className="font-mono text-sm font-semibold bg-muted px-2 py-0.5 rounded">
-                  {ticket.jiraKey}
-                </span>
-
-                <button
-                  onClick={handleCopyKey}
-                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                  aria-label="Copy ticket key"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                </button>
-
-                <div className="ml-auto flex items-center gap-2">
-                  <StatusBadge status={ticket.status} />
-                  {ticket.priority ? <PriorityBadge priority={ticket.priority} /> : null}
-                </div>
+                <SheetTitle className="mx-auto text-sm font-bold text-foreground">
+                  Jira Ticket Detail
+                </SheetTitle>
 
                 <button
                   onClick={onClose}
@@ -373,10 +363,26 @@ export function TicketDetailDrawer({
                 </button>
               </div>
 
-              {/* Row 2: Summary title */}
-              <p className="px-5 pb-3 text-sm font-semibold leading-snug text-foreground">
-                {ticket.summary}
-              </p>
+              {/* Row 2: Key + Status */}
+              <div className="flex items-center justify-between px-5 pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-sm font-semibold bg-muted px-2 py-0.5 rounded">
+                    {ticket.jiraKey}
+                  </span>
+                  <button
+                    onClick={handleCopyKey}
+                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                    aria-label="Copy ticket key"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={ticket.status} />
+                  {ticket.priority && <PriorityBadge priority={ticket.priority} />}
+                </div>
+              </div>
 
               {/* Row 3: Tabs (bottom-border style) */}
               <TabsList className="mx-5 mb-0 h-auto gap-4 rounded-none border-b-0 bg-transparent p-0">
@@ -385,6 +391,21 @@ export function TicketDetailDrawer({
                   className="rounded-none border-b-2 border-transparent px-0 pb-2 pt-0 text-xs font-medium data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
                 >
                   Details
+                </TabsTrigger>
+                <TabsTrigger
+                  value="requirement"
+                  className="rounded-none border-b-2 border-transparent px-0 pb-2 pt-0 text-xs font-medium data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                >
+                  <span className="flex items-center gap-1.5">
+                    Requirement
+                    {ticket.requirementScorePct != null && (
+                      <RequirementScoreBadge
+                        pct={ticket.requirementScorePct}
+                        label={ticket.requirementScoreLabel}
+                        className="text-[10px] px-1.5 py-0"
+                      />
+                    )}
+                  </span>
                 </TabsTrigger>
                 <TabsTrigger
                   value="testcases"
@@ -620,6 +641,16 @@ export function TicketDetailDrawer({
                   </div>
                 </div>
               </div>
+            </TabsContent>
+
+            {/* Requirement tab */}
+            <TabsContent value="requirement" className="flex-1 overflow-y-auto px-5 py-4 mt-0">
+              <RequirementTab
+                ticket={ticket}
+                onTicketUpdated={() =>
+                  queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.detail(ticket.id) })
+                }
+              />
             </TabsContent>
 
             {/* Test Cases tab */}

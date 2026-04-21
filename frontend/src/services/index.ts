@@ -8,6 +8,8 @@ export { authService } from './auth.service';
 export { chatbotService } from './chatbot.service';
 export { dashboardService } from './dashboard.service';
 export { jiraService } from './jira.service';
+export { profileService } from './profile.service';
+export { requirementScoringService } from './requirement-scoring.service';
 
 // Re-export commonly used types for convenience
 export type { ChatResponse, ChatHistory } from '@/types/chatbot.types';

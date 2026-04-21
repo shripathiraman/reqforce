@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -8,6 +8,7 @@ import { GeneratorWorkerProcessor } from './generator-worker.processor';
 import { TestCase } from './entities/test-case.entity';
 import { TestStep } from './entities/test-step.entity';
 import { GenerationJob } from './entities/generation-job.entity';
+import { JiraTicket } from '../jira/entities/jira-ticket.entity';
 import { LlmModule } from '../llm/llm.module';
 import { JiraModule } from '../jira/jira.module';
 import { AuditModule } from '../audit/audit.module';
@@ -15,7 +16,7 @@ import { ParserModule } from '../parser/parser.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([TestCase, TestStep, GenerationJob]),
+    TypeOrmModule.forFeature([TestCase, TestStep, GenerationJob, JiraTicket]),
     BullModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
@@ -35,9 +36,9 @@ import { ParserModule } from '../parser/parser.module';
       },
     }),
     LlmModule,
-    JiraModule,
+    forwardRef(() => JiraModule),
     AuditModule,
-    ParserModule,
+    forwardRef(() => ParserModule),
   ],
   controllers: [GeneratorController],
   providers: [GeneratorService, GeneratorWorkerProcessor],

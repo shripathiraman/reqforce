@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Body,
+  Req,
   HttpCode,
   HttpStatus,
   UseGuards,
@@ -19,6 +20,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import {
   LoginResponseDto,
   RegisterResponseDto,
@@ -30,6 +32,7 @@ import {
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Request } from 'express';
 
 /**
  * Auth Controller
@@ -69,8 +72,11 @@ export class AuthController {
   @ApiBody({ type: LoginDto })
   @ApiResponse({ status: 200, description: 'Login successful, returns tokens and user info', type: LoginResponseDto })
   @ApiResponse({ status: 401, description: 'Invalid credentials or account not active' })
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  async login(@Body() loginDto: LoginDto, @Req() request: Request) {
+    return this.authService.login(loginDto, {
+      ipAddress: request.ip,
+      userAgent: request.headers['user-agent'],
+    });
   }
 
   /**
@@ -127,5 +133,19 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
   async getProfile(@CurrentUser('sub') userId: string) {
     return this.authService.getProfile(userId);
+  }
+
+  /**
+   * POST /api/v1/auth/change-password — Complete forced password change
+   */
+  @Public()
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Change password (forced reset flow)', description: 'Used after login when mustChangePassword is true. Validates the current (temp) password, sets a new one, clears the flag, and returns session tokens.' })
+  @ApiBody({ type: ChangePasswordDto })
+  @ApiResponse({ status: 200, description: 'Password changed, returns session tokens' })
+  @ApiResponse({ status: 400, description: 'Current password incorrect or new password same as current' })
+  async changePassword(@Body() dto: ChangePasswordDto) {
+    return this.authService.changePassword(dto.userId, dto.currentPassword, dto.newPassword);
   }
 }

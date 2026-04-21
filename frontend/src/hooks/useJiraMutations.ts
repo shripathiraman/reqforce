@@ -5,24 +5,40 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { UseMutationResult } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { jiraService } from '@/services';
 import { queryKeys } from '@/config/query-keys.config';
 import type {
+  JiraProject,
   JiraWebhookRegistration,
   RegisterWebhookPayload,
   UpdateWebhookPayload,
+  JiraProjectConfig,
+  SaveProjectConfigPayload,
+  UpdateProjectPayload,
 } from '@/types/jira.types';
 
 /**
  * Hook for syncing Jira tickets
  */
-export const useSyncJiraTickets = (): UseMutationResult<{ synced: number; added: number; updated: number }, Error> => {
+export const useSyncJiraTickets = (): UseMutationResult<{ synced: number; projects: string[]; errors: { projectKey: string; error: string }[] }, Error> => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: () => jiraService.syncTickets(),
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
+      if (data.errors.length > 0) {
+        toast.error(`Sync failed for: ${data.errors.map(e => `${e.projectKey} (${e.error})`).join(', ')}`);
+      }
+      if (data.synced > 0) {
+        toast.success(`Sync complete — ${data.synced} ticket(s) synced`);
+      } else if (data.errors.length === 0) {
+        toast.info('Sync complete — no new or updated tickets found');
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Jira sync failed. Check your settings and try again.');
     },
   });
 };
@@ -65,6 +81,73 @@ export const useDeleteWebhook = (): UseMutationResult<void, Error, string> => {
     mutationFn: (id: string) => jiraService.deleteWebhook(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.webhooks() });
+    },
+  });
+};
+
+export const useSaveProjectConfig = (): UseMutationResult<
+  JiraProjectConfig,
+  Error,
+  { key: string; payload: SaveProjectConfigPayload }
+> => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ key, payload }) => jiraService.saveProjectConfig(key, payload),
+    onSuccess: (_, { key }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projectConfig(key) });
+    },
+  });
+};
+
+export const useSyncProject = (): UseMutationResult<{ synced: number; errors: { projectKey: string; error: string }[] }, Error, string> => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (key: string) => jiraService.syncProject(key),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
+      if (data.errors.length > 0) {
+        toast.error(`Sync failed: ${data.errors[0].error}`);
+      } else {
+        toast.success(`Project sync complete — ${data.synced} ticket(s) synced`);
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Project sync failed');
+    },
+  });
+};
+
+export const useRemoveProject = (): UseMutationResult<void, Error, string> => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => jiraService.removeProject(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
+    },
+  });
+};
+
+export const useUpdateProject = (): UseMutationResult<
+  JiraProject,
+  Error,
+  { id: string; payload: UpdateProjectPayload }
+> => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, payload }) => jiraService.updateProject(id, payload),
+    onSuccess: (updatedProject) => {
+      // Invalidate the full list so the project card refreshes
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projects() });
+      // Also invalidate the individual project cache if it exists
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projectDetail(updatedProject.id) });
+      toast.success('Project details updated successfully');
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Failed to update project');
     },
   });
 };

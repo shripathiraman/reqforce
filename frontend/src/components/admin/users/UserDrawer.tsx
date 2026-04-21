@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { X, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -256,6 +256,19 @@ export function UserDrawer({
                         </p>
                       </div>
                     </label>
+
+                    {formData.setupMethod === 'send_email' && (
+                      <div className="flex items-start gap-3 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                        <Info className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                        <div>
+                          <p className="text-sm font-medium text-amber-800">Feature coming soon</p>
+                          <p className="text-xs text-amber-700 mt-0.5">
+                            Automated setup emails are not available yet. Please select{' '}
+                            <strong>Generate temporary password</strong> to create this account.
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 

@@ -267,6 +267,14 @@ export class BudgetManagerService {
       );
     }
 
+    if (purpose === 'generation') {
+      return (
+        (breakdown['generation'] || 0) +
+        (breakdown['test_case_evaluation'] || 0) +
+        (breakdown['coverage_analysis'] || 0)
+      );
+    }
+
     return breakdown[purpose] || 0;
   }
 }

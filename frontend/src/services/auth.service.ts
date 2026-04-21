@@ -44,6 +44,14 @@ export const authService = {
   },
 
   /**
+   * Change password — used in forced reset flow after login
+   */
+  changePassword: async (payload: { userId: string; currentPassword: string; newPassword: string }): Promise<AuthResponse> => {
+    const response = await apiClient.post<AuthResponse>(endpoints.auth.changePassword, payload);
+    return response.data;
+  },
+
+  /**
    * Logout (clear tokens on backend, optional)
    */
   logout: async (): Promise<void> => {

@@ -8,6 +8,7 @@ import { TokenTrackerService } from '../llm/token-tracker.service';
 @Injectable()
 export class SettingsService {
   private readonly logger = new Logger(SettingsService.name);
+  private readonly FEATURE_FLAGS_KEY = 'feature_flags_settings';
 
   constructor(
     @InjectRepository(AppConfig)
@@ -42,6 +43,23 @@ export class SettingsService {
         apiKey: this.maskApiKey(merged.fallback?.apiKey),
       },
     };
+  }
+
+  /**
+   * Returns the real (unmasked) API key for a given role.
+   * DB value wins if present; falls back to the .env value.
+   * For internal use only — never expose in HTTP responses.
+   */
+  async getResolvedApiKey(role: 'primary' | 'fallback'): Promise<string> {
+    const dbConfig = await this.configRepository.findOne({ where: { key: 'llm_settings' } });
+    const dbKey: string | undefined = dbConfig?.value?.[role]?.apiKey;
+
+    // Use DB key only if it exists, is non-empty, and is not a masked placeholder
+    if (dbKey && typeof dbKey === 'string' && dbKey.length > 0 && !/^\*+/.test(dbKey)) {
+      return dbKey;
+    }
+
+    return this.configService.get<string>(`llm.${role}.apiKey`, '');
   }
 
   private maskApiKey(key?: string): string {
@@ -103,8 +121,23 @@ export class SettingsService {
           await client.models.list();
           return { success: true, message: 'Connected to Groq successfully' };
         }
+        case 'gemini': {
+          const { default: OpenAI } = await import('openai');
+          const client = new OpenAI({
+            apiKey,
+            baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai',
+          });
+
+          await client.chat.completions.create({
+            model: 'gemini-1.5-flash',
+            messages: [{ role: 'user', content: 'ping' }],
+            max_tokens: 1,
+            temperature: 0,
+          });
+
+          return { success: true, message: 'Connected to Gemini successfully' };
+        }
         case 'testleaf':
-        case 'gemini':
         case 'anthropic': {
           // For providers without SDK integration yet, validate key format
           if (!apiKey || apiKey.length < 10) {
@@ -117,6 +150,15 @@ export class SettingsService {
       }
     } catch (error: any) {
       this.logger.warn(`LLM connection test failed for ${provider}: ${error.message}`);
+      
+      // Handle the common Google OpenAI shim 429 error (Too Many Requests)
+      if (error.message?.includes('429') || error.status === 429) {
+        return { 
+          success: false, 
+          message: 'Rate limit exceeded (Google AI Studio Free Tier). Please wait a minute and try again.'
+        };
+      }
+      
       return { success: false, message: error.message || 'Connection failed' };
     }
   }
@@ -210,5 +252,52 @@ export class SettingsService {
       period: `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}`,
       breakdown,
     };
+  }
+
+  async getFeatureFlags() {
+    const dbConfig = await this.configRepository.findOne({ where: { key: this.FEATURE_FLAGS_KEY } });
+
+    if (!dbConfig?.value) {
+      return {
+        flags: {},
+        lastUpdated: new Date().toISOString(),
+      };
+    }
+
+    return {
+      ...(dbConfig.value || {}),
+      lastUpdated: dbConfig.updatedAt?.toISOString?.() || dbConfig.value?.lastUpdated || new Date().toISOString(),
+    };
+  }
+
+  async updateFeatureFlags(value: any, userId: string) {
+    let config = await this.configRepository.findOne({ where: { key: this.FEATURE_FLAGS_KEY } });
+
+    if (!config) {
+      config = this.configRepository.create({
+        key: this.FEATURE_FLAGS_KEY,
+        description: 'Runtime feature flags overrides',
+      });
+    }
+
+    config.value = {
+      ...(value || {}),
+      lastUpdated: new Date().toISOString(),
+    };
+    config.updatedBy = userId;
+
+    await this.configRepository.save(config);
+    this.logger.log(`Feature flags updated by user ${userId}`);
+
+    return this.getFeatureFlags();
+  }
+
+  async resetFeatureFlags(userId: string) {
+    const config = await this.configRepository.findOne({ where: { key: this.FEATURE_FLAGS_KEY } });
+    if (config) {
+      await this.configRepository.remove(config);
+      this.logger.log(`Feature flags reset to defaults by user ${userId}`);
+    }
+    return this.getFeatureFlags();
   }
 }

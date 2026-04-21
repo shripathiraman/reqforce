@@ -131,12 +131,11 @@ export function FilterBar({ onFilterChange, currentFilters }: FilterBarProps) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Types</SelectItem>
-                <SelectItem value="generation">Generation</SelectItem>
-                <SelectItem value="chatbot_query">Chatbot Query</SelectItem>
-                <SelectItem value="chatbot_action">Chatbot Action</SelectItem>
-                <SelectItem value="chatbot_jira">Chatbot Jira</SelectItem>
-                <SelectItem value="parsing">Parsing</SelectItem>
-                <SelectItem value="intent">Intent</SelectItem>
+                <SelectItem value="parsing">Requirement Parsing</SelectItem>
+                <SelectItem value="requirement_scoring">Requirement Evaluation</SelectItem>
+                <SelectItem value="generation">Test Case Generation</SelectItem>
+                <SelectItem value="test_case_evaluation">Test Case Evaluation</SelectItem>
+                <SelectItem value="chatbot_query">Smart Helper</SelectItem>
               </SelectContent>
             </Select>
           </div>

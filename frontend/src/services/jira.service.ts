@@ -15,6 +15,10 @@ import type {
   RegisterWebhookPayload,
   UpdateWebhookPayload,
   JiraTicketStats,
+  JiraProjectConfig,
+  SaveProjectConfigPayload,
+  JiraProjectMeta,
+  UpdateProjectPayload,
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
 
@@ -63,6 +67,11 @@ export const jiraService = {
     return response.data;
   },
 
+  updateProject: async (id: string, payload: UpdateProjectPayload): Promise<JiraProject> => {
+    const response = await apiClient.put<JiraProject>(endpoints.jira.projectDetail(id), payload);
+    return response.data;
+  },
+
   removeProject: async (id: string): Promise<void> => {
     await apiClient.delete(endpoints.jira.projectDetail(id));
   },
@@ -70,10 +79,10 @@ export const jiraService = {
   /**
    * Manually sync with Jira (fetch new tickets)
    */
-  syncTickets: async (): Promise<{ synced: number; added: number; updated: number }> => {
-    const response = await apiClient.post<{ synced: number; added: number; updated: number }>(
+  syncTickets: async (): Promise<{ synced: number; projects: string[]; errors: { projectKey: string; error: string }[] }> => {
+    const response = await apiClient.post<{ synced: number; projects: string[]; errors: { projectKey: string; error: string }[] }>(
       endpoints.jira.sync,
-      {}
+      { fullSync: true }
     );
     return response.data;
   },
@@ -111,5 +120,29 @@ export const jiraService = {
 
   deleteWebhook: async (id: string): Promise<void> => {
     await apiClient.delete(endpoints.jira.webhookDetail(id));
+  },
+
+  getProjectMeta: async (key: string): Promise<JiraProjectMeta> => {
+    const response = await apiClient.get<JiraProjectMeta>(endpoints.jira.projectMeta(key));
+    return response.data;
+  },
+
+  getProjectConfig: async (key: string): Promise<JiraProjectConfig> => {
+    const response = await apiClient.get<JiraProjectConfig>(endpoints.jira.projectConfig(key));
+    return response.data;
+  },
+
+  saveProjectConfig: async (key: string, payload: SaveProjectConfigPayload): Promise<JiraProjectConfig> => {
+    const response = await apiClient.put<JiraProjectConfig>(endpoints.jira.projectConfig(key), payload);
+    return response.data;
+  },
+
+  syncProject: async (key: string): Promise<{ synced: number; errors: { projectKey: string; error: string }[] }> => {
+    const response = await apiClient.post<{ synced: number; errors: { projectKey: string; error: string }[] }>(endpoints.jira.projectSync(key), {});
+    return response.data;
+  },
+
+  updateTicketDescription: async (id: string, description: string): Promise<void> => {
+    await apiClient.patch(endpoints.jira.ticketUpdate(id), { description });
   },
 };

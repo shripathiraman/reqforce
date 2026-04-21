@@ -3,11 +3,22 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
+# Make pnpm/npm downloads more resilient to transient network failures
+ENV npm_config_fetch_retries=5 \
+  npm_config_fetch_retry_factor=2 \
+  npm_config_fetch_retry_mintimeout=20000 \
+  npm_config_fetch_retry_maxtimeout=120000 \
+  npm_config_network_timeout=300000
+
 # Copy package files
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml ./
+
+# Enable pnpm via Corepack
+RUN corepack enable
 
 # Install dependencies
-RUN npm ci
+RUN --mount=type=cache,target=/root/.pnpm-store \
+  /bin/sh -c 'for i in 1 2 3; do pnpm install --frozen-lockfile && exit 0; echo "pnpm install failed (attempt $i), retrying..."; done; exit 1'
 
 # Copy source code
 COPY . .
@@ -20,11 +31,22 @@ FROM node:20-alpine
 
 WORKDIR /app
 
+# Keep runtime dependency install resilient as well
+ENV npm_config_fetch_retries=5 \
+  npm_config_fetch_retry_factor=2 \
+  npm_config_fetch_retry_mintimeout=20000 \
+  npm_config_fetch_retry_maxtimeout=120000 \
+  npm_config_network_timeout=300000
+
 # Copy package files
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml ./
+
+# Enable pnpm via Corepack
+RUN corepack enable
 
 # Install only production dependencies
-RUN npm ci --only=production
+RUN --mount=type=cache,target=/root/.pnpm-store \
+  /bin/sh -c 'for i in 1 2 3; do pnpm install --frozen-lockfile --prod && exit 0; echo "pnpm install --prod failed (attempt $i), retrying..."; done; exit 1'
 
 # Copy built application from builder
 COPY --from=builder /app/dist ./dist

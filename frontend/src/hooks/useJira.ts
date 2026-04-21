@@ -14,6 +14,8 @@ import type {
   TicketDetail,
   JiraWebhookRegistration,
   JiraTicketStats,
+  JiraProjectConfig,
+  JiraProjectMeta,
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
 
@@ -101,5 +103,26 @@ export const useJiraWebhooks = (): UseQueryResult<JiraWebhookRegistration[]> => 
     queryFn: () => jiraService.getWebhooks(),
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
+  });
+};
+
+export const useJiraProjectConfig = (projectKey: string): UseQueryResult<JiraProjectConfig> => {
+  return useQuery({
+    queryKey: queryKeys.jiraTickets.projectConfig(projectKey),
+    queryFn: () => jiraService.getProjectConfig(projectKey),
+    enabled: !!projectKey,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+  });
+};
+
+export const useJiraProjectMeta = (projectKey: string, enabled = false): UseQueryResult<JiraProjectMeta> => {
+  return useQuery({
+    queryKey: queryKeys.jiraTickets.projectMeta(projectKey),
+    queryFn: () => jiraService.getProjectMeta(projectKey),
+    enabled: enabled && !!projectKey,
+    staleTime: 10 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    retry: 1,
   });
 };

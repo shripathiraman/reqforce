@@ -16,6 +16,7 @@ import { ProtectedRoute } from './components/shared/ProtectedRoute';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
+import { ChangePasswordPage } from './pages/auth/ChangePasswordPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
 import { JiraTicketsPage } from './pages/jira-tickets/JiraTicketsPage';
 import { GenerationQueuePage } from './pages/generation-queue/GenerationQueuePage';
@@ -30,6 +31,8 @@ import { BudgetPage } from './pages/admin/budget/BudgetPage';
 import { TokenUsagePage } from './pages/admin/token-usage/TokenUsagePage';
 import { FlagsPage } from './pages/admin/flags/FlagsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
+import { CoverageIntelligencePage } from './pages/coverage/CoverageIntelligencePage';
+import { ProfilePage } from './pages/ProfilePage';
 import { queryClient } from './config/query-client';
 
 export default function App() {
@@ -48,12 +51,15 @@ export default function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/change-password" element={<ChangePasswordPage />} />
             
             <Route element={<ProtectedRoute />}>
               <Route element={<AppShell />}>
                 <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/jira-tickets" element={<JiraTicketsPage />} />
+                <Route path="/coverage" element={<CoverageIntelligencePage />} />
                 <Route path="/generation-queue" element={<GenerationQueuePage />} />
                 <Route path="/test-cases" element={<TestCasesPage />} />
                 <Route path="/exports" element={<ExportsPage />} />

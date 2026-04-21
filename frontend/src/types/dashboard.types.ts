@@ -45,6 +45,13 @@ export interface KpiSummary {
   // Backward compatibility during transition while some responses still return budgetUsage
   budgetUsage?: { spent: number; limit: number; percentUsed: number; currency: string };
   pipeline: { queued: number; processing: number; completed: number; failed: number };
+  /** Pre-computed time-saved stats — optional; frontend derives from testCasesGenerated.total if absent */
+  timeSaved?: {
+    totalTestCases: number;
+    minutesPerCase: number;
+    totalMinutes: number;
+    totalHours: number;
+  };
 }
 
 export interface ActivityItem {

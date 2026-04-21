@@ -48,10 +48,12 @@ export interface AuthToken {
 }
 
 export interface AuthResponse {
-  accessToken: string;
-  refreshToken: string;
-  expiresIn: number;
-  user: User;
+  accessToken?: string;
+  refreshToken?: string;
+  expiresIn?: number;
+  user?: User;
+  mustChangePassword?: boolean;
+  userId?: string;
 }
 
 export interface LoginCredentials {

@@ -3,7 +3,7 @@
  */
 
 import { useState } from 'react';
-import { RotateCcw, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, RotateCcw, Search, X } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,54 +21,82 @@ const CATEGORY_COLORS: Record<string, string> = {
 export function FeatureFlagsManagement() {
   const { flags, setFlag, resetFlags } = useFeatureFlags();
   const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
+    core: true,
+    optimization: true,
+    beta: true,
+    experimental: true,
+  });
 
   const flagsArray = Object.values(flags).sort((a, b) => {
     const categoryOrder = { core: 0, optimization: 1, beta: 2, experimental: 3 };
     return categoryOrder[a.category] - categoryOrder[b.category];
   });
 
-  const categories = [...new Set(flagsArray.map((f) => f.category))];
+  const groupedFlags = flagsArray.reduce<Record<string, typeof flagsArray>>((acc, flag) => {
+    const query = search.trim().toLowerCase();
+    const matchesSearch =
+      !query ||
+      flag.name.toLowerCase().includes(query) ||
+      flag.description.toLowerCase().includes(query) ||
+      flag.key.toLowerCase().includes(query) ||
+      flag.category.toLowerCase().includes(query);
 
-  const filteredFlags = flagsArray.filter((flag) => {
-    const matchesSearch = !search || flag.name.toLowerCase().includes(search.toLowerCase()) || flag.description.toLowerCase().includes(search.toLowerCase());
-    const matchesCategory = !categoryFilter || flag.category === categoryFilter;
-    return matchesSearch && matchesCategory;
-  });
+    if (!matchesSearch) {
+      return acc;
+    }
+
+    if (!acc[flag.category]) {
+      acc[flag.category] = [];
+    }
+    acc[flag.category].push(flag);
+    return acc;
+  }, {});
+
+  const categoryOrder: Array<'core' | 'optimization' | 'beta' | 'experimental'> = [
+    'core',
+    'optimization',
+    'beta',
+    'experimental',
+  ];
+
+  const categoryTitles: Record<string, string> = {
+    core: 'Core',
+    optimization: 'Optimization',
+    beta: 'Beta',
+    experimental: 'Experimental',
+  };
+
+  const toggleCategory = (category: string) => {
+    setExpandedCategories((prev) => ({
+      ...prev,
+      [category]: !prev[category],
+    }));
+  };
 
   return (
     <div className="space-y-4">
-      {/* Search and Filter Bar */}
+      {/* Header Actions */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="relative flex-1 min-w-[240px] max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Search flags..."
-            className="pl-9 h-9"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            className="h-9 pl-9 pr-9"
+            placeholder="Search feature flags..."
           />
-        </div>
-        <div className="flex gap-1.5">
-          <Button
-            variant={categoryFilter === null ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setCategoryFilter(null)}
-          >
-            All
-          </Button>
-          {categories.map((cat) => (
-            <Button
-              key={cat}
-              variant={categoryFilter === cat ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setCategoryFilter(categoryFilter === cat ? null : cat)}
-              className="capitalize"
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
-              {cat}
-            </Button>
-          ))}
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
+
         <Button
           variant="outline"
           size="sm"
@@ -80,70 +108,103 @@ export function FeatureFlagsManagement() {
         </Button>
       </div>
 
-      {/* Feature Flags Grid */}
+      {/* Grouped Feature Flags */}
       <div className="grid gap-4">
-        {filteredFlags.length === 0 ? (
-          <p className="text-center py-8 text-sm text-muted-foreground">No flags match your search.</p>
-        ) : filteredFlags.map((flag) => (
-          <Card key={flag.key} className={cn(
-            'transition-colors',
-            flag.enabled ? 'border-green-200 dark:border-green-900' : 'border-gray-200 dark:border-gray-800'
-          )}>
-            <CardHeader className="pb-3">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1">
+        {categoryOrder.map((category) => {
+          const categoryFlags = groupedFlags[category] || [];
+          if (categoryFlags.length === 0) return null;
+
+          return (
+            <Card key={category} className="border-muted">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <CardTitle className="text-base">{flag.name}</CardTitle>
-                    <Badge className={CATEGORY_COLORS[flag.category]}>
-                      {flag.category}
-                    </Badge>
+                    <CardTitle className="text-base">{categoryTitles[category]}</CardTitle>
+                    <Badge variant="secondary">{categoryFlags.length}</Badge>
                   </div>
-                  <CardDescription className="mt-1">{flag.description}</CardDescription>
-                </div>
-                <button
-                  onClick={() => setFlag(flag.key, !flag.enabled)}
-                  className={cn(
-                    'relative inline-flex h-8 w-14 flex-shrink-0 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2',
-                    flag.enabled
-                      ? 'bg-green-600 focus:ring-green-500'
-                      : 'bg-gray-300 focus:ring-gray-500 dark:bg-gray-600'
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'pointer-events-none inline-block h-7 w-7 transform rounded-full bg-white shadow transition duration-200 ease-in-out',
-                      flag.enabled ? 'translate-x-7' : 'translate-x-0'
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={expandedCategories[category] ? `Collapse ${categoryTitles[category]}` : `Expand ${categoryTitles[category]}`}
+                    onClick={() => toggleCategory(category)}
+                  >
+                    {expandedCategories[category] ? (
+                      <ChevronDown className="h-4 w-4" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4" />
                     )}
-                  />
-                </button>
-              </div>
-            </CardHeader>
-
-            {flag.rollout !== undefined && flag.rollout < 100 && (
-              <CardContent className="pt-0">
-                <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-                  <div className="h-2 w-12 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full bg-primary transition-all"
-                      style={{ width: `${flag.rollout}%` }}
-                    />
-                  </div>
-                  <span>{flag.rollout}% rollout</span>
+                  </Button>
                 </div>
-              </CardContent>
-            )}
-          </Card>
-        ))}
-      </div>
+              </CardHeader>
 
-      {/* Info */}
-      <Card className="bg-muted/50 border-muted">
-        <CardContent className="pt-6">
-          <p className="text-sm text-muted-foreground">
-            <strong>Note:</strong> Feature flags are stored locally in your browser. Changes will be reflected immediately for your session. To deploy feature flags across your organization, use environment variables or a feature flag service.
-          </p>
-        </CardContent>
-      </Card>
+              {expandedCategories[category] && (
+                <CardContent className="space-y-3">
+                  {categoryFlags.map((flag) => (
+                    <Card
+                      key={flag.key}
+                      className={cn(
+                        'transition-colors',
+                        flag.enabled
+                          ? 'border-green-200 dark:border-green-900'
+                          : 'border-gray-200 dark:border-gray-800',
+                      )}
+                    >
+                      <CardHeader className="pb-3">
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2">
+                              <CardTitle className="text-base">{flag.name}</CardTitle>
+                              <Badge className={CATEGORY_COLORS[flag.category]}>
+                                {flag.category}
+                              </Badge>
+                            </div>
+                            <CardDescription className="mt-1">{flag.description}</CardDescription>
+                          </div>
+                          <button
+                            onClick={() => setFlag(flag.key, !flag.enabled)}
+                            aria-label={`${flag.enabled ? 'Disable' : 'Enable'} ${flag.name}`}
+                            className={cn(
+                              'group relative inline-flex h-8 w-14 flex-shrink-0 items-center rounded-full border p-1 transition-all focus:outline-none focus:ring-2 focus:ring-offset-2',
+                              flag.enabled
+                                ? 'border-emerald-400 bg-emerald-500/90 shadow-[0_0_0_3px_rgba(16,185,129,0.15)] focus:ring-emerald-500'
+                                : 'border-slate-300 bg-slate-200 dark:border-slate-600 dark:bg-slate-700 focus:ring-slate-500',
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                'pointer-events-none absolute left-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[10px] font-bold shadow-lg ring-1 ring-black/5 transition-transform duration-200 ease-out',
+                                flag.enabled
+                                  ? 'translate-x-6 text-emerald-600'
+                                  : 'translate-x-0 text-slate-500',
+                              )}
+                            >
+                              {flag.enabled ? 'ON' : 'OFF'}
+                            </span>
+                          </button>
+                        </div>
+                      </CardHeader>
+
+                      {flag.rollout !== undefined && flag.rollout < 100 && (
+                        <CardContent className="pt-0">
+                          <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+                            <div className="h-2 w-12 rounded-full bg-muted overflow-hidden">
+                              <div
+                                className="h-full bg-primary transition-all"
+                                style={{ width: `${flag.rollout}%` }}
+                              />
+                            </div>
+                            <span>{flag.rollout}% rollout</span>
+                          </div>
+                        </CardContent>
+                      )}
+                    </Card>
+                  ))}
+                </CardContent>
+              )}
+            </Card>
+          );
+        })}
+      </div>
     </div>
   );
 }

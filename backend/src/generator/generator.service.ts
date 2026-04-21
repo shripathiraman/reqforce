@@ -3,6 +3,8 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  Inject,
+  forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -11,7 +13,7 @@ import { Queue } from 'bullmq';
 import { GenerationJob, GenerationJobStatus } from './entities/generation-job.entity';
 import { TestCase } from './entities/test-case.entity';
 import { JiraService } from '../jira/jira.service';
-import { JiraTicketStatus } from '../jira/entities/jira-ticket.entity';
+import { JiraTicket, JiraTicketStatus } from '../jira/entities/jira-ticket.entity';
 import { QueueGenerationDto } from './dto/queue-generation.dto';
 import { GenerationFilterDto } from './dto/generation-filter.dto';
 import { GenerationJobData } from './generator-worker.processor';
@@ -34,9 +36,13 @@ export class GeneratorService {
     private readonly jobRepository: Repository<GenerationJob>,
     @InjectRepository(TestCase)
     private readonly testCaseRepository: Repository<TestCase>,
+    @InjectRepository(JiraTicket)
+    private readonly ticketRepository: Repository<JiraTicket>,
     @InjectQueue('generation')
     private readonly generationQueue: Queue,
+    @Inject(forwardRef(() => JiraService))
     private readonly jiraService: JiraService,
+    @Inject(forwardRef(() => ParserService))
     private readonly parserService: ParserService,
   ) {}
 
@@ -115,7 +121,6 @@ export class GeneratorService {
         options: dto.options,
       };
 
-      // Add to BullMQ queue
       const bullJob = await this.generationQueue.add(
         `generate-${ticket.jiraKey}`,
         jobData,
@@ -134,6 +139,11 @@ export class GeneratorService {
           },
         },
       );
+
+      // ── Update ticket status → GENERATION_QUEUED ──────────
+      await this.ticketRepository.update(ticket.id, {
+        status: JiraTicketStatus.GENERATION_QUEUED,
+      });
 
       jobs.push({
         jobId: savedJob.id,

@@ -49,6 +49,13 @@ export function LoginPage() {
 
     try {
       const response: AuthResponse = await authService.login({ email: email.trim(), password });
+
+      // Forced password change — redirect without creating a session
+      if (response.mustChangePassword && response.userId) {
+        navigate('/change-password', { state: { userId: response.userId, email: email.trim() } });
+        return;
+      }
+
       const parsedName = splitName(response?.user?.name);
 
       login(response.accessToken, {

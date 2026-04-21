@@ -30,6 +30,9 @@ export abstract class BaseLlmProvider implements ILLMProvider {
   abstract healthCheck(): Promise<boolean>;
   abstract estimateTokens(text: string): number;
 
+  /** Swap the API key and reinitialize the underlying client if the key has changed. */
+  abstract updateApiKey(key: string): void;
+
   /**
    * Generate structured output and validate against a Zod schema.
    * If validation fails, retries with a corrective prompt (max 2 retries).

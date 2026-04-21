@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsBoolean,
   IsIn,
+  IsObject,
   Min,
   Max,
   ValidateNested,
@@ -252,4 +253,24 @@ export class DetailedBudgetUsageResponseDto extends BudgetUsageResponseDto {
     description: 'Cost breakdown by action type',
   })
   breakdown!: Record<string, ActionTypeBreakdownDto>;
+}
+
+// ─── Feature Flags ───────────────────────────────────────────
+
+export class FeatureFlagsSettingsDto {
+  @ApiProperty({
+    description: 'Feature flags map keyed by feature flag key',
+    type: 'object',
+    additionalProperties: true,
+  })
+  @IsObject()
+  flags!: Record<string, any>;
+
+  @ApiPropertyOptional({
+    description: 'ISO timestamp of last update',
+    example: '2026-04-19T18:00:00.000Z',
+  })
+  @IsOptional()
+  @IsString()
+  lastUpdated?: string;
 }

@@ -29,6 +29,7 @@ import {
   BudgetSettingsResponseDto,
   BudgetUsageResponseDto,
   DetailedBudgetUsageResponseDto,
+  FeatureFlagsSettingsDto,
 } from './dto/settings.dto';
 
 @ApiTags('settings')
@@ -114,5 +115,40 @@ export class SettingsController {
   @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
   async getBudgetUsage() {
     return this.settingsService.getBudgetUsage();
+  }
+
+  @Get('feature-flags')
+  @ApiOperation({
+    summary: 'Get feature flags configuration',
+    description: 'Returns feature flags persisted in database overrides. Admin-only.',
+  })
+  @ApiResponse({ status: 200, description: 'Current feature flags settings', type: FeatureFlagsSettingsDto })
+  async getFeatureFlags() {
+    return this.settingsService.getFeatureFlags();
+  }
+
+  @Patch('feature-flags')
+  @ApiOperation({
+    summary: 'Update feature flags configuration',
+    description: 'Updates feature flags persisted in app configuration. Admin-only.',
+  })
+  @ApiBody({ type: FeatureFlagsSettingsDto })
+  @ApiResponse({ status: 200, description: 'Feature flags updated', type: FeatureFlagsSettingsDto })
+  async updateFeatureFlags(
+    @Body() dto: FeatureFlagsSettingsDto,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.settingsService.updateFeatureFlags(dto, userId);
+  }
+
+  @Post('feature-flags/reset')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Reset feature flags to defaults',
+    description: 'Deletes DB overrides for feature flags. Admin-only.',
+  })
+  @ApiResponse({ status: 200, description: 'Feature flags reset', type: FeatureFlagsSettingsDto })
+  async resetFeatureFlags(@CurrentUser('sub') userId: string) {
+    return this.settingsService.resetFeatureFlags(userId);
   }
 }

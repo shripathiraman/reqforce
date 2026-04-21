@@ -4,8 +4,27 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { DEFAULT_FEATURE_FLAGS, type FeatureFlagKey, type FeatureFlag, type FeatureFlagsConfig } from '@/config/feature-flags.config';
+import { featureFlagsService } from '@/services/feature-flags.service';
 
 const STORAGE_KEY = 'feature-flags';
+
+function mergeWithDefaults(savedFlags: Partial<Record<FeatureFlagKey, FeatureFlag>> | undefined) {
+  const merged = { ...DEFAULT_FEATURE_FLAGS };
+
+  if (!savedFlags) return merged;
+
+  for (const key of Object.keys(DEFAULT_FEATURE_FLAGS) as FeatureFlagKey[]) {
+    if (savedFlags[key]) {
+      merged[key] = {
+        ...DEFAULT_FEATURE_FLAGS[key],
+        ...savedFlags[key],
+        key,
+      };
+    }
+  }
+
+  return merged;
+}
 
 interface FeatureFlagsContextType {
   flags: Record<FeatureFlagKey, FeatureFlag>;
@@ -23,14 +42,47 @@ export function FeatureFlagsProvider({ children }: { children: ReactNode }) {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const config: FeatureFlagsConfig = JSON.parse(saved);
-        return config.flags;
+        return mergeWithDefaults(config.flags);
       }
     } catch {
       // ignore
     }
-    return DEFAULT_FEATURE_FLAGS;
+    return mergeWithDefaults(undefined);
   });
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Hydrate from backend when authenticated; fallback to local storage/defaults.
+  useEffect(() => {
+    const token = localStorage.getItem('access_token');
+    if (!token) {
+      setIsLoading(false);
+      return;
+    }
+
+    let isMounted = true;
+
+    const loadRemoteFlags = async () => {
+      try {
+        const remote = await featureFlagsService.get();
+        if (!isMounted) return;
+        if (remote?.flags && Object.keys(remote.flags).length > 0) {
+          setFlags(mergeWithDefaults(remote.flags as Partial<Record<FeatureFlagKey, FeatureFlag>>));
+        }
+      } catch {
+        // Keep local fallback silently.
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadRemoteFlags();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Save flags to localStorage whenever they change
   useEffect(() => {
@@ -57,17 +109,35 @@ export function FeatureFlagsProvider({ children }: { children: ReactNode }) {
   }, [flags]);
 
   const setFlag = useCallback((key: FeatureFlagKey, enabled: boolean) => {
-    setFlags((prev) => ({
-      ...prev,
-      [key]: {
-        ...prev[key],
-        enabled,
-      },
-    }));
+    setFlags((prev) => {
+      const next = {
+        ...prev,
+        [key]: {
+          ...DEFAULT_FEATURE_FLAGS[key],
+          ...prev[key],
+          enabled,
+        },
+      };
+
+      const token = localStorage.getItem('access_token');
+      if (token) {
+        featureFlagsService.update({ flags: next }).catch(() => {
+          // Keep optimistic local state even if remote update fails.
+        });
+      }
+
+      return next;
+    });
   }, []);
 
   const resetFlags = useCallback(() => {
     setFlags(DEFAULT_FEATURE_FLAGS);
+    const token = localStorage.getItem('access_token');
+    if (token) {
+      featureFlagsService.reset().catch(() => {
+        // Keep local reset fallback.
+      });
+    }
   }, []);
 
   return (

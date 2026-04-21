@@ -27,9 +27,12 @@ export enum LlmProvider {
 export enum LlmActionType {
   PARSING = 'parsing',
   GENERATION = 'generation',
+  TEST_CASE_EVALUATION = 'test_case_evaluation',
+  COVERAGE_ANALYSIS = 'coverage_analysis',
   CHATBOT_QUERY = 'chatbot_query',
   CHATBOT_ACTION = 'chatbot_action',
   CHATBOT_JIRA = 'chatbot_jira',
+  REQUIREMENT_SCORING = 'requirement_scoring',
 }
 
 export enum LlmCallStatus {
@@ -52,7 +55,7 @@ export class TokenUsage {
   @Column({ type: 'uuid', name: 'user_id' })
   userId!: string;
 
-  @ManyToOne(() => User, { lazy: true })
+  @ManyToOne(() => User)
   @JoinColumn({ name: 'user_id' })
   user?: User;
 

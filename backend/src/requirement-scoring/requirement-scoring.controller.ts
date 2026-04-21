@@ -1,0 +1,42 @@
+import {
+  Controller,
+  Post,
+  Get,
+  Param,
+  Body,
+  UseGuards,
+  Request,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { RequirementScoringService } from './requirement-scoring.service';
+
+@Controller('requirement-scoring')
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class RequirementScoringController {
+  constructor(private readonly scoringService: RequirementScoringService) {}
+
+  @Post(':ticketId/score')
+  @Roles('admin', 'qa_lead', 'qa_tester')
+  @HttpCode(HttpStatus.OK)
+  async scoreTicket(@Param('ticketId') ticketId: string, @Request() req: any) {
+    return this.scoringService.scoreTicket(ticketId, req.user.id, req.user.role);
+  }
+
+  @Post('batch')
+  @Roles('admin', 'qa_lead')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async scoreBatch(@Body() body: { ticketIds: string[] }, @Request() req: any) {
+    await this.scoringService.enqueueScoreForTickets(body.ticketIds, req.user.id, req.user.role);
+    return { accepted: true, count: body.ticketIds.length };
+  }
+
+  @Get(':ticketId')
+  @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
+  async getEvaluation(@Param('ticketId') ticketId: string) {
+    return this.scoringService.getEvaluation(ticketId);
+  }
+}

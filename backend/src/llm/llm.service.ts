@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import * as crypto from 'crypto';
 import { OpenAIProvider } from './providers/openai.provider';
 import { GroqProvider } from './providers/groq.provider';
+import { GoogleProvider } from './providers/google.provider';
 import { TokenTrackerService, TokenUsageRecord } from './token-tracker.service';
 import { BudgetManagerService, BudgetCheckResult } from './budget-manager.service';
 import {
@@ -15,6 +19,7 @@ import {
   LlmCallStatus,
   RelatedEntityType,
 } from './entities/token-usage.entity';
+import { User } from '../users/entities/user.entity';
 import { ZodSchema } from 'zod';
 import { SettingsService } from '../settings/settings.service';
 import { Inject, forwardRef } from '@nestjs/common';
@@ -61,6 +66,12 @@ export interface LlmCallOptions {
 export class LlmService {
   private readonly logger = new Logger(LlmService.name);
   private readonly providers: Map<string, ILLMProvider> = new Map();
+  private userKeyColumnsEnsured = false;
+
+  // Accept common aliases used in UI/env settings.
+  private readonly providerAliases: Record<string, string> = {
+    gemini: 'google',
+  };
 
   /** Resolved names (moved to dynamic getters) */
 
@@ -68,13 +79,18 @@ export class LlmService {
     private readonly configService: ConfigService,
     private readonly openaiProvider: OpenAIProvider,
     private readonly groqProvider: GroqProvider,
+    private readonly googleProvider: GoogleProvider,
     private readonly tokenTracker: TokenTrackerService,
     private readonly budgetManager: BudgetManagerService,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
     @Inject(forwardRef(() => SettingsService))
     private readonly settingsService: SettingsService,
   ) {
     this.providers.set('openai', openaiProvider);
     this.providers.set('groq', groqProvider);
+    this.providers.set('google', googleProvider);
+    this.providers.set('gemini', googleProvider);
 
     this.logger.log('LLM service initialized (dynamic routing enabled)');
   }
@@ -125,8 +141,11 @@ export class LlmService {
       resolvedOptions.maxTokens * modelInfo.costPerOutputToken;
 
     const purposeMap: Record<string, 'generation' | 'chatbot' | 'parsing'> = {
-      [LlmActionType.GENERATION]: 'generation',
       [LlmActionType.PARSING]: 'parsing',
+      [LlmActionType.REQUIREMENT_SCORING]: 'parsing',
+      [LlmActionType.GENERATION]: 'generation',
+      [LlmActionType.TEST_CASE_EVALUATION]: 'generation',
+      [LlmActionType.COVERAGE_ANALYSIS]: 'generation',
       [LlmActionType.CHATBOT_QUERY]: 'chatbot',
       [LlmActionType.CHATBOT_ACTION]: 'chatbot',
       [LlmActionType.CHATBOT_JIRA]: 'chatbot',
@@ -156,6 +175,40 @@ export class LlmService {
 
     const activeOptions = { ...resolvedOptions, model: activeModel };
 
+    // 2b. Preflight provider health before generation to avoid expensive retry loops.
+    const activeRole: 'primary' | 'fallback' =
+      activeProviderName === primaryProviderName ? 'primary' : 'fallback';
+    const activeHealthy = await this.checkProviderHealth(activeProviderName, activeRole, callOptions.userId);
+
+    if (!activeHealthy) {
+      const fallbackProviderName = await this.resolveProviderName('fallback');
+
+      // If primary is unhealthy, attempt immediate switch to healthy fallback.
+      if (activeRole === 'primary' && fallbackProviderName !== activeProviderName) {
+        const fallbackHealthy = await this.checkProviderHealth(
+          fallbackProviderName,
+          'fallback',
+          callOptions.userId,
+        );
+
+        if (fallbackHealthy) {
+          this.logger.warn(
+            `Primary provider ${activeProviderName} is unhealthy; switching to fallback ${fallbackProviderName}`,
+          );
+          activeProviderName = fallbackProviderName;
+          activeModel = await this.resolveModel(modelTier, 'fallback');
+        } else {
+          throw new Error(
+            `LLM providers unavailable: primary '${activeProviderName}' and fallback '${fallbackProviderName}' failed health check`,
+          );
+        }
+      } else {
+        throw new Error(`LLM provider '${activeProviderName}' failed health check`);
+      }
+    }
+
+    const preflightOptions = { ...resolvedOptions, model: activeModel };
+
     // 3. Call with retry logic
     const retryCount = this.configService.get<number>('llm.retryCount', 2);
     const backoffBase = this.configService.get<number>('llm.retryBackoffBaseMs', 1000);
@@ -164,7 +217,15 @@ export class LlmService {
 
     for (let attempt = 0; attempt <= retryCount; attempt++) {
       try {
-        const response = await this.callProvider(activeProviderName, prompt, activeOptions);
+        const currentRole: 'primary' | 'fallback' =
+          activeProviderName === primaryProviderName ? 'primary' : 'fallback';
+        const response = await this.callProvider(
+          activeProviderName,
+          prompt,
+          preflightOptions,
+          currentRole,
+          callOptions.userId,
+        );
 
         // 4. Record successful usage
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
@@ -179,7 +240,7 @@ export class LlmService {
           {
             content: '',
             usage: { inputTokens: 0, outputTokens: 0 },
-            model: activeOptions.model || 'unknown',
+            model: preflightOptions.model || 'unknown',
             latencyMs: 0,
             provider: activeProviderName,
           },
@@ -205,7 +266,13 @@ export class LlmService {
       );
       try {
         const fallbackOptions = { ...resolvedOptions, model: fallbackModel };
-        const response = await this.callProvider(fallbackProviderName, prompt, fallbackOptions);
+        const response = await this.callProvider(
+          fallbackProviderName,
+          prompt,
+          fallbackOptions,
+          'fallback',
+          callOptions.userId,
+        );
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
         return response;
       } catch (fallbackError: any) {
@@ -250,6 +317,7 @@ export class LlmService {
     const resolvedOptions = { ...options, model: resolvedModel };
 
     const providerName = await this.resolveProviderName('primary');
+    await this.syncApiKey(providerName, 'primary', callOptions.userId);
     const provider = this.getProvider(providerName);
 
     try {
@@ -278,6 +346,7 @@ export class LlmService {
 
       const fallbackModel = await this.resolveModel(modelTier, 'fallback');
       const fallbackOptions = { ...options, model: fallbackModel };
+      await this.syncApiKey(fallbackProviderName, 'fallback', callOptions.userId);
       const fallbackProvider = this.getProvider(fallbackProviderName);
 
       const result = await fallbackProvider.parse(prompt, schema, fallbackOptions);
@@ -334,20 +403,97 @@ export class LlmService {
   // ─── Private Helpers ───────────────────────────────────────
 
   private getProvider(name: string): ILLMProvider {
-    const provider = this.providers.get(name);
+    const normalizedName = this.providerAliases[name] || name;
+    const provider = this.providers.get(normalizedName);
     if (!provider) {
       throw new Error(`LLM provider '${name}' not found`);
     }
     return provider;
   }
 
+  private async syncApiKey(
+    providerName: string,
+    role: 'primary' | 'fallback',
+    userId?: string,
+  ): Promise<void> {
+    const normalizedName = this.providerAliases[providerName] || providerName;
+    const provider = this.providers.get(normalizedName);
+    if (!provider) return;
+    const resolvedKey = await this.resolveEffectiveApiKey(role, userId);
+    if (resolvedKey) {
+      provider.updateApiKey(resolvedKey);
+    }
+  }
+
+  private async resolveEffectiveApiKey(
+    role: 'primary' | 'fallback',
+    userId?: string,
+  ): Promise<string> {
+    await this.ensureUserKeyColumns();
+
+    if (userId) {
+      const user = await this.userRepository.findOne({
+        where: { id: userId },
+        select: ['id', 'primaryLlmApiKeyEncrypted', 'fallbackLlmApiKeyEncrypted'],
+      });
+
+      const encrypted =
+        role === 'primary'
+          ? user?.primaryLlmApiKeyEncrypted
+          : user?.fallbackLlmApiKeyEncrypted;
+
+      if (encrypted) {
+        try {
+          const decrypted = this.decryptSecret(encrypted);
+          if (decrypted.trim()) {
+            return decrypted;
+          }
+        } catch (error: any) {
+          this.logger.warn(
+            `Failed to decrypt ${role} personal LLM key for user ${userId}: ${error.message}`,
+          );
+        }
+      }
+    }
+
+    return this.settingsService.getResolvedApiKey(role);
+  }
+
+  private async ensureUserKeyColumns(): Promise<void> {
+    if (this.userKeyColumnsEnsured) {
+      return;
+    }
+
+    await this.userRepository.query(
+      'ALTER TABLE users ADD COLUMN IF NOT EXISTS primary_llm_api_key VARCHAR(1000) DEFAULT NULL',
+    );
+    await this.userRepository.query(
+      'ALTER TABLE users ADD COLUMN IF NOT EXISTS fallback_llm_api_key VARCHAR(1000) DEFAULT NULL',
+    );
+
+    this.userKeyColumnsEnsured = true;
+  }
+
   private async callProvider(
     providerName: string,
     prompt: string,
     options: LLMOptions,
+    role: 'primary' | 'fallback' = 'primary',
+    userId?: string,
   ): Promise<LLMResponse> {
+    await this.syncApiKey(providerName, role, userId);
     const provider = this.getProvider(providerName);
     return provider.generate(prompt, options);
+  }
+
+  private async checkProviderHealth(
+    providerName: string,
+    role: 'primary' | 'fallback',
+    userId?: string,
+  ): Promise<boolean> {
+    await this.syncApiKey(providerName, role, userId);
+    const provider = this.getProvider(providerName);
+    return provider.healthCheck();
   }
 
   private async recordUsage(
@@ -357,7 +503,11 @@ export class LlmService {
   ): Promise<void> {
     try {
       const providerEnum =
-        response.provider === 'openai' ? LlmProvider.OPENAI : LlmProvider.GROQ;
+        response.provider === 'openai'
+          ? LlmProvider.OPENAI
+          : response.provider === 'google'
+          ? LlmProvider.GEMINI
+          : LlmProvider.GROQ;
       const modelInfo = this.providers.get(response.provider)?.getModelInfo();
       const cost = modelInfo
         ? response.usage.inputTokens * modelInfo.costPerInputToken +
@@ -378,12 +528,28 @@ export class LlmService {
         relatedEntityId: callOptions.relatedEntityId,
       });
     } catch (error: any) {
-      // Don't fail the main operation if tracking fails
-      this.logger.error(`Failed to record token usage: ${error.message}`);
+      this.logger.error(`Failed to record token usage [action=${callOptions.actionType}]: ${error.message}`, error.stack);
     }
   }
 
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private decryptSecret(encryptedData: string): string {
+    const [ivBase64, authTagBase64, ciphertext] = encryptedData.split(':');
+    const key = Buffer.from(
+      this.configService.get<string>('AES_ENCRYPTION_KEY', '0'.repeat(64)),
+      'hex',
+    );
+    const iv = Buffer.from(ivBase64, 'base64');
+    const authTag = Buffer.from(authTagBase64, 'base64');
+
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(authTag);
+
+    let decrypted = decipher.update(ciphertext, 'base64', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
   }
 }

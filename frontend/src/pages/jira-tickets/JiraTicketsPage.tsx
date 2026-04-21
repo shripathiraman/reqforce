@@ -31,7 +31,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/utils/cn';
-import { useJiraTickets, useJiraTicket, useJiraTicketStats } from '@/hooks/useJira';
+import { useJiraTickets, useJiraTicket, useJiraTicketStats, useJiraProjects } from '@/hooks/useJira';
 import { useSyncJiraTickets } from '@/hooks/useJiraMutations';
 import { useGenerationQueueStats, useQueueBatchGeneration, useQueueGeneration } from '@/hooks/useGenerationQueue';
 import { jiraService } from '@/services';
@@ -40,7 +40,10 @@ import type { JiraTicket, TicketFilters } from '@/types/jira.types';
 import { getErrorMessage, getPaginatedItems } from '@/utils/http';
 import { TicketDetailDrawer } from './TicketDetailDrawer';
 import { JiraBulkActionBar } from './JiraBulkActionBar';
+import { AiInsightCard } from './AiInsightCard';
 import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { RequirementScoreBadge } from '@/components/jira/RequirementScoreBadge';
+import type { RequirementScoreLabel } from '@/types/jira.types';
 
 const DEFAULT_TEST_CASE_TYPES = ['positive', 'negative', 'boundary', 'edge_case'] as const;
 const INSIGHTS_DISMISS_KEY = `jira.smartInsights.dismissed.${new Date().toISOString().slice(0, 10)}`;
@@ -105,8 +108,8 @@ function JiraStatCard({
       type="button"
       onClick={onClick}
       className={cn(
-        'bg-white border rounded-xl p-4 hover:shadow-sm transition-all text-left w-full',
-        isSelected ? `${tone.border} ring-2 ${tone.ring} shadow-sm` : 'border-neutral-200 hover:border-neutral-300',
+        'bg-card border rounded-xl p-4 hover:shadow-sm transition-all text-left w-full',
+        isSelected ? `${tone.border} ring-2 ${tone.ring} shadow-sm` : 'border-border hover:border-muted-foreground/30',
       )}
     >
       <div className="flex items-start gap-3">
@@ -114,9 +117,9 @@ function JiraStatCard({
           <Icon className={cn('h-4 w-4', tone.iconText)} />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-0.5">{label}</p>
-          <p className="text-xl font-bold text-neutral-900">{value}</p>
-          {context && <p className={cn('text-xs mt-1 text-neutral-500', subTextClassName)}>{context}</p>}
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">{label}</p>
+          <p className="text-xl font-bold text-foreground">{value}</p>
+          {context && <p className={cn('text-xs mt-1 text-muted-foreground', subTextClassName)}>{context}</p>}
         </div>
       </div>
     </button>
@@ -126,11 +129,11 @@ function JiraStatCard({
 function IssueTypePill({ issueType }: { issueType: string | undefined }) {
   const normalized = (issueType || 'Task').toLowerCase();
   const map: Record<string, { label: string; icon: ComponentType<{ className?: string }>; className: string }> = {
-    story: { label: 'Story', icon: ListChecks, className: 'text-emerald-700 bg-emerald-50' },
-    bug: { label: 'Bug', icon: Bug, className: 'text-red-700 bg-red-50' },
-    task: { label: 'Task', icon: CheckCircle2, className: 'text-blue-700 bg-blue-50' },
-    epic: { label: 'Epic', icon: Layers, className: 'text-violet-700 bg-violet-50' },
-    'sub-task': { label: 'Sub-task', icon: ArrowRight, className: 'text-amber-700 bg-amber-50' },
+    story: { label: 'Story', icon: ListChecks, className: 'text-emerald-700 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950' },
+    bug: { label: 'Bug', icon: Bug, className: 'text-red-700 bg-red-50 dark:text-red-400 dark:bg-red-950' },
+    task: { label: 'Task', icon: CheckCircle2, className: 'text-blue-700 bg-blue-50 dark:text-blue-400 dark:bg-blue-950' },
+    epic: { label: 'Epic', icon: Layers, className: 'text-violet-700 bg-violet-50 dark:text-violet-400 dark:bg-violet-950' },
+    'sub-task': { label: 'Sub-task', icon: ArrowRight, className: 'text-amber-700 bg-amber-50 dark:text-amber-400 dark:bg-amber-950' },
   };
   const config = map[normalized] || map.task;
   const Icon = config.icon;
@@ -160,10 +163,13 @@ export function JiraTicketsPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<TicketFilters['status']>(undefined);
+  const [issueType, setIssueType] = useState<string | undefined>(undefined);
+  const [projectKey, setProjectKey] = useState<string | undefined>(undefined);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(10);
   const [selectedTickets, setSelectedTickets] = useState<JiraTicket[]>([]);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const [reqScoreFilter, setReqScoreFilter] = useState<RequirementScoreLabel | ''>('');
   const [showGenerateAllConfirm, setShowGenerateAllConfirm] = useState(false);
   const [isPreparingReadyBatch, setIsPreparingReadyBatch] = useState(false);
   const [insightDismissed, setInsightDismissed] = useState(() => localStorage.getItem(INSIGHTS_DISMISS_KEY) === '1');
@@ -172,9 +178,12 @@ export function JiraTicketsPage() {
     pageSize: Math.min(100, Math.max(1, pageSize)),
     ...(search.trim() ? { search: search.trim() } : {}),
     ...(status ? { status } : {}),
-  }), [currentPage, pageSize, search, status]);
+    ...(issueType ? { issueType } : {}),
+    ...(projectKey ? { projectKey } : {}),
+  }), [currentPage, pageSize, search, status, issueType, projectKey]);
   const { data, isLoading, isError, refetch } = useJiraTickets(ticketFilters);
   const { data: stats } = useJiraTicketStats();
+  const { data: projectsData } = useJiraProjects();
   const { data: detailedTicket } = useJiraTicket(selectedTicketId ?? '', !!selectedTicketId);
   const { data: generationStats } = useGenerationQueueStats();
   const syncMutation = useSyncJiraTickets();
@@ -183,8 +192,15 @@ export function JiraTicketsPage() {
   const isMobile = useMediaQuery('(max-width: 767px)');
   const ticketDrawerEnabled = useFeatureFlag('ticket_detail_drawer');
   const bulkOpsEnabled = useFeatureFlag('bulk_operations');
+  const aiSuggestionsEnabled = useFeatureFlag('ai_suggestions');
 
-  const tickets = getPaginatedItems(data);
+  const allTickets = getPaginatedItems(data);
+  const tickets = reqScoreFilter
+    ? allTickets.filter((t) => {
+        const label = t.requirementScoreLabel ?? (t.requirementScore === null || t.requirementScore === undefined ? 'Unscored' : t.requirementScorePct! >= 89 ? 'Auto-Generate Ready' : t.requirementScorePct! >= 60 ? 'Needs Improvement' : 'Poor');
+        return label === reqScoreFilter;
+      })
+    : allTickets;
   const totalCount = stats?.total
     ?? data?.pagination?.total
     ?? data?.total
@@ -193,12 +209,15 @@ export function JiraTicketsPage() {
     ?? data?.pages
     ?? Math.max(1, Math.ceil(totalCount / Math.max(pageSize, 1)));
 
-  const hasActiveFilters = !!(search || status);
+  const hasActiveFilters = !!(search || status || issueType || projectKey || reqScoreFilter);
   const readyCount = stats?.ready ?? 0;
 
   const clearFilters = () => {
     setSearch('');
     setStatus(undefined);
+    setIssueType(undefined);
+    setProjectKey(undefined);
+    setReqScoreFilter('');
     setCurrentPage(1);
     setSelectedTickets([]);
   };
@@ -267,7 +286,7 @@ export function JiraTicketsPage() {
       ? 'text-amber-600'
       : syncAgeHours > 168
         ? 'text-red-600'
-        : 'text-neutral-500';
+        : 'text-muted-foreground';
 
   const lastSyncContext = syncAgeHours > 168
     ? 'last Jira sync • stale'
@@ -377,7 +396,7 @@ export function JiraTicketsPage() {
 
   const columnVisibility: VisibilityState = useMemo(() => {
     if (isMobile) {
-      return { module: false, fetchedAt: false };
+      return { module: false, fetchedAt: false, reqScore: false };
     }
     return {};
   }, [isMobile]);
@@ -462,6 +481,21 @@ export function JiraTicketsPage() {
         const val = getValue() as string;
         return <PriorityBadge priority={val || 'none'} />;
       },
+    },
+    {
+      id: 'reqScore',
+      header: 'Req. Score',
+      size: 150,
+      enableSorting: false,
+      accessorFn: (row) => row.requirementScorePct,
+      cell: ({ row }) => (
+        <RequirementScoreBadge
+          score={row.original.requirementScore}
+          pct={row.original.requirementScorePct}
+          label={row.original.requirementScoreLabel}
+          onClick={() => setSelectedTicketId(row.original.id)}
+        />
+      ),
     },
     {
       accessorKey: 'fetchedAt',
@@ -607,104 +641,147 @@ export function JiraTicketsPage() {
             />
           </div>
 
-          <div className="rounded-xl border bg-white px-4 py-4">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              {[
-                { label: 'New', count: stats?.new ?? 0, tone: 'bg-sky-50 text-sky-700 border-sky-200' },
-                { label: 'Ready', count: stats?.ready ?? 0, tone: 'bg-lime-50 text-lime-700 border-lime-200' },
-                { label: 'In Progress', count: stats?.inProgress ?? 0, tone: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-                { label: 'Generated', count: stats?.generated ?? 0, tone: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-                { label: 'Approved', count: 0, tone: 'bg-slate-50 text-slate-600 border-slate-200' },
-              ].map((stage, index, arr) => {
-                const percent = totalCount > 0 ? Math.round((stage.count / totalCount) * 100) : 0;
-                const active = stage.count > 0;
-                return (
-                  <div key={stage.label} className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        'inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium',
-                        active ? stage.tone : 'bg-slate-50 text-slate-400 border-slate-200',
-                      )}
-                    >
-                      {stage.label}: {stage.count} ({percent}%)
-                    </span>
-                    {index < arr.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="mt-3">
-              <p className="text-xs text-muted-foreground">
-                Progress: {stats?.ready ?? 0} of {totalCount} tickets are ready to generate ({totalCount > 0 ? Math.round(((stats?.ready ?? 0) / totalCount) * 100) : 0}%)
-              </p>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-lime-500"
-                  style={{ width: `${totalCount > 0 ? Math.round(((stats?.ready ?? 0) / totalCount) * 100) : 0}%` }}
-                />
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+            <div className="lg:col-span-2 rounded-xl border bg-card px-4 py-4 shadow-sm">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                {[
+                  { label: 'New', count: stats?.new ?? 0, tone: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950 dark:text-sky-400 dark:border-sky-800' },
+                  { label: 'Ready', count: stats?.ready ?? 0, tone: 'bg-lime-50 text-lime-700 border-lime-200 dark:bg-lime-950 dark:text-lime-400 dark:border-lime-800' },
+                  { label: 'In Progress', count: stats?.inProgress ?? 0, tone: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950 dark:text-indigo-400 dark:border-indigo-800' },
+                  { label: 'Generated', count: stats?.generated ?? 0, tone: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800' },
+                  { label: 'Approved', count: 0, tone: 'bg-muted text-muted-foreground border-border' },
+                ].map((stage, index, arr) => {
+                  const percent = totalCount > 0 ? Math.round((stage.count / totalCount) * 100) : 0;
+                  const active = stage.count > 0;
+                  return (
+                    <div key={stage.label} className="flex items-center gap-2">
+                      <span
+                        className={cn(
+                          'inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium',
+                          active ? stage.tone : 'bg-muted text-muted-foreground/60 border-border',
+                        )}
+                      >
+                        {stage.label}: {stage.count} ({percent}%)
+                      </span>
+                      {index < arr.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-3">
+                <div className="flex justify-between items-end mb-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Progress: <span className="text-foreground">{stats?.ready ?? 0}</span> of {totalCount} tickets ready
+                  </p>
+                  <p className="text-[10px] font-bold text-muted-foreground/60 uppercase tracking-wider">
+                    {totalCount > 0 ? Math.round(((stats?.ready ?? 0) / totalCount) * 100) : 0}% Complete
+                  </p>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-lime-500 shadow-[0_0_8px_rgba(132,204,22,0.3)] transition-all duration-500"
+                    style={{ width: `${totalCount > 0 ? Math.round(((stats?.ready ?? 0) / totalCount) * 100) : 0}%` }}
+                  />
+                </div>
               </div>
             </div>
+
+            {aiSuggestionsEnabled && (
+              <AiInsightCard 
+                insight={activeInsight} 
+                className="lg:col-span-1 h-full shadow-sm"
+                onDismiss={() => {
+                  localStorage.setItem(INSIGHTS_DISMISS_KEY, '1');
+                  setInsightDismissed(true);
+                }}
+              />
+            )}
           </div>
 
-          {!insightDismissed && activeInsight && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-              {(() => {
-                const InsightIcon = activeInsight.icon;
-                return (
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2">
-                  <InsightIcon className="h-4 w-4 mt-0.5 text-amber-700" />
-                  <p className="text-sm text-amber-900">{activeInsight.title}</p>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 text-amber-700 hover:text-amber-900"
-                  onClick={() => {
-                    localStorage.setItem(INSIGHTS_DISMISS_KEY, '1');
-                    setInsightDismissed(true);
-                  }}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-                );
-              })()}
-              <div className="mt-3">
-                <Button size="sm" onClick={activeInsight.onClick}>
-                  {activeInsight.cta}
-                </Button>
-              </div>
+          {/* Filter Bar — full width and flexible */}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center justify-between w-full">
+            <div className="flex-1 min-w-0 max-w-2xl">
+              <SearchInput
+                placeholder="Search tickets by key or summary..."
+                onSearch={handleSearch}
+                className="w-full"
+              />
             </div>
-          )}
-
-          {/* Filter Bar — responsive */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <SearchInput
-              placeholder="Search tickets by key or summary..."
-              onSearch={handleSearch}
-              className="w-full sm:max-w-sm"
-            />
-            <select
-              className="h-9 rounded-md border bg-transparent px-3 text-sm"
-              onChange={(event) => {
-                setStatus((event.target.value || undefined) as TicketFilters['status']);
-                setCurrentPage(1);
-                setSelectedTickets([]);
-              }}
-              value={status ?? ''}
-            >
-              <option value="">All Statuses</option>
-              <option value="new">New</option>
-              <option value="updated">Updated</option>
-              <option value="parsing">Parsing</option>
-              <option value="ready_for_generation">Ready</option>
-              <option value="generation_queued">Queued</option>
-              <option value="generating">Generating</option>
-              <option value="completed">Generated</option>
-              <option value="skipped">Skipped</option>
-            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                className="h-9 rounded-md border bg-transparent px-3 text-sm focus:ring-1 focus:ring-ring"
+                onChange={(event) => {
+                  setProjectKey(event.target.value || undefined);
+                  setCurrentPage(1);
+                  setSelectedTickets([]);
+                }}
+                value={projectKey ?? ''}
+              >
+                <option value="">All Projects</option>
+                {(Array.isArray(projectsData) ? projectsData : []).map((p) => (
+                  <option key={p.id} value={p.projectKey}>{p.projectKey} — {p.projectName}</option>
+                ))}
+              </select>
+              <select
+                className="h-9 rounded-md border bg-transparent px-3 text-sm focus:ring-1 focus:ring-ring"
+                onChange={(event) => {
+                  setIssueType(event.target.value || undefined);
+                  setCurrentPage(1);
+                  setSelectedTickets([]);
+                }}
+                value={issueType ?? ''}
+              >
+                <option value="">All Issue Types</option>
+                <option value="Story">Story</option>
+                <option value="Task">Task</option>
+                <option value="Bug">Bug</option>
+                <option value="Epic">Epic</option>
+                <option value="Sub-task">Sub-task</option>
+              </select>
+              <select
+                className="h-9 rounded-md border bg-transparent px-3 text-sm focus:ring-1 focus:ring-ring"
+                onChange={(event) => {
+                  setStatus((event.target.value || undefined) as TicketFilters['status']);
+                  setCurrentPage(1);
+                  setSelectedTickets([]);
+                }}
+                value={status ?? ''}
+              >
+                <option value="">All Statuses</option>
+                <option value="new">New</option>
+                <option value="updated">Updated</option>
+                <option value="parsing">Parsing</option>
+                <option value="ready_for_generation">Ready</option>
+                <option value="generation_queued">Queued</option>
+                <option value="generating">Generating</option>
+                <option value="completed">Generated</option>
+                <option value="skipped">Skipped</option>
+              </select>
+              <select
+                className="h-9 rounded-md border bg-transparent px-3 text-sm focus:ring-1 focus:ring-ring"
+                onChange={(event) => {
+                  setReqScoreFilter(event.target.value as RequirementScoreLabel | '');
+                  setCurrentPage(1);
+                  setSelectedTickets([]);
+                }}
+                value={reqScoreFilter}
+              >
+                <option value="">All Req. Scores</option>
+                <option value="Auto-Generate Ready">Auto-Generate Ready</option>
+                <option value="Needs Improvement">Needs Improvement</option>
+                <option value="Poor">Poor</option>
+                <option value="Unscored">Unscored</option>
+              </select>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 ml-1"
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Error State */}

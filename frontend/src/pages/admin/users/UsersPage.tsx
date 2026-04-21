@@ -7,9 +7,9 @@ import { PageHeader } from '@/components/admin/users/PageHeader';
 import { StatsOverview } from '@/components/admin/users/StatsOverview';
 import { UsersToolbar } from '@/components/admin/users/UsersToolbar';
 import { UsersDataSection } from '@/components/admin/users/UsersDataSection';
-import { PaginationBar } from '@/components/admin/users/PaginationBar';
 import { UserDrawer } from '@/components/admin/users/UserDrawer';
 import { UserDetailsPanel } from '@/components/admin/users/UserDetailsPanel';
+import { TempPasswordModal } from '@/components/admin/users/TempPasswordModal';
 import { EmptyState, LoadingState, ErrorState } from '@/components/admin/users/UIStates';
 import { useUsers } from '@/hooks/useUsers';
 import { usersService } from '@/services/users.service';
@@ -23,6 +23,13 @@ export function UsersPage() {
 
   // UI state
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [tempPasswordModal, setTempPasswordModal] = useState<{
+    isOpen: boolean;
+    userName: string;
+    userEmail: string;
+    tempPassword: string;
+    variant: 'created' | 'reset';
+  }>({ isOpen: false, userName: '', userEmail: '', tempPassword: '', variant: 'created' });
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
@@ -36,10 +43,6 @@ export function UsersPage() {
   const [selectedRole, setSelectedRole] = useState<UserRole | 'all'>('all');
   const [selectedStatus, setSelectedStatus] = useState<'all' | UserStatus>('all');
 
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
-  const [perPage, setPerPage] = useState(10);
-
   // Get all users
   const allUsers = getPaginatedItems(data) || [];
 
@@ -47,7 +50,6 @@ export function UsersPage() {
   const filteredUsers = useMemo(() => {
     let result = [...allUsers];
 
-    // Search filter
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       result = result.filter(
@@ -57,28 +59,16 @@ export function UsersPage() {
       );
     }
 
-    // Role filter
     if (selectedRole !== 'all') {
       result = result.filter((user) => user.role === selectedRole);
     }
 
-    // Status filter
     if (selectedStatus !== 'all') {
       result = result.filter((user) => user.status === selectedStatus);
     }
 
-    // Sort by name alphabetically
-    result.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-
     return result;
   }, [allUsers, searchQuery, selectedRole, selectedStatus]);
-
-  // Pagination
-  const totalPages = Math.ceil(filteredUsers.length / perPage);
-  const paginatedUsers = filteredUsers.slice(
-    (currentPage - 1) * perPage,
-    currentPage * perPage
-  );
 
   // Stats
   const activeCount = allUsers.filter((u) => u.status === 'active').length;
@@ -99,13 +89,25 @@ export function UsersPage() {
         name: payload.name,
         email: payload.email,
         role: payload.role,
+        setupMethod: payload.setupMethod,
+        requirePasswordReset: payload.requirePasswordReset,
       });
     },
-    onSuccess: () => {
-      toast.success('Invitation sent successfully');
+    onSuccess: (result, variables) => {
       setIsDrawerOpen(false);
       setEditingUser(null);
       queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
+      if (result.tempPassword) {
+        setTempPasswordModal({
+          isOpen: true,
+          userName: variables.name,
+          userEmail: variables.email,
+          tempPassword: result.tempPassword,
+          variant: 'created',
+        });
+      } else {
+        toast.success('User created successfully');
+      }
     },
     onError: (error: unknown) => {
       toast.error(getErrorMessage(error, 'Failed to create user'));
@@ -172,6 +174,37 @@ export function UsersPage() {
     },
   });
 
+  const resetPasswordMutation = useMutation({
+    mutationFn: ({ id }: { id: string; name: string; email: string }) =>
+      usersService.resetPassword(id),
+    onSuccess: (result, variables) => {
+      setTempPasswordModal({
+        isOpen: true,
+        userName: variables.name,
+        userEmail: variables.email,
+        tempPassword: result.tempPassword,
+        variant: 'reset',
+      });
+    },
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Failed to reset password'));
+    },
+  });
+
+  const handleNavigate = (direction: 'prev' | 'next') => {
+    if (!selectedUser || !filteredUsers.length) return;
+    const currentIndex = filteredUsers.findIndex((u) => u.id === selectedUser.id);
+    if (direction === 'prev' && currentIndex > 0) {
+      setSelectedUser(filteredUsers[currentIndex - 1]);
+    } else if (direction === 'next' && currentIndex < filteredUsers.length - 1) {
+      setSelectedUser(filteredUsers[currentIndex + 1]);
+    }
+  };
+
+  const currentIndex = filteredUsers.findIndex((u) => u.id === selectedUser?.id);
+  const hasPrev = currentIndex > 0;
+  const hasNext = currentIndex >= 0 && currentIndex < filteredUsers.length - 1;
+
   // Handlers
   const handleInviteClick = () => {
     setEditingUser(null);
@@ -195,7 +228,11 @@ export function UsersPage() {
         setIsDetailsOpen(false);
         break;
       case 'reset-password':
-        toast.info('Password reset email will be sent to ' + user.email);
+        resetPasswordMutation.mutate({
+          id: user.id,
+          name: user.name || user.email,
+          email: user.email,
+        });
         break;
       case 'resend-invite':
         toast.info('Invite email will be resent to ' + user.email);
@@ -302,7 +339,7 @@ export function UsersPage() {
       />
 
       <UsersDataSection
-        users={paginatedUsers}
+        users={filteredUsers}
         isLoading={isLoading}
         onRowClick={handleRowClick}
         onActionClick={handleActionClick}
@@ -318,21 +355,6 @@ export function UsersPage() {
           ) : undefined
         }
       />
-
-      {filteredUsers.length > 0 && (
-        <PaginationBar
-          currentPage={currentPage}
-          totalPages={totalPages}
-          totalItems={filteredUsers.length}
-          perPage={perPage}
-          onPerPageChange={(value) => {
-            setPerPage(value);
-            setCurrentPage(1);
-          }}
-          onPreviousPage={() => setCurrentPage((p) => Math.max(1, p - 1))}
-          onNextPage={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-        />
-      )}
 
       {/* Drawers and Panels */}
       <UserDrawer
@@ -371,6 +393,9 @@ export function UsersPage() {
         onDelete={(user) => {
           setDeleteConfirmUser(user);
         }}
+        onNavigate={handleNavigate}
+        hasPrev={hasPrev}
+        hasNext={hasNext}
       />
 
       {/* Delete confirmation */}
@@ -411,6 +436,16 @@ export function UsersPage() {
           }
         }}
         loading={statusTransitionMutation.isPending}
+      />
+
+      {/* Temporary password reveal modal */}
+      <TempPasswordModal
+        isOpen={tempPasswordModal.isOpen}
+        userName={tempPasswordModal.userName}
+        userEmail={tempPasswordModal.userEmail}
+        tempPassword={tempPasswordModal.tempPassword}
+        variant={tempPasswordModal.variant}
+        onClose={() => setTempPasswordModal({ isOpen: false, userName: '', userEmail: '', tempPassword: '', variant: 'created' })}
       />
     </AdminPageLayout>
   );

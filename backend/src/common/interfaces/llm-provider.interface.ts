@@ -69,4 +69,7 @@ export interface ILLMProvider {
 
   /** Check if the provider API is reachable */
   healthCheck(): Promise<boolean>;
+
+  /** Swap the API key and reinitialize the underlying client if the key has changed */
+  updateApiKey(key: string): void;
 }

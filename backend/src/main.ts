@@ -30,7 +30,7 @@ async function bootstrap() {
   app.enableCors({
     origin: corsOrigin,
     credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
@@ -99,6 +99,7 @@ async function bootstrap() {
     .addTag('users', 'User management — CRUD, role assignment, status lifecycle, Jira token storage')
     .addTag('jira', 'Jira integration — ticket sync, project management, webhook CRUD & receiver')
     .addTag('generation', 'Test case generation — queue jobs, monitor progress, cancel/retry')
+    .addTag('evaluation', 'Evaluation — queue test case quality checks and inspect scored runs')
     .addTag('test-cases', 'Test case management — list, review, approve/reject, bulk actions, inline edit')
     .addTag('exports', 'Export management — generate CSV/Excel/PDF exports of test cases')
     .addTag('notifications', 'Notifications — in-app notifications with WebSocket push support')

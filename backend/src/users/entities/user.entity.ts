@@ -62,6 +62,22 @@ export class User {
   jiraApiTokenEncrypted!: string | null;
 
   @Column({
+    type: 'varchar',
+    length: 1000,
+    nullable: true,
+    name: 'primary_llm_api_key',
+  })
+  primaryLlmApiKeyEncrypted!: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 1000,
+    nullable: true,
+    name: 'fallback_llm_api_key',
+  })
+  fallbackLlmApiKeyEncrypted!: string | null;
+
+  @Column({
     type: 'enum',
     enum: UserStatus,
     default: UserStatus.ACTIVE,
@@ -75,6 +91,13 @@ export class User {
     name: 'refresh_token',
   })
   refreshToken!: string | null;
+
+  @Column({
+    type: 'boolean',
+    default: false,
+    name: 'must_change_password',
+  })
+  mustChangePassword!: boolean;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

@@ -25,6 +25,8 @@ export enum AuditActionType {
   USER_CREATE = 'user_create',
   USER_UPDATE = 'user_update',
   PARSE = 'parse',
+  PASSWORD_CHANGED = 'password_changed',
+  INTEGRATION_CONNECTED = 'integration_connected',
 }
 
 export enum AuditEntityType {

@@ -1,5 +1,6 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/utils/cn';
 import {
   TrendingUp,
@@ -10,10 +11,12 @@ import {
   CheckCircle2,
   Wallet,
   Layers,
-  Loader2,
+  Clock,
+  Info,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { KpiSummary } from '@/types/dashboard.types';
+import { formatTimeSaved } from '@/utils/timeSaved';
 
 interface StatsCardProps {
   title: string;
@@ -23,15 +26,30 @@ interface StatsCardProps {
   iconBg?: string;
   trend?: 'up' | 'down' | 'neutral';
   trendValue?: string;
+  tooltip?: string;
 }
 
-function StatsCard({ title, value, subtitle, icon, iconBg, trend, trendValue }: StatsCardProps) {
+function StatsCard({ title, value, subtitle, icon, iconBg, trend, trendValue, tooltip }: StatsCardProps) {
   return (
     <Card>
       <CardContent className="p-4">
         <div className="flex items-start justify-between">
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{title}</p>
+            <div className="flex items-center gap-1">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{title}</p>
+              {tooltip && (
+                <TooltipProvider delayDuration={200}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Info className="h-3 w-3 text-muted-foreground/60 hover:text-muted-foreground cursor-help shrink-0" />
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-[220px] text-center">
+                      {tooltip}
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
+            </div>
             <p className="mt-1 text-2xl font-bold tracking-tight">{value}</p>
             <div className="mt-1 flex items-center gap-1.5">
               {trend && trendValue && (
@@ -65,7 +83,6 @@ function StatsCard({ title, value, subtitle, icon, iconBg, trend, trendValue }: 
 
 function PipelineMiniBar({ pipeline }: { pipeline: KpiSummary['pipeline'] }) {
   const total = pipeline.queued + pipeline.processing + pipeline.completed + pipeline.failed;
-  if (total === 0) return null;
 
   const pct = (v: number) => `${Math.round((v / total) * 100)}%`;
 
@@ -77,10 +94,10 @@ function PipelineMiniBar({ pipeline }: { pipeline: KpiSummary['pipeline'] }) {
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Pipeline</p>
             <p className="mt-1 text-2xl font-bold tracking-tight">{total}</p>
             <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              {pipeline.completed > 0 && <div className="bg-emerald-500" style={{ width: pct(pipeline.completed) }} />}
-              {pipeline.processing > 0 && <div className="bg-blue-500" style={{ width: pct(pipeline.processing) }} />}
-              {pipeline.queued > 0 && <div className="bg-amber-500" style={{ width: pct(pipeline.queued) }} />}
-              {pipeline.failed > 0 && <div className="bg-red-500" style={{ width: pct(pipeline.failed) }} />}
+              {total > 0 && pipeline.completed > 0 && <div className="bg-emerald-500" style={{ width: pct(pipeline.completed) }} />}
+              {total > 0 && pipeline.processing > 0 && <div className="bg-blue-500" style={{ width: pct(pipeline.processing) }} />}
+              {total > 0 && pipeline.queued > 0 && <div className="bg-amber-500" style={{ width: pct(pipeline.queued) }} />}
+              {total > 0 && pipeline.failed > 0 && <div className="bg-red-500" style={{ width: pct(pipeline.failed) }} />}
             </div>
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
               <span className="flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{pipeline.completed} done</span>
@@ -106,8 +123,8 @@ interface StatsCardsProps {
 export function StatsCards({ summary, isLoading }: StatsCardsProps) {
   if (isLoading || !summary) {
     return (
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
+      <div className="grid gap-3 grid-cols-1 md:grid-cols-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, i) => (
           <Card key={i}>
             <CardContent className="p-4">
               <Skeleton className="h-3 w-20" />
@@ -129,8 +146,16 @@ export function StatsCards({ summary, isLoading }: StatsCardsProps) {
   };
   const budgetPct = budget.percentage;
 
+  const timeSaved = formatTimeSaved(summary.testCasesGenerated.total);
+  const pipeline = summary.pipeline ?? {
+    queued: 0,
+    processing: 0,
+    completed: 0,
+    failed: 0,
+  };
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="grid gap-3 grid-cols-1 md:grid-cols-3 xl:grid-cols-6">
       <StatsCard
         title="Tickets"
         value={summary.ticketsFetched.total}
@@ -164,7 +189,15 @@ export function StatsCards({ summary, isLoading }: StatsCardsProps) {
         trend={budgetPct > 80 ? 'down' : 'neutral'}
         trendValue={`${budgetPct.toFixed(0)}% of \u20AC${budget.monthlyLimit}`}
       />
-      <PipelineMiniBar pipeline={summary.pipeline} />
+      <StatsCard
+        title="Time Saved"
+        value={timeSaved.display}
+        subtitle={timeSaved.subLabel}
+        icon={<Clock className="h-4 w-4" />}
+        iconBg="bg-purple-500/10 text-purple-500"
+        tooltip="Estimated time saved vs. manual test case authoring. Based on industry average of 30 minutes per test case."
+      />
+      <PipelineMiniBar pipeline={pipeline} />
     </div>
   );
 }
