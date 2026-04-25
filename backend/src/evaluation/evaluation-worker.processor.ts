@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Job } from 'bullmq';
 import { In, Repository } from 'typeorm';
 import { JiraTicket } from '../jira/entities/jira-ticket.entity';
-import { TestCase } from '../generator/entities/test-case.entity';
+import { TestCase, TestCaseStatus } from '../generator/entities/test-case.entity';
 import { TestStep } from '../generator/entities/test-step.entity';
 import { EvaluationRun, EvaluationRunStatus } from './entities/evaluation-run.entity';
 import { EvaluationResultEntity } from './entities/evaluation-result.entity';
@@ -13,6 +13,9 @@ import { EvaluationGateway } from './evaluation.gateway';
 import { EvaluationSidecarClient, SidecarBatchItem } from './evaluation-sidecar.client';
 import { TokenTrackerService } from '../llm/token-tracker.service';
 import { LlmProvider, LlmActionType, LlmCallStatus } from '../llm/entities/token-usage.entity';
+import { TestCasesService } from '../test-cases/test-cases.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/entities/notification.entity';
 
 interface EvaluationJobData {
   runId: string;
@@ -41,6 +44,8 @@ export class EvaluationWorkerProcessor extends WorkerHost {
     private readonly evaluationGateway: EvaluationGateway,
     private readonly evaluationSidecarClient: EvaluationSidecarClient,
     private readonly tokenTracker: TokenTrackerService,
+    private readonly testCasesService: TestCasesService,
+    private readonly notificationsService: NotificationsService,
   ) {
     super();
   }
@@ -110,8 +115,7 @@ export class EvaluationWorkerProcessor extends WorkerHost {
       const metricNames = this.evaluationService.getMetricNames(metricSet);
       const sidecarResponse = await this.evaluationSidecarClient.evaluateBatch(items, metricNames);
 
-      await this.evaluationResultRepository.delete({ runId });
-      const persistedResults = sidecarResponse.results.map((result) => {
+      const newResults = sidecarResponse.results.map((result) => {
         const matchingTestCase = testCases.find((candidate) => candidate.testCaseId === result.test_case_id);
         return this.evaluationResultRepository.create({
           runId,
@@ -128,7 +132,48 @@ export class EvaluationWorkerProcessor extends WorkerHost {
           completionTokens: result.completion_tokens,
         });
       });
-      await this.evaluationResultRepository.save(persistedResults);
+
+      const persistedResults = await this.evaluationResultRepository.manager.transaction(async (em) => {
+        await em.delete(EvaluationResultEntity, { runId });
+        return em.save(EvaluationResultEntity, newResults);
+      });
+
+      // Route each test case by DeepEval score
+      for (const result of persistedResults) {
+        const testCase = testCases.find((tc) => tc.id === result.testCaseId);
+
+        // Skip auto-routing for test cases no longer in pending_review (already approved/rejected/archived)
+        if (testCase?.status !== TestCaseStatus.PENDING_REVIEW) {
+          this.logger.log(`Skipping auto-routing for ${result.testCaseRef} — current status: ${testCase?.status}`);
+          continue;
+        }
+
+        const score = Number(result.overallScore);
+        const scorePercent = Math.round(score * 100);
+        if (score >= 0.80) {
+          await this.testCasesService.approve(result.testCaseId, 'system');
+          this.logger.log(`Auto-approved ${result.testCaseRef} (score ${scorePercent}%)`);
+        } else if (score < 0.50) {
+          await this.testCasesService.reject(
+            result.testCaseId,
+            { reason: `Auto-rejected: DeepEval score ${scorePercent}% below 50% threshold` },
+            'system',
+          );
+          this.logger.log(`Auto-rejected ${result.testCaseRef} (score ${scorePercent}%)`);
+        } else {
+          // 0.50–0.79: stays PENDING_REVIEW — surfaces in human ReviewQueue
+          if (testCase.createdBy) {
+            await this.notificationsService.send(
+              testCase.createdBy,
+              NotificationType.APPROVAL_NEEDED,
+              `[${testCase.traceabilityLink || 'N/A'}] Manual Review Required`,
+              `Test case ${result.testCaseRef} requires review (score ${scorePercent}%)`,
+              { testCaseId: result.testCaseId, score },
+            );
+          }
+          this.logger.log(`Flagged ${result.testCaseRef} for human review (score ${scorePercent}%)`);
+        }
+      }
 
       // Record aggregate token usage to central token_usage table
       if (run.requestedBy) {
@@ -193,7 +238,6 @@ export class EvaluationWorkerProcessor extends WorkerHost {
     const m = model.toLowerCase();
     if (m.startsWith('gpt') || m.startsWith('o1') || m.startsWith('o3')) return LlmProvider.OPENAI;
     if (m.startsWith('gemini')) return LlmProvider.GEMINI;
-    if (m.startsWith('claude')) return LlmProvider.ANTHROPIC;
     if (m.startsWith('llama') || m.startsWith('mixtral') || m.startsWith('gemma')) return LlmProvider.GROQ;
     return LlmProvider.OPENAI;
   }

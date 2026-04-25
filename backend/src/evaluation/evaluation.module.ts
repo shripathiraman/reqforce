@@ -13,11 +13,13 @@ import { EvaluationSidecarClient } from './evaluation-sidecar.client';
 import { EvaluationRun } from './entities/evaluation-run.entity';
 import { EvaluationResultEntity } from './entities/evaluation-result.entity';
 import { LlmModule } from '../llm/llm.module';
+import { TestCasesModule } from '../test-cases/test-cases.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([EvaluationRun, EvaluationResultEntity, TestCase, TestStep, JiraTicket]),
     LlmModule,
+    TestCasesModule,
     BullModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

@@ -52,16 +52,21 @@ export function GenerationQueuePage() {
   const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState<GenerationStatus | ''>('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [selectedRows, setSelectedRows] = useState<GenerationJob[]>([]);
 
   // Build filters
   const filters = useMemo(() => {
-    const f: Record<string, unknown> = {};
+    const f: Record<string, unknown> = {
+      page,
+      pageSize,
+    };
     if (statusFilter) f.status = statusFilter;
     if (searchQuery.trim()) f.search = searchQuery.trim();
-    return Object.keys(f).length > 0 ? f : undefined;
-  }, [statusFilter, searchQuery]);
+    return f;
+  }, [statusFilter, searchQuery, page, pageSize]);
 
   const { data, isLoading, dataUpdatedAt } = useGenerationQueue(filters as any);
   const { data: stats, isLoading: statsLoading } = useGenerationQueueStats();
@@ -69,6 +74,9 @@ export function GenerationQueuePage() {
   const retryJob = useRetryGenerationJob();
 
   const jobs = useMemo(() => getPaginatedItems(data), [data]);
+  const totalCount = data?.pagination?.total ?? data?.total ?? 0;
+  const totalPages = data?.pagination?.totalPages ?? data?.pages ?? 1;
+
   const hasActiveJobs = useMemo(() => jobs.some(j => j.status === 'queued' || j.status === 'processing'), [jobs]);
 
   const lastUpdatedText = dataUpdatedAt
@@ -272,12 +280,18 @@ export function GenerationQueuePage() {
                 placeholder="Search by ticket key or summary…"
                 className="pl-9 h-9 w-64"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
               />
               {searchQuery && (
                 <button
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  onClick={() => setSearchQuery('')}
+                  onClick={() => {
+                    setSearchQuery('');
+                    setPage(1);
+                  }}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -286,7 +300,10 @@ export function GenerationQueuePage() {
             <select
               className="h-9 rounded-md border bg-transparent px-3 text-sm"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as GenerationStatus | '')}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as GenerationStatus | '');
+                setPage(1);
+              }}
             >
               <option value="">All Statuses</option>
               <option value="queued">Queued</option>
@@ -342,6 +359,16 @@ export function GenerationQueuePage() {
               onRowClick={(row) => setSelectedJobId(row.id)}
               enableRowSelection
               onSelectionChange={setSelectedRows}
+              manualPagination
+              currentPage={page}
+              pageSize={pageSize}
+              totalCount={totalCount}
+              totalPages={totalPages}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
             />
           )}
         </div>

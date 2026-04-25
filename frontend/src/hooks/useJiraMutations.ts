@@ -5,7 +5,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { UseMutationResult } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { toast } from 'sonner'; // used in onError handlers
 import { jiraService } from '@/services';
 import { queryKeys } from '@/config/query-keys.config';
 import type {
@@ -16,6 +16,7 @@ import type {
   JiraProjectConfig,
   SaveProjectConfigPayload,
   UpdateProjectPayload,
+  JiraWorkspaceConfig,
 } from '@/types/jira.types';
 
 /**
@@ -140,14 +141,50 @@ export const useUpdateProject = (): UseMutationResult<
   return useMutation({
     mutationFn: ({ id, payload }) => jiraService.updateProject(id, payload),
     onSuccess: (updatedProject) => {
-      // Invalidate the full list so the project card refreshes
       queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projects() });
-      // Also invalidate the individual project cache if it exists
       queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projectDetail(updatedProject.id) });
       toast.success('Project details updated successfully');
     },
     onError: (error) => {
       toast.error(error.message || 'Failed to update project');
     },
+  });
+};
+
+export const useAddProjectMember = (projectKey: string): UseMutationResult<void, Error, string> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => jiraService.addProjectMember(projectKey, userId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projectMembers(projectKey) });
+    },
+    onError: (error) => toast.error(error.message || 'Failed to add member'),
+  });
+};
+
+export const useRemoveProjectMember = (projectKey: string): UseMutationResult<void, Error, string> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) => jiraService.removeProjectMember(projectKey, userId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projectMembers(projectKey) });
+    },
+    onError: (error) => toast.error(error.message || 'Failed to remove member'),
+  });
+};
+
+export const useUpdateJiraWorkspaceConfig = (): UseMutationResult<
+  JiraWorkspaceConfig,
+  Error,
+  Partial<JiraWorkspaceConfig>
+> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload) => jiraService.updateWorkspaceConfig(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.settings.jiraConfig() });
+      toast.success('Jira workspace settings saved');
+    },
+    onError: (error) => toast.error(error.message || 'Failed to save Jira settings'),
   });
 };

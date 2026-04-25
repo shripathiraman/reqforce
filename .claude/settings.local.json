@@ -4,7 +4,10 @@
       "Bash(xargs grep *)",
       "Bash(grep -E \"\\\\.ts$\")",
       "Bash(npx tsc *)",
-      "Bash(pnpm run *)"
+      "Bash(pnpm run *)",
+      "Bash(npm install *)",
+      "Bash(gh pr *)",
+      "PowerShell(gh pr list)"
     ]
   }
 }

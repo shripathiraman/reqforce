@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { ColumnDef } from '@tanstack/react-table';
 import { formatDistanceToNow } from 'date-fns';
@@ -107,8 +107,19 @@ const columns: ColumnDef<TestCase, unknown>[] = [
 export function TestCasesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = useState<TestCaseFilters>({ page: 1, pageSize: 10 });
+  const bulkOpsEnabled = useFeatureFlag('bulk_operations');
+  
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('tc'));
   const [selectedRows, setSelectedRows] = useState<TestCase[]>([]);
+  const [bulkMetricSet, setBulkMetricSet] = useState<'lite' | 'full'>('lite');
+
+  // Sync state with URL params
+  useEffect(() => {
+    const id = searchParams.get('tc');
+    if (id !== selectedId) {
+      setSelectedId(id);
+    }
+  }, [searchParams]);
 
   const { data, isLoading } = useTestCases(filters);
   const approveMutation = useApproveTestCase();
@@ -123,8 +134,6 @@ export function TestCasesPage() {
     ?? Math.max(1, Math.ceil(totalCount / Math.max(filters.pageSize ?? 10, 1)));
 
   const isMutating = approveMutation.isPending || rejectMutation.isPending || regenerateMutation.isPending;
-
-  const bulkOpsEnabled = useFeatureFlag('bulk_operations');
 
   const handleSearch = (search: string) => {
     setFilters((prev) => ({ ...prev, search, page: 1 }));
@@ -195,7 +204,7 @@ export function TestCasesPage() {
     triggerEvaluationMutation.mutate(
       {
         testCaseIds: selectedRows.map((testCase) => testCase.id),
-        metricSet: 'lite',
+        metricSet: bulkMetricSet,
         priority: 'normal',
       },
       {
@@ -212,19 +221,39 @@ export function TestCasesPage() {
     <PageContainer title="Test Cases" description="Review, approve, and manage generated test cases.">
       <div className="space-y-4">
         {/* Bulk Action Bar */}
-        {bulkOpsEnabled && selectedRows.length > 0 && (
+        {selectedRows.length > 0 && (
           <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
             <span className="text-sm font-medium">
               {selectedRows.length} item{selectedRows.length !== 1 ? 's' : ''} selected
             </span>
             <div className="flex gap-2 ml-auto">
+              <div className="flex bg-white dark:bg-neutral-800 rounded-md border p-0.5">
+                <button
+                  onClick={() => setBulkMetricSet('lite')}
+                  className={cn(
+                    "px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all",
+                    bulkMetricSet === 'lite' ? "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300" : "text-muted-foreground"
+                  )}
+                >
+                  Lite
+                </button>
+                <button
+                  onClick={() => setBulkMetricSet('full')}
+                  className={cn(
+                    "px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all",
+                    bulkMetricSet === 'full' ? "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300" : "text-muted-foreground"
+                  )}
+                >
+                  Full
+                </button>
+              </div>
               <Button
                 size="sm"
                 variant="secondary"
                 disabled={isMutating || triggerEvaluationMutation.isPending}
                 onClick={handleBulkEvaluate}
               >
-                <ClipboardList className="mr-1.5 h-4 w-4" /> Evaluate Selected ({selectedRows.length})
+                <ClipboardList className="mr-1.5 h-4 w-4" /> Evaluate ({selectedRows.length})
               </Button>
               <Button
                 size="sm"
@@ -343,6 +372,7 @@ export function TestCasesPage() {
               setSelectedRows([]);
             }}
             onRowClick={(row: TestCase) => {
+              console.log('Row clicked:', row.id);
               handleSelectRow(row.id === selectedId ? null : row.id);
             }}
           />

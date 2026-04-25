@@ -26,7 +26,7 @@ import { ChatbotPage } from './pages/chatbot/ChatbotPage';
 import { AuditPage } from './pages/audit/AuditPage';
 import { UsersPage } from './pages/admin/users/UsersPage';
 import { JiraPage } from './pages/admin/jira/JiraPage';
-import { LLMPage } from './pages/admin/llm/LLMPage';
+import { LLMPage } from './pages/admin/llm/LlmOrchestrationPage';
 import { BudgetPage } from './pages/admin/budget/BudgetPage';
 import { TokenUsagePage } from './pages/admin/token-usage/TokenUsagePage';
 import { FlagsPage } from './pages/admin/flags/FlagsPage';

@@ -47,6 +47,9 @@ export class AuditLog {
   @Column({ type: 'uuid', name: 'user_id' })
   userId!: string;
 
+  @Column({ type: 'varchar', length: 255, name: 'user_name', default: 'System' })
+  userName!: string;
+
   @Column({ type: 'varchar', length: 50, name: 'user_role' })
   userRole!: string;
 

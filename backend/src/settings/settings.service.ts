@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException, Inject, forwardRef } from '@nest
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
+import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import { AppConfig } from '../config/entities/app-config.entity';
 import { TokenTrackerService } from '../llm/token-tracker.service';
 
@@ -9,6 +10,7 @@ import { TokenTrackerService } from '../llm/token-tracker.service';
 export class SettingsService {
   private readonly logger = new Logger(SettingsService.name);
   private readonly FEATURE_FLAGS_KEY = 'feature_flags_settings';
+  private readonly JIRA_WORKSPACE_KEY = 'jira_workspace_config';
 
   constructor(
     @InjectRepository(AppConfig)
@@ -125,11 +127,11 @@ export class SettingsService {
           const { default: OpenAI } = await import('openai');
           const client = new OpenAI({
             apiKey,
-            baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai',
+            baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/',
           });
 
           await client.chat.completions.create({
-            model: 'gemini-1.5-flash',
+            model: 'gemini-2.0-flash',
             messages: [{ role: 'user', content: 'ping' }],
             max_tokens: 1,
             temperature: 0,
@@ -137,9 +139,40 @@ export class SettingsService {
 
           return { success: true, message: 'Connected to Gemini successfully' };
         }
-        case 'testleaf':
         case 'anthropic': {
-          // For providers without SDK integration yet, validate key format
+          // Validate Anthropic key format (starts with sk-ant-)
+          if (!apiKey || apiKey.length < 10) {
+            return { success: false, message: 'API key appears too short' };
+          }
+          // Attempt actual connection
+          try {
+            const response = await fetch('https://api.anthropic.com/v1/messages', {
+              method: 'POST',
+              headers: {
+                'x-api-key': apiKey,
+                'anthropic-version': '2023-06-01',
+                'content-type': 'application/json',
+              },
+              body: JSON.stringify({
+                model: 'claude-haiku-3-5',
+                max_tokens: 1,
+                messages: [{ role: 'user', content: 'ping' }],
+              }),
+            });
+            if (response.ok || response.status === 200) {
+              return { success: true, message: 'Connected to Anthropic successfully' };
+            }
+            const body = await response.json().catch(() => ({}));
+            // 401 = bad key, anything else might be rate limit etc
+            if (response.status === 401) {
+              return { success: false, message: 'Invalid Anthropic API key' };
+            }
+            return { success: true, message: `Anthropic API key accepted (status ${response.status})` };
+          } catch {
+            return { success: false, message: 'Failed to reach Anthropic API' };
+          }
+        }
+        case 'testleaf': {
           if (!apiKey || apiKey.length < 10) {
             return { success: false, message: 'API key appears too short' };
           }
@@ -161,6 +194,82 @@ export class SettingsService {
       
       return { success: false, message: error.message || 'Connection failed' };
     }
+  }
+
+  /**
+   * Test workflow connectivity: validates that the provider+model assigned to a
+   * workflow are reachable using stored credentials (no raw API key needed).
+   */
+  async testWorkflowConnectivity(
+    workflowKey: string,
+    userId: string,
+  ): Promise<{ success: boolean; message: string; provider: string; model: string }> {
+    const settings = await this.getLlmSettings();
+    const workflow = (settings as any)[workflowKey];
+
+    // Determine the effective provider/model for this workflow
+    const effectiveProvider = workflow?.primaryProvider || settings.primary?.provider || 'groq';
+    const effectiveModel = workflow?.primaryModel || settings.primary?.simpleModel || 'llama-3.1-8b-instant';
+
+    // Get the real API key for the primary provider
+    const apiKey = await this.getResolvedApiKey('primary');
+
+    if (!apiKey) {
+      return {
+        success: false,
+        message: `No API key configured for primary provider (${effectiveProvider})`,
+        provider: effectiveProvider,
+        model: effectiveModel,
+      };
+    }
+
+    const result = await this.testLlmConnection(effectiveProvider, apiKey);
+    return {
+      ...result,
+      provider: effectiveProvider,
+      model: effectiveModel,
+    };
+  }
+
+  /**
+   * Get provider connection statuses (for credential banner)
+   */
+  async getProviderStatuses(): Promise<
+    { provider: string; label: string; connected: boolean }[]
+  > {
+    const settings = await this.getLlmSettings();
+    const providers = [
+      { key: 'openai', label: 'OpenAI' },
+      { key: 'groq', label: 'Groq' },
+      { key: 'gemini', label: 'Google Gemini' },
+      { key: 'anthropic', label: 'Anthropic' },
+    ];
+
+    const results: { provider: string; label: string; connected: boolean }[] = [];
+
+    for (const p of providers) {
+      // Check if this provider is primary or fallback and has a key configured
+      let hasKey = false;
+      if (settings.primary?.provider === p.key) {
+        const masked = settings.primary?.apiKey || '';
+        hasKey = masked.length > 0 && masked !== '****';
+      }
+      if (!hasKey && settings.fallback?.provider === p.key) {
+        const masked = settings.fallback?.apiKey || '';
+        hasKey = masked.length > 0 && masked !== '****';
+      }
+      // Also check via real key resolution if it's the active primary/fallback
+      if (!hasKey) {
+        if (settings.primary?.provider === p.key || settings.fallback?.provider === p.key) {
+          const role = settings.primary?.provider === p.key ? 'primary' : 'fallback';
+          const realKey = await this.getResolvedApiKey(role as 'primary' | 'fallback');
+          hasKey = !!realKey && realKey.length > 0;
+        }
+      }
+      results.push({ provider: p.key, label: p.label, connected: hasKey });
+    }
+
+    return results;
   }
 
   /**
@@ -299,5 +408,130 @@ export class SettingsService {
       this.logger.log(`Feature flags reset to defaults by user ${userId}`);
     }
     return this.getFeatureFlags();
+  }
+
+  // ─── Jira Workspace Config ─────────────────────────────────
+
+  async getJiraWorkspaceConfig() {
+    const record = await this.configRepository.findOne({ where: { key: this.JIRA_WORKSPACE_KEY } });
+    const raw = record?.value || {};
+
+    const jiraBaseUrl: string = raw.jiraBaseUrl || this.configService.get<string>('jira.baseUrl', '');
+    const serviceAccountEmail: string = raw.serviceAccountEmail || '';
+    const rawToken: string = raw.serviceAccountToken || '';
+
+    let maskedToken = '';
+    if (rawToken) {
+      try {
+        const decrypted = this.decryptSecret(rawToken);
+        maskedToken = decrypted.length > 4 ? '*'.repeat(decrypted.length - 4) + decrypted.slice(-4) : '****';
+      } catch {
+        maskedToken = '****';
+      }
+    }
+
+    return {
+      jiraBaseUrl,
+      serviceAccountEmail,
+      serviceAccountToken: maskedToken,
+      isConfigured: !!(jiraBaseUrl && serviceAccountEmail && rawToken),
+    };
+  }
+
+  async updateJiraWorkspaceConfig(dto: { jiraBaseUrl?: string; serviceAccountEmail?: string; serviceAccountToken?: string }, userId: string) {
+    let record = await this.configRepository.findOne({ where: { key: this.JIRA_WORKSPACE_KEY } });
+    if (!record) {
+      record = this.configRepository.create({ key: this.JIRA_WORKSPACE_KEY, description: 'Jira workspace connection settings' });
+    }
+
+    const existing = record.value || {};
+    const updated: Record<string, string> = { ...existing };
+
+    if (dto.jiraBaseUrl !== undefined) updated.jiraBaseUrl = dto.jiraBaseUrl.replace(/\/$/, '');
+    if (dto.serviceAccountEmail !== undefined) updated.serviceAccountEmail = dto.serviceAccountEmail;
+
+    if (dto.serviceAccountToken && !/^\*+/.test(dto.serviceAccountToken)) {
+      updated.serviceAccountToken = this.encryptSecret(dto.serviceAccountToken);
+    }
+
+    record.value = updated;
+    record.updatedBy = userId;
+    await this.configRepository.save(record);
+    this.logger.log(`Jira workspace config updated by user ${userId}`);
+    return this.getJiraWorkspaceConfig();
+  }
+
+  async getJiraWorkspaceCredentials(): Promise<{ jiraBaseUrl: string; email: string; token: string } | null> {
+    const record = await this.configRepository.findOne({ where: { key: this.JIRA_WORKSPACE_KEY } });
+    const raw = record?.value || {};
+
+    const jiraBaseUrl: string = raw.jiraBaseUrl || this.configService.get<string>('jira.baseUrl', '');
+    const email: string = raw.serviceAccountEmail || '';
+    const encryptedToken: string = raw.serviceAccountToken || '';
+
+    if (!jiraBaseUrl || !email || !encryptedToken) return null;
+
+    try {
+      const token = this.decryptSecret(encryptedToken);
+      return { jiraBaseUrl: jiraBaseUrl.replace(/\/$/, ''), email, token };
+    } catch {
+      return null;
+    }
+  }
+
+  async testJiraConnection(dto: { jiraBaseUrl?: string; serviceAccountEmail?: string; serviceAccountToken?: string }) {
+    try {
+      const existing = await this.getJiraWorkspaceCredentials();
+
+      const baseUrl = (dto.jiraBaseUrl || existing?.jiraBaseUrl || '').replace(/\/$/, '');
+      const email = dto.serviceAccountEmail || existing?.email || '';
+      let token = '';
+
+      if (dto.serviceAccountToken && !/^\*+/.test(dto.serviceAccountToken)) {
+        token = dto.serviceAccountToken;
+      } else {
+        token = existing?.token || '';
+      }
+
+      if (!baseUrl || !email || !token) {
+        return { success: false, message: 'Base URL, email, and API token are required' };
+      }
+
+      const authHeader = `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`;
+      const response = await fetch(`${baseUrl}/rest/api/3/myself`, {
+        headers: { Authorization: authHeader, Accept: 'application/json' },
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        return { success: true, message: `Connected as ${data.displayName || email}` };
+      }
+      return { success: false, message: `Jira returned HTTP ${response.status}` };
+    } catch (err: any) {
+      return { success: false, message: err.message || 'Connection failed' };
+    }
+  }
+
+  private encryptSecret(plaintext: string): string {
+    const keyHex = this.configService.get<string>('AES_ENCRYPTION_KEY', '');
+    const keyBuffer = Buffer.from(keyHex, 'hex');
+    const iv = randomBytes(16);
+    const cipher = createCipheriv('aes-256-gcm', keyBuffer, iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const authTag = cipher.getAuthTag();
+    return `${iv.toString('base64')}:${authTag.toString('base64')}:${encrypted.toString('base64')}`;
+  }
+
+  private decryptSecret(ciphertext: string): string {
+    const keyHex = this.configService.get<string>('AES_ENCRYPTION_KEY', '');
+    const keyBuffer = Buffer.from(keyHex, 'hex');
+    const [ivB64, authTagB64, encryptedB64] = ciphertext.split(':');
+    const iv = Buffer.from(ivB64, 'base64');
+    const authTag = Buffer.from(authTagB64, 'base64');
+    const encrypted = Buffer.from(encryptedB64, 'base64');
+    const decipher = createDecipheriv('aes-256-gcm', keyBuffer, iv);
+    decipher.setAuthTag(authTag);
+    return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
   }
 }

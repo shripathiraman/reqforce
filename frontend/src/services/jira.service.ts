@@ -19,6 +19,8 @@ import type {
   SaveProjectConfigPayload,
   JiraProjectMeta,
   UpdateProjectPayload,
+  ProjectMember,
+  JiraWorkspaceConfig,
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
 
@@ -144,5 +146,57 @@ export const jiraService = {
 
   updateTicketDescription: async (id: string, description: string): Promise<void> => {
     await apiClient.patch(endpoints.jira.ticketUpdate(id), { description });
+  },
+
+  reviewTicket: async (
+    id: string,
+    decision: 'approved' | 'rejected',
+    comment?: string,
+  ): Promise<JiraTicket> => {
+    const response = await apiClient.post<JiraTicket>(endpoints.jira.ticketReview(id), { decision, comment });
+    return response.data;
+  },
+
+  cancelTicket: async (id: string): Promise<JiraTicket> => {
+    const response = await apiClient.post<JiraTicket>(endpoints.jira.ticketCancel(id), {});
+    return response.data;
+  },
+
+  reprocessTicket: async (id: string): Promise<JiraTicket> => {
+    const response = await apiClient.post<JiraTicket>(endpoints.jira.ticketReprocess(id), {});
+    return response.data;
+  },
+
+  requeueTicket: async (id: string): Promise<JiraTicket> => {
+    const response = await apiClient.post<JiraTicket>(endpoints.jira.ticketRequeue(id), {});
+    return response.data;
+  },
+
+  getProjectMembers: async (key: string): Promise<ProjectMember[]> => {
+    const response = await apiClient.get<ProjectMember[]>(endpoints.jira.projectMembers(key));
+    return response.data;
+  },
+
+  addProjectMember: async (key: string, userId: string): Promise<void> => {
+    await apiClient.post(endpoints.jira.projectMembers(key), { userId });
+  },
+
+  removeProjectMember: async (key: string, userId: string): Promise<void> => {
+    await apiClient.delete(endpoints.jira.projectMember(key, userId));
+  },
+
+  getWorkspaceConfig: async (): Promise<JiraWorkspaceConfig> => {
+    const response = await apiClient.get<JiraWorkspaceConfig>(endpoints.settings.jiraWorkspace);
+    return response.data;
+  },
+
+  updateWorkspaceConfig: async (payload: Partial<JiraWorkspaceConfig>): Promise<JiraWorkspaceConfig> => {
+    const response = await apiClient.patch<JiraWorkspaceConfig>(endpoints.settings.jiraWorkspace, payload);
+    return response.data;
+  },
+
+  testWorkspaceConnection: async (payload: Partial<JiraWorkspaceConfig>): Promise<{ success: boolean; message: string }> => {
+    const response = await apiClient.post<{ success: boolean; message: string }>(endpoints.settings.jiraWorkspaceTest, payload);
+    return response.data;
   },
 };

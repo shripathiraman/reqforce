@@ -8,7 +8,7 @@ import {
 } from '../../common/interfaces/llm-provider.interface';
 
 // Google AI Studio exposes an OpenAI-compatible endpoint — no extra package needed.
-const GOOGLE_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
+const GOOGLE_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/';
 
 @Injectable()
 export class GoogleProvider extends BaseLlmProvider {
@@ -42,7 +42,7 @@ export class GoogleProvider extends BaseLlmProvider {
 
     try {
       const response = await this.client.chat.completions.create({
-        model: options.model || 'gemini-1.5-flash',
+        model: options.model || 'gemini-2.0-flash',
         messages: [
           { role: 'system', content: options.systemPrompt },
           { role: 'user', content: prompt },
@@ -95,7 +95,7 @@ export class GoogleProvider extends BaseLlmProvider {
   getModelInfo(): ModelInfo {
     return {
       provider: this.name,
-      model: 'gemini-1.5-flash',
+      model: 'gemini-2.0-flash',
       maxContextTokens: 1048576,
       costPerInputToken: this.COST_PER_INPUT_TOKEN,
       costPerOutputToken: this.COST_PER_OUTPUT_TOKEN,
@@ -107,14 +107,20 @@ export class GoogleProvider extends BaseLlmProvider {
       // Some Google AI Studio deployments do not expose /models reliably.
       // Use a minimal chat completion as a real endpoint preflight.
       await this.client.chat.completions.create({
-        model: 'gemini-1.5-flash',
+        model: 'gemini-2.0-flash',
         messages: [{ role: 'user', content: 'ping' }],
         max_tokens: 1,
         temperature: 0,
       });
       return true;
-    } catch {
-      this.logger.warn('Google health check failed');
+    } catch (error: any) {
+      // 429 (Too Many Requests) means the connection and key are valid,
+      // just the quota is temporarily full. We treat this as healthy.
+      if (error.status === 429 || error.message?.includes('429')) {
+        this.logger.log('Google health check: connected but rate-limited');
+        return true;
+      }
+      this.logger.warn(`Google health check failed: ${error.message}`);
       return false;
     }
   }

@@ -16,6 +16,8 @@ import type {
   JiraTicketStats,
   JiraProjectConfig,
   JiraProjectMeta,
+  ProjectMember,
+  JiraWorkspaceConfig,
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
 
@@ -124,5 +126,24 @@ export const useJiraProjectMeta = (projectKey: string, enabled = false): UseQuer
     staleTime: 10 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
     retry: 1,
+  });
+};
+
+export const useProjectMembers = (projectKey: string, enabled = true): UseQueryResult<ProjectMember[]> => {
+  return useQuery({
+    queryKey: queryKeys.jiraTickets.projectMembers(projectKey),
+    queryFn: () => jiraService.getProjectMembers(projectKey),
+    enabled: enabled && !!projectKey,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+  });
+};
+
+export const useJiraWorkspaceConfig = (): UseQueryResult<JiraWorkspaceConfig> => {
+  return useQuery({
+    queryKey: queryKeys.settings.jiraConfig(),
+    queryFn: () => jiraService.getWorkspaceConfig(),
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
   });
 };

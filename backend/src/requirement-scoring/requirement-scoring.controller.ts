@@ -9,11 +9,22 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiParam,
+  ApiBody,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RequirementScoringService } from './requirement-scoring.service';
+import { ScoreTicketResponseDto } from './dto/score-response.dto';
 
+@ApiTags('requirement-scoring')
+@ApiBearerAuth('bearer')
 @Controller('requirement-scoring')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class RequirementScoringController {
@@ -22,6 +33,11 @@ export class RequirementScoringController {
   @Post(':ticketId/score')
   @Roles('admin', 'qa_lead', 'qa_tester')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Calculate requirement quality score for a ticket' })
+  @ApiParam({ name: 'ticketId', type: String, format: 'uuid' })
+  @ApiResponse({ status: 200, description: 'Score calculated', type: ScoreTicketResponseDto })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 404, description: 'Ticket not found' })
   async scoreTicket(@Param('ticketId') ticketId: string, @Request() req: any) {
     return this.scoringService.scoreTicket(ticketId, req.user.id, req.user.role);
   }
@@ -29,6 +45,9 @@ export class RequirementScoringController {
   @Post('batch')
   @Roles('admin', 'qa_lead')
   @HttpCode(HttpStatus.ACCEPTED)
+  @ApiOperation({ summary: 'Enqueue multiple tickets for background scoring' })
+  @ApiBody({ schema: { example: { ticketIds: ['uuid1', 'uuid2'] } } })
+  @ApiResponse({ status: 202, description: 'Batch scoring enqueued' })
   async scoreBatch(@Body() body: { ticketIds: string[] }, @Request() req: any) {
     await this.scoringService.enqueueScoreForTickets(body.ticketIds, req.user.id, req.user.role);
     return { accepted: true, count: body.ticketIds.length };
@@ -36,6 +55,10 @@ export class RequirementScoringController {
 
   @Get(':ticketId')
   @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
+  @ApiOperation({ summary: 'Get the latest requirement score for a ticket' })
+  @ApiParam({ name: 'ticketId', type: String, format: 'uuid' })
+  @ApiResponse({ status: 200, description: 'Requirement score details', type: ScoreTicketResponseDto })
+  @ApiResponse({ status: 404, description: 'Ticket not found' })
   async getEvaluation(@Param('ticketId') ticketId: string) {
     return this.scoringService.getEvaluation(ticketId);
   }

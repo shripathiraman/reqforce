@@ -36,7 +36,7 @@ async function bootstrap() {
 
   // Global prefix
   app.setGlobalPrefix('api/v1', {
-    exclude: ['health', 'health/ready', 'metrics'],
+    exclude: ['metrics'],
   });
 
   // Global pipes — validate all incoming DTOs

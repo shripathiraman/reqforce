@@ -1,10 +1,11 @@
-import { IsString, IsUUID, MinLength, MaxLength } from 'class-validator';
+import { IsString, IsNotEmpty, MinLength, MaxLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class ChangePasswordDto {
-  @ApiProperty({ description: 'The user ID (returned in mustChangePassword response)' })
-  @IsUUID()
-  userId!: string;
+  @ApiProperty({ description: 'Short-lived signed token returned in the mustChangePassword login response' })
+  @IsString()
+  @IsNotEmpty()
+  changePasswordToken!: string;
 
   @ApiProperty({ example: 'TempP@ssw0rd!' })
   @IsString()

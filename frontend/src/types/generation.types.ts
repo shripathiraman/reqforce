@@ -77,7 +77,8 @@ export interface GenerationQueueFilters {
   ticketKey?: string;
   search?: string;
   page?: number;
-  limit?: number;
+  pageSize?: number;
+  limit?: number; // Keep limit for compatibility with service fallback
 }
 
 export interface TriggerGenerationPayload {

@@ -9,14 +9,14 @@ interface ChartsSectionProps {
 }
 
 const COLORS: Record<string, string> = {
-  parsing: '#8b5cf6',
-  requirement_scoring: '#a78bfa',
-  generation: '#3b82f6',
-  test_case_evaluation: '#06b6d4',
-  coverage_analysis: '#06b6d4',
-  chatbot_query: '#10b981',
-  chatbot_action: '#10b981',
-  chatbot_jira: '#10b981',
+  requirement_scoring: '#B191FF', // Light Purple
+  parsing: '#8A4FFF',            // Purple
+  generation: '#3B82F6',         // Blue
+  test_case_evaluation: '#06B6D4', // Teal
+  coverage_analysis: '#06B6D4',
+  chatbot_query: '#10B981',
+  chatbot_action: '#10B981',
+  chatbot_jira: '#10B981',
 };
 
 export function ChartsSection({ summary, isLoading }: ChartsSectionProps) {
@@ -63,29 +63,56 @@ export function ChartsSection({ summary, isLoading }: ChartsSectionProps) {
         <CardHeader>
           <CardTitle className="text-base">Cost by Action Type</CardTitle>
         </CardHeader>
-        <CardContent>
-          <ResponsiveContainer width="100%" height={250}>
-            <PieChart>
-              <Pie
-                data={donutData}
-                cx="50%"
-                cy="50%"
-                innerRadius={60}
-                outerRadius={100}
-                paddingAngle={2}
-                dataKey="value"
-              >
-                {donutData.map((entry) => (
-                  <Cell
-                    key={`${entry.name}-cell`}
-                    fill={COLORS[entry.actionType] || '#999'}
-                  />
-                ))}
-              </Pie>
-              <Tooltip formatter={(value) => `€${value}`} />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
+        <CardContent className="flex flex-col md:flex-row items-center justify-center gap-12 py-2">
+          <div className="flex flex-col gap-3 w-fit ml-4">
+            {donutData.map((entry) => (
+              <div key={entry.name} className="flex items-center gap-3">
+                <div 
+                  className="w-3.5 h-3.5 rounded-[2px] shrink-0" 
+                  style={{ backgroundColor: COLORS[entry.actionType] || '#999' }} 
+                />
+                <span 
+                  className="text-sm font-semibold"
+                  style={{ color: COLORS[entry.actionType] || '#999', opacity: 0.9 }}
+                >
+                  {entry.name}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="w-full md:w-[220px] h-[220px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={donutData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={65}
+                  outerRadius={95}
+                  paddingAngle={8}
+                  dataKey="value"
+                  stroke="none"
+                >
+                  {donutData.map((entry) => (
+                    <Cell
+                      key={`${entry.name}-cell`}
+                      fill={COLORS[entry.actionType] || '#999'}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip 
+                  formatter={(value) => `€${Number(value).toFixed(4)}`}
+                  contentStyle={{ 
+                    backgroundColor: 'rgba(255, 255, 255, 0.96)', 
+                    borderRadius: '12px',
+                    border: 'none',
+                    boxShadow: '0 8px 16px rgba(0,0,0,0.1)',
+                    padding: '8px 12px'
+                  }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
         </CardContent>
       </Card>
 
@@ -93,22 +120,43 @@ export function ChartsSection({ summary, isLoading }: ChartsSectionProps) {
         <CardHeader>
           <CardTitle className="text-base">Daily Cost Trend</CardTitle>
         </CardHeader>
-        <CardContent>
-          <ResponsiveContainer width="100%" height={250}>
-            <LineChart data={lineData}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="date" />
-              <YAxis />
-              <Tooltip formatter={(value) => `€${value}`} />
-              <Line
-                type="monotone"
-                dataKey="cost"
-                stroke="#3b82f6"
-                strokeWidth={2}
-                dot={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+        <CardContent className="py-2">
+          <div className="h-[220px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={lineData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
+                <XAxis 
+                  dataKey="date" 
+                  axisLine={false} 
+                  tickLine={false} 
+                  tick={{ fill: '#94a3b8', fontSize: 12 }} 
+                  dy={10}
+                />
+                <YAxis 
+                  axisLine={false} 
+                  tickLine={false} 
+                  tick={{ fill: '#94a3b8', fontSize: 12 }}
+                />
+                <Tooltip 
+                  formatter={(value) => `€${Number(value).toFixed(4)}`}
+                  contentStyle={{ 
+                    backgroundColor: 'rgba(255, 255, 255, 0.96)', 
+                    borderRadius: '12px',
+                    border: 'none',
+                    boxShadow: '0 8px 16px rgba(0,0,0,0.1)'
+                  }}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="cost"
+                  stroke="#3b82f6"
+                  strokeWidth={3}
+                  dot={{ r: 4, fill: '#3b82f6', strokeWidth: 2, stroke: '#fff' }}
+                  activeDot={{ r: 6, strokeWidth: 0 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
         </CardContent>
       </Card>
     </div>

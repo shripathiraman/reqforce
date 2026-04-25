@@ -16,27 +16,27 @@ function StatCard({ icon: Icon, label, value, context, isSelected, onClick }: St
     <button
       type="button"
       onClick={onClick}
-      className={`bg-white border rounded-xl p-4 hover:border-neutral-300 hover:shadow-sm transition-all text-left w-full ${
+      className={`bg-card border rounded-xl p-4 hover:border-border hover:shadow-sm transition-all text-left w-full ${
         isSelected
-          ? 'border-blue-500 ring-2 ring-blue-100 shadow-sm'
-          : 'border-neutral-200'
+          ? 'border-primary ring-2 ring-primary/10 shadow-sm'
+          : 'border-border'
       }`}
     >
       <div className="flex items-start gap-3">
         <div className={`p-2.5 rounded-lg flex-shrink-0 ${
           isSelected
-            ? 'bg-gradient-to-br from-blue-100 to-blue-200'
-            : 'bg-gradient-to-br from-blue-50 to-blue-100'
+            ? 'bg-gradient-to-br from-primary/20 to-primary/30 dark:from-primary/30 dark:to-primary/40'
+            : 'bg-gradient-to-br from-primary/5 to-primary/15 dark:from-primary/10 dark:to-primary/20'
         }`}>
-          <Icon className="h-4 w-4 text-blue-600" />
+          <Icon className="h-4 w-4 text-primary" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-0.5">{label}</p>
-          <p className="text-xl font-bold text-neutral-900">
+          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-0.5">{label}</p>
+          <p className="text-xl font-bold text-foreground">
             {value}
           </p>
           {context && (
-            <p className="text-xs text-neutral-500 mt-1">{context}</p>
+            <p className="text-xs text-muted-foreground mt-1">{context}</p>
           )}
         </div>
       </div>

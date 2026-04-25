@@ -13,13 +13,21 @@ import {
  * Stores raw and parsed Jira ticket data with lifecycle status tracking.
  */
 export enum JiraTicketStatus {
-  NEW = 'new',
-  UPDATED = 'updated',
+  READY_FOR_PARSING = 'ready_for_parsing',
   PARSING = 'parsing',
-  READY_FOR_GENERATION = 'ready_for_generation',
+  SCORING = 'scoring',
+  REVIEW_REQUIRED = 'review_required',
   GENERATION_QUEUED = 'generation_queued',
   GENERATING = 'generating',
+  GENERATED = 'generated',
+  REJECTED = 'rejected',
+  NEEDS_FIX = 'needs_fix',
+  CANCELLED = 'cancelled',
+  REPROCESSING_REQUIRED = 'reprocessing_required',
+  NEW = 'new',
+  UPDATED = 'updated',
   COMPLETED = 'completed',
+  READY_FOR_GENERATION = 'ready_for_generation',
   SKIPPED = 'skipped',
 }
 
@@ -76,6 +84,9 @@ export class JiraTicket {
   @Column({ type: 'varchar', length: 255, nullable: true })
   module!: string | null;
 
+  @Column({ type: 'varchar', length: 100, nullable: true, name: 'sprint_id' })
+  sprintId!: string | null;
+
   @Column({ type: 'jsonb', nullable: true, name: 'acceptance_criteria' })
   acceptanceCriteria!: string[] | null;
 
@@ -110,6 +121,18 @@ export class JiraTicket {
   @Column({ type: 'smallint', default: 1, name: 'requirement_score_version' })
   requirementScoreVersion!: number;
 
+  @Column({ type: 'int', default: 0, name: 'parse_retry_count' })
+  parseRetryCount!: number;
+
+  @Column({ type: 'int', default: 0, name: 'score_retry_count' })
+  scoreRetryCount!: number;
+
+  @Column({ type: 'text', nullable: true, name: 'last_error' })
+  lastError!: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true, name: 'content_changed_at' })
+  contentChangedAt!: Date | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 
@@ -123,7 +146,7 @@ export function getRequirementScoreLabel(
 ): string {
   if (score === null || score === undefined) return 'Unscored';
   const p = pct ?? 0;
-  if (p >= 89) return 'Auto-Generate Ready';
+  if (p >= 80) return 'Auto-Generate Ready';
   if (p >= 60) return 'Needs Improvement';
   return 'Poor';
 }

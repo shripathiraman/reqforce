@@ -22,34 +22,35 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        'hidden flex-col border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950 md:flex',
-        'sticky top-0 h-screen transition-all duration-200 ease-in-out',
-        collapsed ? 'w-16' : 'w-60'
+        'hidden flex-col border-r border-border bg-background md:flex',
+        'sticky top-0 h-screen transition-all duration-300 ease-in-out',
+        'dark:bg-background/80 dark:backdrop-blur-xl',
+        collapsed ? 'w-16' : 'w-64'
       )}
       aria-label="Main navigation"
     >
       {/* Brand */}
-      <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-slate-200 px-3 dark:border-slate-800">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 dark:bg-white">
-          <span className="text-xs font-bold text-white dark:text-slate-900">R</span>
+      <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-border px-4">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary shadow-lg shadow-primary/20">
+          <span className="text-xs font-bold text-primary-foreground">R</span>
         </div>
         <div
           className={cn(
-            'flex items-center gap-2 transition-all duration-200',
+            'flex items-center gap-2 transition-all duration-300',
             collapsed ? 'w-0 overflow-hidden opacity-0' : 'opacity-100'
           )}
         >
-          <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+          <span className="text-sm font-bold tracking-tight text-foreground">
             ReqForge
           </span>
-          <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
             Beta
           </span>
         </div>
         <button
           onClick={toggle}
           className={cn(
-            'ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-300',
+            'ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground',
             collapsed && 'ml-0'
           )}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -69,12 +70,12 @@ export function Sidebar() {
           .map((section, idx) => (
           <div key={section.id}>
             {section.adminOnly ? (
-              <div className="mx-3 my-2 border-t border-slate-100 dark:border-slate-800" />
+              <div className="mx-3 my-2 border-t border-border" />
             ) : (
               idx > 0 && <Separator className="my-2" />
             )}
             {!collapsed && (
-              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+              <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">
                 {section.label}
               </p>
             )}

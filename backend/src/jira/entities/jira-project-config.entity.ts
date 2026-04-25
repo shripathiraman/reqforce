@@ -20,8 +20,11 @@ export class JiraProjectConfig {
   @Column({ type: 'jsonb', default: '[]', name: 'trigger_statuses' })
   triggerStatuses!: string[];
 
-  @Column({ type: 'boolean', default: false, name: 'auto_generate' })
-  autoGenerate!: boolean;
+  @Column({ type: 'varchar', default: 'manual', name: 'sync_mode' })
+  syncMode!: 'auto' | 'manual';
+
+  @Column({ type: 'jsonb', default: '[]', name: 'fields_to_extract' })
+  fieldsToExtract!: string[];
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

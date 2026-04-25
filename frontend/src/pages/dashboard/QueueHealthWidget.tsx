@@ -10,13 +10,14 @@ interface QueueHealthWidgetProps {
   data: QueueHealthType | null | undefined;
   isLoading?: boolean;
   isError?: boolean;
+  className?: string;
 }
 
 function StatusDot({ color }: { color: string }) {
   return <span className={cn('inline-block h-2 w-2 rounded-full', color)} />;
 }
 
-export function QueueHealthWidget({ data, isLoading, isError }: QueueHealthWidgetProps) {
+export function QueueHealthWidget({ data, isLoading, isError, className }: QueueHealthWidgetProps) {
   return (
     <WidgetShell
       title="Queue Health"
@@ -24,6 +25,7 @@ export function QueueHealthWidget({ data, isLoading, isError }: QueueHealthWidge
       isLoading={isLoading}
       isError={isError}
       errorMessage="Failed to load queue health"
+      className={className}
       action={
         <Link to="/generation-queue" className="text-xs text-primary hover:underline">
           View All →

@@ -16,6 +16,8 @@ import { JiraProject } from './entities/jira-project.entity';
 import { JiraTicket, JiraTicketStatus } from './entities/jira-ticket.entity';
 import { JiraWebhook } from './entities/jira-webhook.entity';
 import { JiraProjectConfig } from './entities/jira-project-config.entity';
+import { ProjectMember } from './entities/project-member.entity';
+import { JiraSyncService } from './jira-sync.service';
 import { JiraDedupService } from './jira-dedup.service';
 import { AddProjectDto } from './dto/add-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
@@ -57,10 +59,14 @@ export class JiraService {
     private readonly webhookRepository: Repository<JiraWebhook>,
     @InjectRepository(JiraProjectConfig)
     private readonly projectConfigRepository: Repository<JiraProjectConfig>,
+    @InjectRepository(ProjectMember)
+    private readonly projectMemberRepository: Repository<ProjectMember>,
     private readonly dedupService: JiraDedupService,
     private readonly usersService: UsersService,
     private readonly configService: ConfigService,
     private readonly notificationsService: NotificationsService,
+    @Inject(forwardRef(() => JiraSyncService))
+    private readonly jiraSyncService: JiraSyncService,
     @Inject(forwardRef(() => GeneratorService))
     private readonly generatorService: GeneratorService,
     @Optional()
@@ -70,8 +76,60 @@ export class JiraService {
 
   // ─── Project Management ────────────────────────────────────
 
-  async getProjects(): Promise<JiraProject[]> {
-    return this.projectRepository.find({ order: { createdAt: 'DESC' } });
+  async getProjects(): Promise<(JiraProject & { ticketCount: number; lastSyncedAt: Date | null })[]> {
+    const projects = await this.projectRepository.find({ order: { createdAt: 'DESC' } });
+
+    return Promise.all(
+      projects.map(async (project) => {
+        const [ticketCount, lastSyncedRaw] = await Promise.all([
+          this.ticketRepository.count({ where: { projectId: project.id } }),
+          this.ticketRepository
+            .createQueryBuilder('t')
+            .select('MAX(t.fetched_at)', 'lastSyncedAt')
+            .where('t.project_id = :id', { id: project.id })
+            .getRawOne(),
+        ]);
+        return {
+          ...project,
+          ticketCount,
+          lastSyncedAt: lastSyncedRaw?.lastSyncedAt ? new Date(lastSyncedRaw.lastSyncedAt) : null,
+        };
+      }),
+    );
+  }
+
+  // ─── Project Members ───────────────────────────────────────
+
+  async getProjectMembers(projectKey: string): Promise<{ userId: string; addedAt: Date }[]> {
+    const members = await this.projectMemberRepository.find({
+      where: { projectKey: projectKey.toUpperCase() },
+      order: { addedAt: 'ASC' },
+    });
+    return members.map((m) => ({ userId: m.userId, addedAt: m.addedAt }));
+  }
+
+  async addProjectMember(projectKey: string, userId: string, addedBy: string): Promise<void> {
+    const upper = projectKey.toUpperCase();
+    const project = await this.projectRepository.findOne({ where: { projectKey: upper } });
+    if (!project) throw new NotFoundException(`Project ${upper} not found`);
+
+    const existing = await this.projectMemberRepository.findOne({ where: { projectKey: upper, userId } });
+    if (existing) return; // already a member — idempotent
+
+    const member = this.projectMemberRepository.create({ projectKey: upper, userId, addedBy });
+    await this.projectMemberRepository.save(member);
+  }
+
+  async removeProjectMember(projectKey: string, userId: string): Promise<void> {
+    const upper = projectKey.toUpperCase();
+    await this.projectMemberRepository.delete({ projectKey: upper, userId });
+  }
+
+  async getUserProjectKeys(userId: string, userRole: string): Promise<string[] | null> {
+    // Admins and qa_leads see all projects (null = no restriction)
+    if (userRole === 'admin' || userRole === 'qa_lead') return null;
+    const members = await this.projectMemberRepository.find({ where: { userId } });
+    return members.map((m) => m.projectKey);
   }
 
   async addProject(dto: AddProjectDto, userId: string): Promise<JiraProject> {
@@ -159,120 +217,24 @@ export class JiraService {
     return project;
   }
 
-  // ─── Per-Project Config ────────────────────────────────────
 
-  async getProjectConfig(projectKey: string): Promise<JiraProjectConfig> {
-    const upper = projectKey.toUpperCase();
-    const config = await this.projectConfigRepository.findOne({ where: { projectKey: upper } });
-    if (config) return config;
-
-    // Return a default (unsaved) config if none exists
-    const defaults = this.projectConfigRepository.create({
-      projectKey: upper,
-      allowedIssueTypes: [],
-      triggerStatuses: [],
-      autoGenerate: false,
-    });
-    return defaults;
-  }
-
-  async saveProjectConfig(projectKey: string, dto: SaveProjectConfigDto): Promise<JiraProjectConfig> {
-    const upper = projectKey.toUpperCase();
-
-    // Verify project exists
-    const project = await this.projectRepository.findOne({ where: { projectKey: upper } });
-    if (!project) {
-      throw new NotFoundException(`Project ${upper} not found`);
-    }
-
-    let config = await this.projectConfigRepository.findOne({ where: { projectKey: upper } });
-    if (!config) {
-      config = this.projectConfigRepository.create({ projectKey: upper });
-    }
-
-    if (dto.allowedIssueTypes !== undefined) config.allowedIssueTypes = dto.allowedIssueTypes;
-    if (dto.triggerStatuses !== undefined) config.triggerStatuses = dto.triggerStatuses;
-    if (dto.autoGenerate !== undefined) config.autoGenerate = dto.autoGenerate;
-
-    return this.projectConfigRepository.save(config);
-  }
-
-  /**
-   * Fetch available issue types and statuses for a project from Jira API.
-   * Used to populate the per-project config UI.
-   */
-  async getProjectMeta(projectKey: string, userId: string) {
-    const jiraCreds = await this.usersService.getDecryptedJiraToken(userId);
-    if (!jiraCreds) {
-      throw new BadRequestException('No Jira API token configured.');
-    }
-
-    const project = await this.projectRepository.findOne({
-      where: { projectKey: projectKey.toUpperCase() },
-    });
-    if (!project) {
-      throw new NotFoundException(`Project ${projectKey} not found`);
-    }
-
-    const authHeader = `Basic ${Buffer.from(`${jiraCreds.email}:${jiraCreds.token}`).toString('base64')}`;
-    const normalizedUrl = project.jiraUrl.replace(/\/$/, '');
-    const timeoutMs = this.configService.get<number>('jira.requestTimeoutMs', 15000);
-    const upperKey = projectKey.toUpperCase();
-
-    // Fetch statuses (grouped by issue type) and issue types in parallel
-    const [statusesRes, issueTypesRes] = await Promise.all([
-      fetch(`${normalizedUrl}/rest/api/3/project/${upperKey}/statuses`, {
-        headers: { Authorization: authHeader, Accept: 'application/json' },
-        signal: AbortSignal.timeout(timeoutMs),
-      }),
-      fetch(`${normalizedUrl}/rest/api/3/issuetype/project?projectId=${upperKey}`, {
-        headers: { Authorization: authHeader, Accept: 'application/json' },
-        signal: AbortSignal.timeout(timeoutMs),
-      }),
-    ]);
-
-    const statusesData = statusesRes.ok ? await statusesRes.json() : [];
-    const issueTypesRaw = issueTypesRes.ok ? await issueTypesRes.json() : [];
-
-    // /project/:key/statuses returns [{name, statuses:[{name}]}] grouped by issue type
-    const issueTypes: { name: string }[] = [];
-    const statusSet = new Set<string>();
-
-    if (Array.isArray(statusesData)) {
-      for (const it of statusesData) {
-        if (it.name && !issueTypes.find((i) => i.name === it.name)) {
-          issueTypes.push({ name: it.name });
-        }
-        if (Array.isArray(it.statuses)) {
-          for (const s of it.statuses) {
-            if (s.name) statusSet.add(s.name);
-          }
-        }
-      }
-    }
-
-    // Merge issue types from the dedicated issuetype endpoint
-    if (Array.isArray(issueTypesRaw)) {
-      for (const it of issueTypesRaw) {
-        if (it.name && !issueTypes.find((i) => i.name === it.name)) {
-          issueTypes.push({ name: it.name });
-        }
-      }
-    }
-
-    const statuses = Array.from(statusSet).map((name) => ({ name }));
-
-    return {
-      projectKey: projectKey.toUpperCase(),
-      issueTypes,
-      statuses,
-    };
-  }
 
   // ─── Ticket Queries ────────────────────────────────────────
 
-  async getTickets(filters: TicketFilterDto) {
+  async getTickets(filters: TicketFilterDto, userId?: string, userRole?: string) {
     const qb = this.ticketRepository.createQueryBuilder('t');
+
+    // Restrict to projects the user is a member of (non-admin/qa_lead roles)
+    if (userId && userRole) {
+      const allowedKeys = await this.getUserProjectKeys(userId, userRole);
+      if (allowedKeys !== null) {
+        if (allowedKeys.length === 0) {
+          return { data: [], pagination: { page: filters.page || 1, pageSize: filters.pageSize || 20, total: 0, totalPages: 0 } };
+        }
+        qb.innerJoin(JiraProject, 'pm_proj', 'pm_proj.id = t.projectId')
+          .andWhere('pm_proj.projectKey IN (:...allowedKeys)', { allowedKeys });
+      }
+    }
 
     if (filters.projectKey) {
       qb.innerJoin(JiraProject, 'p', 'p.id = t.projectId')
@@ -427,106 +389,7 @@ export class JiraService {
     return value;
   }
 
-  // ─── Jira Cloud API Sync ──────────────────────────────────
 
-  async syncTickets(
-    userId: string,
-    userRole: string,
-    projectKeys?: string[],
-    fullSync?: boolean,
-  ): Promise<{ synced: number; projects: string[]; errors: { projectKey: string; error: string }[] }> {
-    let projects: JiraProject[];
-
-    if (projectKeys && projectKeys.length > 0) {
-      projects = await this.projectRepository
-        .createQueryBuilder('p')
-        .where('p.project_key IN (:...keys)', { keys: projectKeys })
-        .getMany();
-    } else {
-      projects = await this.projectRepository.find();
-    }
-
-    if (projects.length === 0) {
-      throw new BadRequestException('No projects configured for syncing');
-    }
-
-    const jiraCreds = await this.usersService.getDecryptedJiraToken(userId);
-    if (!jiraCreds) {
-      throw new BadRequestException(
-        'No Jira API token configured. Please add your Jira token in Settings.',
-      );
-    }
-
-    let totalSynced = 0;
-    const syncedProjects: string[] = [];
-    const errors: { projectKey: string; error: string }[] = [];
-
-    this.logger.log(`Starting sync for ${projects.length} project(s): ${projects.map(p => p.projectKey).join(', ')}`);
-
-    for (const project of projects) {
-      try {
-        const config = await this.getProjectConfig(project.projectKey);
-        const issues = await this.fetchJiraIssues(
-          project.projectKey,
-          project.jiraUrl,
-          jiraCreds.email,
-          jiraCreds.token,
-          config.allowedIssueTypes,
-          config.triggerStatuses,
-          fullSync,
-        );
-
-        this.logger.debug(`Fetched ${issues.length} issues for ${project.projectKey}`);
-
-        const result = await this.dedupService.deduplicate(issues, project.id, userId);
-
-        totalSynced += result.newTickets.length + result.updatedTickets.length;
-        syncedProjects.push(project.projectKey);
-
-        this.logger.log({
-          message: `Sync complete for ${project.projectKey}`,
-          new: result.newTickets.length,
-          updated: result.updatedTickets.length,
-          skipped: result.skippedCount,
-        });
-
-        // Enqueue requirement scoring for new/updated tickets asynchronously
-        if (this.requirementScoringService) {
-          const toScore = [...result.newTickets, ...result.updatedTickets]
-            .filter((t) => t.requirementScore === null || t.requirementScore === undefined)
-            .map((t) => t.id);
-          if (toScore.length > 0) {
-            this.requirementScoringService
-              .enqueueScoreForTickets(toScore, userId, userRole)
-              .catch((err) => this.logger.warn(`Req scoring enqueue failed: ${err.message}`));
-          }
-        }
-      } catch (error: any) {
-        const errorMsg = error.message || JSON.stringify(error);
-        this.logger.error(`Failed to sync project ${project.projectKey}: ${errorMsg}`, error.stack);
-        errors.push({ projectKey: project.projectKey, error: errorMsg });
-      }
-    }
-
-    if (totalSynced > 0) {
-      await this.notificationsService.send(
-        userId,
-        NotificationType.TICKET_DETECTED,
-        'Jira Sync Complete',
-        `Sync completed for ${syncedProjects.join(', ')}. Detected ${totalSynced} new/updated ticket(s).`,
-        { syncedCount: totalSynced, projects: syncedProjects, errors: errors.length },
-      );
-    }
-
-    this.invalidateStatsCache();
-    return { synced: totalSynced, projects: syncedProjects, errors };
-  }
-
-  /** Sync a single project by key (per-project sync button). */
-  async syncProject(projectKey: string, userId: string, userRole: string): Promise<{ synced: number; errors: { projectKey: string; error: string }[] }> {
-    const result = await this.syncTickets(userId, userRole, [projectKey.toUpperCase()], true);
-    return { synced: result.synced, errors: result.errors };
-  }
 
   async validateToken(userId: string): Promise<{ valid: boolean; message: string }> {
     const jiraCreds = await this.usersService.getDecryptedJiraToken(userId);
@@ -593,17 +456,31 @@ export class JiraService {
   async updateParsedFields(
     ticketId: string,
     parsedFields: Record<string, any>,
+    userId?: string,
+    userRole?: string,
   ): Promise<JiraTicket> {
     const ticket = await this.getTicketById(ticketId);
 
     ticket.parsedFields = parsedFields;
     ticket.module = parsedFields.module || ticket.module;
     ticket.acceptanceCriteria = parsedFields.acceptanceCriteria || ticket.acceptanceCriteria;
-    ticket.status = JiraTicketStatus.READY_FOR_GENERATION;
+    ticket.status = JiraTicketStatus.SCORING;
     ticket.parsedAt = new Date();
 
     const saved = await this.ticketRepository.save(ticket);
     this.invalidateStatsCache();
+
+    // Immediately trigger scoring after successful parse
+    if (userId && userRole && this.requirementScoringService) {
+      setImmediate(async () => {
+        try {
+          await this.requirementScoringService!.scoreTicket(ticketId, userId, userRole);
+        } catch (err: any) {
+          this.logger.warn(`Background scoring failed for ${ticketId}: ${err.message}`);
+        }
+      });
+    }
+
     return saved;
   }
 
@@ -755,7 +632,7 @@ export class JiraService {
     }
 
     // Check project config filters
-    const config = await this.getProjectConfig(projectKey);
+    const config = await this.jiraSyncService.getProjectSyncConfig(projectKey);
     const passesIssueTypeFilter =
       config.allowedIssueTypes.length === 0 ||
       (issueType && config.allowedIssueTypes.includes(issueType));
@@ -783,7 +660,7 @@ export class JiraService {
       );
 
       // Auto-generate if configured
-      if (config.autoGenerate) {
+      if (config.syncMode === 'auto') {
         const webhookUser = await this.usersService.findById(webhook.createdBy).catch(() => null);
         const webhookUserRole = webhookUser?.role ?? 'qa_lead';
         const tickets = [...result.newTickets, ...result.updatedTickets];
@@ -803,168 +680,112 @@ export class JiraService {
     }
   }
 
-  /**
-   * Fetch issues from Jira Cloud REST API v3 with optional JQL filters.
-   */
-  private async fetchJiraIssues(
-    projectKey: string,
-    jiraUrl: string,
-    email: string,
-    apiToken: string,
-    allowedIssueTypes: string[] = [],
-    triggerStatuses: string[] = [],
-    fullSync?: boolean,
-  ): Promise<any[]> {
-    const lookbackMinutes = this.configService.get<number>('jira.pollLookbackMinutes', 3);
-    const maxResults = this.configService.get<number>('jira.maxResultsPerPoll', 50);
-    const timeoutMs = this.configService.get<number>('jira.requestTimeoutMs', 15000);
 
-    const normalizedUrl = jiraUrl.replace(/\/$/, '');
 
-    if (!normalizedUrl) {
-      this.logger.error(`Jira URL is empty for project ${projectKey}. Cannot fetch issues.`);
-      return [];
+  // ─── Ticket Workflow Actions ───────────────────────────────
+
+  async reviewTicket(
+    ticketId: string,
+    decision: 'approved' | 'rejected',
+    comment: string | undefined,
+    userId: string,
+    userRole: string,
+  ): Promise<JiraTicket> {
+    const ticket = await this.getTicketById(ticketId);
+    if (ticket.status !== JiraTicketStatus.REVIEW_REQUIRED) {
+      throw new BadRequestException(`Ticket is not in REVIEW_REQUIRED status (current: ${ticket.status})`);
     }
 
-    let jql = fullSync
-      ? `project = ${projectKey}`
-      : `project = ${projectKey} AND updated >= "-${lookbackMinutes}m"`;
-    if (allowedIssueTypes.length > 0) {
-      const types = allowedIssueTypes.map((t) => `"${t}"`).join(',');
-      jql += ` AND issuetype IN (${types})`;
-    }
-    if (triggerStatuses.length > 0) {
-      const statuses = triggerStatuses.map((s) => `"${s}"`).join(',');
-      jql += ` AND status IN (${statuses})`;
-    }
-    jql += ' ORDER BY updated DESC';
-
-    const fields = [
-      'summary',
-      'description',
-      'status',
-      'priority',
-      'issuetype',
-      'assignee',
-      'labels',
-      'components',
-      'created',
-      'updated',
-      'customfield_10074',
-      'customfield_10109',
-      'customfield_10020',
-      'customfield_10016',
-    ];
-
-    const queryParams = new URLSearchParams();
-    queryParams.append('jql', jql);
-    queryParams.append('maxResults', String(maxResults));
-    fields.forEach((field) => queryParams.append('fields', field));
-
-    const url = `${normalizedUrl}/rest/api/3/search/jql?${queryParams.toString()}`;
-
-    this.logger.log(`Jira search: GET ${url}`);
-
-    const authHeader = `Basic ${Buffer.from(`${email}:${apiToken}`).toString('base64')}`;
-
-    try {
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          Authorization: authHeader,
-          Accept: 'application/json',
+    if (decision === 'approved') {
+      ticket.status = JiraTicketStatus.GENERATION_QUEUED;
+      await this.ticketRepository.save(ticket);
+      await this.generatorService.queueGeneration(
+        {
+          ticketIds: [ticketId],
+          options: { testCaseTypes: ['positive', 'negative', 'boundary', 'edge_case'], priority: 'normal' },
         },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-
-      const responseText = await response.text();
-
-      if (!response.ok) {
-        this.logger.error(`Jira API error [${response.status}] for ${projectKey}: ${responseText.substring(0, 500)}`);
-        throw new Error(`Jira API returned ${response.status}: ${response.statusText}`);
-      }
-
-      const data = JSON.parse(responseText);
-      this.logger.log(`Jira API full response: ${responseText.substring(0, 1000)}`);
-      this.logger.log(`Jira API response for ${projectKey}: total=${data.total ?? 'N/A'}, issues=${Array.isArray(data.issues) ? data.issues.length : 'missing'}, keys=${JSON.stringify(Object.keys(data))}`);
-
-      if (!Array.isArray(data.issues)) {
-        this.logger.warn(`Jira response has no 'issues' array for ${projectKey}. Full response (first 500 chars): ${responseText.substring(0, 500)}`);
-        return [];
-      }
-
-      if (data.issues.length === 0) {
-        const diagnostic = await this.diagnoseEmptySearchResult(normalizedUrl, projectKey, authHeader, timeoutMs);
-        if (diagnostic.projectStatus === 404) {
-          throw new Error(
-            `Jira project '${projectKey}' is not accessible for this account (project not found). Verify the configured Jira project key.`,
-          );
-        }
-        if (diagnostic.browsePermission === 'denied') {
-          throw new Error(
-            `Jira project '${projectKey}' is not visible to this account (BROWSE_PROJECTS denied).`,
-          );
-        }
-      }
-
-      return data.issues;
-    } catch (error: any) {
-      this.logger.error(`Jira API call failed for ${projectKey}: ${error.message}`);
-      throw error;
+        userId,
+        userRole,
+      );
+    } else {
+      ticket.status = JiraTicketStatus.REJECTED;
+      await this.ticketRepository.save(ticket);
     }
+
+    this.invalidateStatsCache();
+    return ticket;
   }
 
-  private async diagnoseEmptySearchResult(
-    normalizedUrl: string,
-    projectKey: string,
-    authHeader: string,
-    timeoutMs: number,
-  ): Promise<{ projectStatus: number; browsePermission: 'granted' | 'denied' | 'unknown' }> {
-    try {
-      const [projectRes, permissionsRes] = await Promise.all([
-        fetch(`${normalizedUrl}/rest/api/3/project/${encodeURIComponent(projectKey)}`, {
-          method: 'GET',
-          headers: {
-            Authorization: authHeader,
-            Accept: 'application/json',
-          },
-          signal: AbortSignal.timeout(timeoutMs),
-        }),
-        fetch(
-          `${normalizedUrl}/rest/api/3/mypermissions?projectKey=${encodeURIComponent(projectKey)}&permissions=BROWSE_PROJECTS`,
-          {
-            method: 'GET',
-            headers: {
-              Authorization: authHeader,
-              Accept: 'application/json',
-            },
-            signal: AbortSignal.timeout(timeoutMs),
-          },
-        ),
-      ]);
-
-      const projectText = await projectRes.text();
-      const permissionsText = await permissionsRes.text();
-
-      let browsePermission: 'granted' | 'denied' | 'unknown' = 'unknown';
-      try {
-        const parsed = JSON.parse(permissionsText);
-        const hasBrowse = parsed?.permissions?.BROWSE_PROJECTS?.havePermission;
-        if (typeof hasBrowse === 'boolean') {
-          browsePermission = hasBrowse ? 'granted' : 'denied';
-        }
-      } catch {
-        // Ignore parse error; raw payload is still logged below.
-      }
-
-      this.logger.warn(
-        `Jira empty-result diagnostics for ${projectKey}: projectStatus=${projectRes.status}, browsePermission=${browsePermission}, projectPayload=${projectText.substring(0, 300)}, permissionsPayload=${permissionsText.substring(0, 300)}`,
-      );
-
-      return { projectStatus: projectRes.status, browsePermission };
-    } catch (diagError: any) {
-      this.logger.warn(`Failed empty-result diagnostics for ${projectKey}: ${diagError.message}`);
-      return { projectStatus: 0, browsePermission: 'unknown' };
+  async cancelTicket(ticketId: string): Promise<JiraTicket> {
+    const cancellableStatuses: JiraTicketStatus[] = [
+      JiraTicketStatus.READY_FOR_PARSING,
+      JiraTicketStatus.PARSING,
+      JiraTicketStatus.SCORING,
+      JiraTicketStatus.REVIEW_REQUIRED,
+      JiraTicketStatus.GENERATION_QUEUED,
+      JiraTicketStatus.GENERATING,
+    ];
+    const ticket = await this.getTicketById(ticketId);
+    if (!cancellableStatuses.includes(ticket.status)) {
+      throw new BadRequestException(`Cannot cancel ticket in status: ${ticket.status}`);
     }
+    ticket.status = JiraTicketStatus.CANCELLED;
+    const saved = await this.ticketRepository.save(ticket);
+    this.invalidateStatsCache();
+    return saved;
+  }
+
+  async reprocessTicket(ticketId: string): Promise<JiraTicket> {
+    const reprocessableStatuses: JiraTicketStatus[] = [
+      JiraTicketStatus.GENERATED,
+      JiraTicketStatus.NEEDS_FIX,
+    ];
+    const ticket = await this.getTicketById(ticketId);
+    if (!reprocessableStatuses.includes(ticket.status)) {
+      throw new BadRequestException(`Cannot reprocess ticket in status: ${ticket.status}`);
+    }
+
+    ticket.parsedFields = null;
+    ticket.requirementScore = null;
+    ticket.requirementScorePct = null;
+    ticket.requirementEvaluation = null;
+    ticket.parseRetryCount = 0;
+    ticket.scoreRetryCount = 0;
+    ticket.lastError = null;
+    // Transit through REPROCESSING_REQUIRED then auto-reset to READY_FOR_PARSING
+    ticket.status = JiraTicketStatus.READY_FOR_PARSING;
+    const saved = await this.ticketRepository.save(ticket);
+    this.invalidateStatsCache();
+    return saved;
+  }
+
+  async requeueTicket(
+    ticketId: string,
+    userId: string,
+    userRole: string,
+  ): Promise<JiraTicket> {
+    const ticket = await this.getTicketById(ticketId);
+    if (ticket.status !== JiraTicketStatus.NEEDS_FIX) {
+      throw new BadRequestException(`Ticket is not in NEEDS_FIX status (current: ${ticket.status})`);
+    }
+    if (!ticket.parsedFields) {
+      throw new BadRequestException('Cannot re-queue: ticket has no parsedFields. Use reprocess instead.');
+    }
+
+    ticket.status = JiraTicketStatus.GENERATION_QUEUED;
+    ticket.lastError = null;
+    await this.ticketRepository.save(ticket);
+
+    await this.generatorService.queueGeneration(
+      {
+        ticketIds: [ticketId],
+        options: { testCaseTypes: ['positive', 'negative', 'boundary', 'edge_case'], priority: 'normal' },
+      },
+      userId,
+      userRole,
+    );
+
+    this.invalidateStatsCache();
+    return ticket;
   }
 }

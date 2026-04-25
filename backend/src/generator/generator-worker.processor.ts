@@ -1,8 +1,9 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Job } from 'bullmq';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ConfigService } from '@nestjs/config';
 import { LlmService, LlmCallOptions } from '../llm/llm.service';
 import { BudgetManagerService } from '../llm/budget-manager.service';
@@ -77,6 +78,7 @@ export class GeneratorWorkerProcessor extends WorkerHost {
     private readonly budgetManager: BudgetManagerService,
     private readonly configService: ConfigService,
     private readonly notificationsService: NotificationsService,
+    private readonly eventEmitter: EventEmitter2,
   ) {
     super();
   }
@@ -131,11 +133,14 @@ export class GeneratorWorkerProcessor extends WorkerHost {
       const response = await this.llmService.generate(
         userPrompt,
         {
-          maxTokens: this.configService.get<number>('llm.generation.maxTokens', 4096),
-          temperature: this.configService.get<number>('llm.generation.temperature', 0.3),
+          maxTokens: this.configService.get<number>('llm.testCaseGeneration.maxTokens',
+            this.configService.get<number>('llm.generation.maxTokens', 4096)),
+          temperature: this.configService.get<number>('llm.testCaseGeneration.temperature',
+            this.configService.get<number>('llm.generation.temperature', 0.3)),
           responseFormat: 'json',
           systemPrompt: GENERATOR_SYSTEM_PROMPT,
-          timeoutMs: this.configService.get<number>('llm.generation.timeoutMs', 60000),
+          timeoutMs: this.configService.get<number>('llm.testCaseGeneration.timeoutMs',
+            this.configService.get<number>('llm.generation.timeoutMs', 60000)),
         },
         callOptions,
         'large',
@@ -205,9 +210,18 @@ export class GeneratorWorkerProcessor extends WorkerHost {
         coverageSummary,
       });
 
-      // ── Ticket: COMPLETED ────────────────────────────────────
+      // ── Ticket: GENERATED ────────────────────────────────────
       await this.ticketRepository.update(ticketId, {
-        status: JiraTicketStatus.COMPLETED,
+        status: JiraTicketStatus.GENERATED,
+      });
+
+      // Emit event for downstream consumers (e.g. evaluation pipeline)
+      this.eventEmitter.emit('ticket.status.generated', {
+        ticketId,
+        ticketKey,
+        testCaseCount: savedTestCases.length,
+        testCaseIds: savedTestCases.map((tc) => tc.id),
+        userId,
       });
 
       // Send success notification
@@ -251,22 +265,35 @@ export class GeneratorWorkerProcessor extends WorkerHost {
         errorMessage: error.message,
       });
 
-      // ── Ticket: revert to READY so it can be retried ────────
-      await this.ticketRepository.update(ticketId, {
-        status: JiraTicketStatus.READY_FOR_GENERATION,
-      });
-
-      // Send failure notification
-      await this.notificationsService.send(
-        userId,
-        NotificationType.GENERATION_FAILED,
-        'Test Case Generation Failed',
-        `Failed to generate test cases for ${ticketKey}: ${error.message}`,
-        { ticketKey, ticketId, error: error.message, jobId: generationJobId },
-      );
+      // Do NOT revert ticket status here — BullMQ will retry automatically.
+      // The onFailed hook handles the terminal NEEDS_FIX state after retries are exhausted.
 
       throw error;
     }
+  }
+
+  @OnWorkerEvent('failed')
+  async onFailed(job: Job<GenerationJobData>, error: Error): Promise<void> {
+    const maxAttempts = job.opts.attempts ?? 3;
+    const isExhausted = job.attemptsMade >= maxAttempts;
+    if (!isExhausted) return;
+
+    const { ticketId, ticketKey, userId, generationJobId } = job.data;
+
+    await this.ticketRepository.update(ticketId, {
+      status: JiraTicketStatus.NEEDS_FIX,
+      lastError: error.message,
+    });
+
+    await this.notificationsService.send(
+      userId,
+      NotificationType.GENERATION_FAILED,
+      'Generation Failed — Needs Fix',
+      `Ticket ${ticketKey} failed after all retries: ${error.message}`,
+      { ticketId, ticketKey, jobId: generationJobId },
+    );
+
+    this.logger.error(`Generation exhausted retries for ${ticketKey}: ${error.message}`);
   }
 
   // ─── Private Helpers ───────────────────────────────────────
@@ -281,6 +308,10 @@ export class GeneratorWorkerProcessor extends WorkerHost {
   ): Promise<TestCase[]> {
     const savedTestCases: TestCase[] = [];
     let caseIndex = 1;
+
+    const costPerCase = (llmResponse.costEuro || 0) / output.testCases.length;
+    const tokensInputPerCase = Math.floor((llmResponse.usage?.inputTokens || 0) / output.testCases.length);
+    const tokensOutputPerCase = Math.floor((llmResponse.usage?.outputTokens || 0) / output.testCases.length);
 
     for (const tc of output.testCases) {
       const testCaseId = `TC-${ticketKey}-${String(caseIndex).padStart(3, '0')}`;
@@ -297,9 +328,9 @@ export class GeneratorWorkerProcessor extends WorkerHost {
         traceabilityLink: ticketKey,
         generatedByModel: llmResponse.model || 'unknown',
         generatedByProvider: llmResponse.provider || 'unknown',
-        tokensInput: llmResponse.usage?.inputTokens || 0,
-        tokensOutput: llmResponse.usage?.outputTokens || 0,
-        generationCost: 0,
+        tokensInput: tokensInputPerCase,
+        tokensOutput: tokensOutputPerCase,
+        generationCost: costPerCase,
         generationJobId: jobId,
         createdBy: userId,
       });

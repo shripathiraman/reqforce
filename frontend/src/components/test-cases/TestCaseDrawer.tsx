@@ -44,7 +44,7 @@ import type { TestCasePriority, TestStep } from '@/types/test-case.types';
 interface TestCaseDrawerProps {
   testCaseId: string | null;
   onClose: () => void;
-  onNavigate?: (id: string) => void;
+  onNavigate?: (direction: 'prev' | 'next') => void;
   hasPrev?: boolean;
   hasNext?: boolean;
 }

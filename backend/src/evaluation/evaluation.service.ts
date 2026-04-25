@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Queue } from 'bullmq';
@@ -10,11 +12,13 @@ import { In, Repository } from 'typeorm';
 import { TestCase } from '../generator/entities/test-case.entity';
 import { EvaluationRun, EvaluationRunStatus } from './entities/evaluation-run.entity';
 import { EvaluationResultEntity } from './entities/evaluation-result.entity';
-import { TriggerEvaluationDto, EvaluationMetricSet } from './dto/trigger-evaluation.dto';
+import { TriggerEvaluationDto, EvaluationMetricSet, EvaluationPriority } from './dto/trigger-evaluation.dto';
 import { EvaluationGateway } from './evaluation.gateway';
 
 @Injectable()
 export class EvaluationService {
+  private readonly logger = new Logger(EvaluationService.name);
+
   constructor(
     @InjectRepository(TestCase)
     private readonly testCaseRepository: Repository<TestCase>,
@@ -137,9 +141,31 @@ export class EvaluationService {
   getMetricNames(metricSet: string): string[] {
     switch (metricSet) {
       case EvaluationMetricSet.FULL:
+        return [
+          'correctness',
+          'completeness',
+          'faithfulness',
+          'relevancy',
+          'structural_quality',
+        ];
       case EvaluationMetricSet.LITE:
       default:
         return ['correctness', 'faithfulness'];
+    }
+  }
+
+  @OnEvent('ticket.status.generated')
+  async onTicketGenerated(payload: { ticketId: string; testCaseIds: string[]; userId: string }): Promise<void> {
+    if (!payload.testCaseIds?.length) return;
+    try {
+      await this.triggerEvaluation(
+        { testCaseIds: payload.testCaseIds, metricSet: EvaluationMetricSet.FULL, priority: EvaluationPriority.NORMAL },
+        payload.userId,
+      );
+      this.logger.log(`Evaluation triggered for ${payload.testCaseIds.length} test case(s) on ticket ${payload.ticketId}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Failed to trigger evaluation for ticket ${payload.ticketId}: ${message}`);
     }
   }
 

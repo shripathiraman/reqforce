@@ -1,10 +1,13 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
 import { JiraTicket, JiraTicketStatus, getRequirementScoreLabel } from '../jira/entities/jira-ticket.entity';
 import { LlmService } from '../llm/llm.service';
 import { LlmActionType, RelatedEntityType } from '../llm/entities/token-usage.entity';
 import { GeneratorService } from '../generator/generator.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/entities/notification.entity';
 import type { RequirementEvaluation, ScoreTicketResponseDto } from './dto/score-response.dto';
 
 const SCORING_SYSTEM_PROMPT = `You are a Senior Business Analyst at ReqForce, a specialist in requirements engineering and AI-driven quality assurance. Your task is to evaluate the quality of a User Story extracted from Jira to ensure it is "test-ready" and clearly defines business intent.
@@ -46,6 +49,8 @@ export class RequirementScoringService {
     private readonly ticketRepository: Repository<JiraTicket>,
     private readonly llmService: LlmService,
     private readonly generatorService: GeneratorService,
+    private readonly notificationsService: NotificationsService,
+    private readonly configService: ConfigService,
   ) {}
 
   async scoreTicket(
@@ -58,81 +63,150 @@ export class RequirementScoringService {
       throw new NotFoundException(`Ticket ${ticketId} not found`);
     }
 
+    // Set SCORING status at start
+    await this.ticketRepository.update(ticketId, { status: JiraTicketStatus.SCORING });
+
+    const MAX_RETRIES = this.configService.get<number>('scoring.maxRetries', 3);
+    const RETRY_DELAY_MS = this.configService.get<number>('scoring.retryDelayMs', 2000);
     const { systemPrompt, userPrompt } = this.buildPrompt(ticket);
 
-    let rawResponse: string;
-    try {
-      const response = await this.llmService.generate(
-        userPrompt,
-        { maxTokens: 1200, temperature: 0.1, systemPrompt },
-        {
-          userId: requestingUserId,
-          userRole: requestingUserRole,
-          actionType: LlmActionType.REQUIREMENT_SCORING,
-          relatedEntityType: RelatedEntityType.TICKET,
-          relatedEntityId: ticketId,
-        },
-        'simple',
-      );
-      rawResponse = response.content;
-    } catch (err: any) {
-      this.logger.warn(`LLM scoring failed for ticket ${ticket.jiraKey}: ${err.message}`);
-      // Return unscored state without throwing
-      return {
-        ticketId,
-        requirementScore: ticket.requirementScore ?? 0,
-        requirementScorePct: ticket.requirementScorePct ?? 0,
-        requirementScoreLabel: getRequirementScoreLabel(ticket.requirementScore, ticket.requirementScorePct),
-        requirementScoredAt: ticket.requirementScoredAt ?? new Date(),
-        requirementEvaluation: (ticket.requirementEvaluation as RequirementEvaluation) ?? this.emptyEvaluation(),
-      };
-    }
+    let rawResponse: string | undefined;
 
-    const evaluation = this.parseScoreResponse(rawResponse);
-    const autoGenerateTriggered = evaluation.totalScore >= 8;
-
-    if (autoGenerateTriggered) {
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
       try {
-        await this.generatorService.queueGeneration(
-          { ticketIds: [ticketId], options: { testCaseTypes: ['positive', 'negative', 'boundary', 'edge_case'], priority: 'normal' } },
-          requestingUserId,
-          requestingUserRole,
+        const response = await this.llmService.generate(
+          userPrompt,
+          {
+            maxTokens: this.configService.get<number>('llm.requirementScoring.maxTokens', 1200),
+            temperature: this.configService.get<number>('llm.requirementScoring.temperature', 0.1),
+            systemPrompt,
+            timeoutMs: this.configService.get<number>('llm.requirementScoring.timeoutMs', 20000),
+          },
+          {
+            userId: requestingUserId,
+            userRole: requestingUserRole,
+            actionType: LlmActionType.REQUIREMENT_SCORING,
+            relatedEntityType: RelatedEntityType.TICKET,
+            relatedEntityId: ticketId,
+          },
+          'simple',
         );
-        this.logger.log(`Auto-queued generation for ${ticket.jiraKey} (score=${evaluation.totalScore}/9)`);
+        rawResponse = response.content;
+        break;
       } catch (err: any) {
-        this.logger.warn(`Auto-generation failed for ${ticket.jiraKey}: ${err.message}`);
+        if (attempt === MAX_RETRIES) {
+          await this.ticketRepository.update(ticketId, {
+            status: JiraTicketStatus.NEEDS_FIX,
+            lastError: err.message,
+            scoreRetryCount: attempt,
+          });
+          await this.notificationsService.send(
+            requestingUserId,
+            NotificationType.SCORING_FAILED,
+            `[${ticket.jiraKey}] Scoring Failed`,
+            `Failed to score ticket after ${MAX_RETRIES} attempts: ${err.message}`,
+            { ticketId, ticketKey: ticket.jiraKey },
+          );
+          this.logger.error(`Scoring exhausted retries for ${ticket.jiraKey}: ${err.message}`);
+          throw err;
+        }
+        await this.ticketRepository.update(ticketId, { scoreRetryCount: attempt });
+        this.logger.warn(`Score attempt ${attempt}/${MAX_RETRIES} failed for ${ticket.jiraKey}: ${err.message}`);
+        await new Promise(r => setTimeout(r, RETRY_DELAY_MS * attempt));
       }
     }
 
-    const evalRecord: RequirementEvaluation = {
-      ...evaluation,
-      autoGenerateTriggered,
-    };
+    const evaluation = this.parseScoreResponse(rawResponse!);
 
-    ticket.requirementScore = evaluation.totalScore;
-    ticket.requirementScorePct = evaluation.totalPct;
-    ticket.requirementScoredAt = new Date();
-    ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
-    ticket.requirementScoreVersion = (ticket.requirementScoreVersion ?? 1);
-
-    if (autoGenerateTriggered && ticket.status === JiraTicketStatus.READY_FOR_GENERATION) {
+    // Route by score band
+    if (evaluation.totalPct >= 80) {
       ticket.status = JiraTicketStatus.GENERATION_QUEUED;
+      const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: true };
+      ticket.requirementScore = evaluation.totalScore;
+      ticket.requirementScorePct = evaluation.totalPct;
+      ticket.requirementScoredAt = new Date();
+      ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
+      ticket.requirementScoreVersion = ticket.requirementScoreVersion ?? 1;
+      await this.ticketRepository.save(ticket);
+
+      try {
+        await this.generatorService.queueGeneration(
+          {
+            ticketIds: [ticketId],
+            options: { testCaseTypes: ['positive', 'negative', 'boundary', 'edge_case'], priority: 'normal' },
+          },
+          requestingUserId,
+          requestingUserRole,
+        );
+        this.logger.log(`Auto-queued generation for ${ticket.jiraKey} (${evaluation.totalPct}%)`);
+      } catch (err: any) {
+        this.logger.warn(`Auto-generation failed for ${ticket.jiraKey}: ${err.message}`);
+      }
+
+      return {
+        ticketId,
+        requirementScore: evaluation.totalScore,
+        requirementScorePct: evaluation.totalPct,
+        requirementScoreLabel: getRequirementScoreLabel(evaluation.totalScore, evaluation.totalPct),
+        requirementScoredAt: ticket.requirementScoredAt!,
+        requirementEvaluation: evalRecord,
+      };
+    } else if (evaluation.totalPct >= 60) {
+      ticket.status = JiraTicketStatus.REVIEW_REQUIRED;
+      const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: false };
+      ticket.requirementScore = evaluation.totalScore;
+      ticket.requirementScorePct = evaluation.totalPct;
+      ticket.requirementScoredAt = new Date();
+      ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
+      ticket.requirementScoreVersion = ticket.requirementScoreVersion ?? 1;
+      await this.ticketRepository.save(ticket);
+
+      await this.notificationsService.send(
+        requestingUserId,
+        NotificationType.REVIEW_REQUIRED,
+        `[${ticket.jiraKey}] Review Required`,
+        `Requirement score ${evaluation.totalPct}% — human review needed before generation.`,
+        { ticketId, ticketKey: ticket.jiraKey, requirementScorePct: evaluation.totalPct },
+      );
+
+      return {
+        ticketId,
+        requirementScore: evaluation.totalScore,
+        requirementScorePct: evaluation.totalPct,
+        requirementScoreLabel: getRequirementScoreLabel(evaluation.totalScore, evaluation.totalPct),
+        requirementScoredAt: ticket.requirementScoredAt!,
+        requirementEvaluation: evalRecord,
+      };
+    } else {
+      ticket.status = JiraTicketStatus.REJECTED;
+      const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: false };
+      ticket.requirementScore = evaluation.totalScore;
+      ticket.requirementScorePct = evaluation.totalPct;
+      ticket.requirementScoredAt = new Date();
+      ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
+      ticket.requirementScoreVersion = ticket.requirementScoreVersion ?? 1;
+      await this.ticketRepository.save(ticket);
+
+      await this.notificationsService.send(
+        requestingUserId,
+        NotificationType.TICKET_REJECTED,
+        `[${ticket.jiraKey}] Ticket Rejected`,
+        `Requirement score ${evaluation.totalPct}% is below the 60% threshold.`,
+        { ticketId, ticketKey: ticket.jiraKey, requirementScorePct: evaluation.totalPct },
+      );
+
+      return {
+        ticketId,
+        requirementScore: evaluation.totalScore,
+        requirementScorePct: evaluation.totalPct,
+        requirementScoreLabel: getRequirementScoreLabel(evaluation.totalScore, evaluation.totalPct),
+        requirementScoredAt: ticket.requirementScoredAt!,
+        requirementEvaluation: evalRecord,
+      };
     }
-
-    await this.ticketRepository.save(ticket);
-
-    return {
-      ticketId,
-      requirementScore: evaluation.totalScore,
-      requirementScorePct: evaluation.totalPct,
-      requirementScoreLabel: getRequirementScoreLabel(evaluation.totalScore, evaluation.totalPct),
-      requirementScoredAt: ticket.requirementScoredAt!,
-      requirementEvaluation: evalRecord,
-    };
   }
 
   async enqueueScoreForTickets(ticketIds: string[], userId: string, userRole: string): Promise<void> {
-    // Fire-and-forget async scoring for each ticket
     for (const ticketId of ticketIds) {
       setImmediate(async () => {
         try {

@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
-MetricName = Literal["correctness", "faithfulness"]
+MetricName = Literal["correctness", "faithfulness", "completeness", "relevancy", "structural_quality"]
 
 
 class TestStepPayload(BaseModel):

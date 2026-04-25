@@ -37,12 +37,24 @@ Rules:
 export function buildParserUserPrompt(ticket: {
   jiraKey: string;
   summary: string;
-  description: string | null;
+  description?: string | null;
+  acceptanceCriteria?: string[] | null;
+  comments?: string | null;
 }): string {
-  return `Parse the following Jira ticket and extract structured fields:
+  let prompt = `Parse the following Jira ticket and extract structured fields:
 
 Ticket Key: ${ticket.jiraKey}
-Summary: ${ticket.summary}
-Description:
-${ticket.description || 'No description provided.'}`;
+Summary: ${ticket.summary}\n`;
+
+  if (ticket.description !== undefined) {
+    prompt += `Description:\n${ticket.description || 'No description provided.'}\n`;
+  }
+  if (ticket.acceptanceCriteria !== undefined) {
+    prompt += `Acceptance Criteria:\n${ticket.acceptanceCriteria ? ticket.acceptanceCriteria.join('\n') : 'None provided.'}\n`;
+  }
+  if (ticket.comments !== undefined) {
+    prompt += `Comments:\n${ticket.comments || 'None provided.'}\n`;
+  }
+
+  return prompt;
 }

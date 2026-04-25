@@ -169,9 +169,7 @@ export function StatsCards({ summary, isLoading }: StatsCardsProps) {
         value={summary.testCasesGenerated.total}
         icon={<FlaskConical className="h-4 w-4" />}
         iconBg="bg-violet-500/10 text-violet-500"
-        subtitle={`${summary.testCasesGenerated.pendingReview} pending review`}
-        trend={summary.testCasesGenerated.pendingReview > 0 ? 'neutral' : 'up'}
-        trendValue={summary.testCasesGenerated.pendingReview > 0 ? `${summary.testCasesGenerated.pendingReview} to review` : undefined}
+        subtitle={`${summary.testCasesGenerated.pendingReview}/${summary.testCasesGenerated.total} - Pending Approval`}
       />
       <StatsCard
         title="Approval Rate"

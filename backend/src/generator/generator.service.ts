@@ -251,8 +251,8 @@ export class GeneratorService {
     // Aggregate cost from test_cases linked to generation jobs
     const costResult = await this.testCaseRepository
       .createQueryBuilder('tc')
-      .select('COALESCE(SUM(tc.generation_cost), 0)', 'totalCost')
-      .where('tc.generation_job_id IS NOT NULL')
+      .select('SUM(tc.generationCost)', 'totalCost')
+      .where('tc.generationJobId IS NOT NULL')
       .getRawOne();
 
     return {

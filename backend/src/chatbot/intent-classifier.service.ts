@@ -61,14 +61,17 @@ Extract relevant entities like ticket keys, module names, status filters, etc.`;
       const response = await this.llmService.generate(
         message,
         {
-          maxTokens: this.configService.get<number>('llm.intent.maxTokens', 256),
-          temperature: this.configService.get<number>('llm.intent.temperature', 0.3),
+          maxTokens: this.configService.get<number>('llm.intentClassification.maxTokens',
+            this.configService.get<number>('llm.intent.maxTokens', 256)),
+          temperature: this.configService.get<number>('llm.intentClassification.temperature',
+            this.configService.get<number>('llm.intent.temperature', 0.2)),
           responseFormat: 'json',
           systemPrompt: this.SYSTEM_PROMPT,
-          timeoutMs: this.configService.get<number>('llm.intent.timeoutMs', 10000),
+          timeoutMs: this.configService.get<number>('llm.intentClassification.timeoutMs',
+            this.configService.get<number>('llm.intent.timeoutMs', 10000)),
         },
         callOptions,
-        'large',
+        'simple',
       );
 
       const parsed = JSON.parse(response.content);

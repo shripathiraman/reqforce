@@ -6,6 +6,7 @@ import {
   MCPToolResult,
 } from '../../common/interfaces/mcp-provider.interface';
 import { JiraService } from '../../jira/jira.service';
+import { JiraSyncService } from '../../jira/jira-sync.service';
 
 /**
  * Jira MCP Adapter
@@ -24,7 +25,10 @@ export class JiraMcpAdapter implements IMCPProvider {
   readonly providerName = 'jira';
   private readonly logger = new Logger(JiraMcpAdapter.name);
 
-  constructor(private readonly jiraService: JiraService) {}
+  constructor(
+    private readonly jiraService: JiraService,
+    private readonly jiraSyncService: JiraSyncService,
+  ) {}
 
   getAvailableTools(): MCPTool[] {
     return [
@@ -95,8 +99,10 @@ export class JiraMcpAdapter implements IMCPProvider {
         }
 
         case 'jira_sync': {
-          const syncResult = await this.jiraService.syncTickets(
+          // Using a default role of 'qa_lead' for MCP triggered syncs
+          const syncResult = await this.jiraSyncService.syncTickets(
             call.userId || '',
+            'qa_lead',
             call.parameters.projectKeys,
           );
           return { success: true, data: syncResult };

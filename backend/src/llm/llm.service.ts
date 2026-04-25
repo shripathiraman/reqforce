@@ -66,6 +66,8 @@ export interface LlmCallOptions {
 export class LlmService {
   private readonly logger = new Logger(LlmService.name);
   private readonly providers: Map<string, ILLMProvider> = new Map();
+  private readonly healthCache: Map<string, { status: boolean; timestamp: number }> = new Map();
+  private readonly HEALTH_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
   private userKeyColumnsEnsured = false;
 
   // Accept common aliases used in UI/env settings.
@@ -90,7 +92,6 @@ export class LlmService {
     this.providers.set('openai', openaiProvider);
     this.providers.set('groq', groqProvider);
     this.providers.set('google', googleProvider);
-    this.providers.set('gemini', googleProvider);
 
     this.logger.log('LLM service initialized (dynamic routing enabled)');
   }
@@ -228,6 +229,9 @@ export class LlmService {
         );
 
         // 4. Record successful usage
+        const cost = this.calculateCost(response);
+        response.costEuro = cost;
+
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
 
         return response;
@@ -273,6 +277,8 @@ export class LlmService {
           'fallback',
           callOptions.userId,
         );
+        const cost = this.calculateCost(response);
+        response.costEuro = cost;
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
         return response;
       } catch (fallbackError: any) {
@@ -311,7 +317,7 @@ export class LlmService {
     options: LLMOptions,
     callOptions: LlmCallOptions,
     modelTier: ModelTier = 'large',
-  ): Promise<{ data: T; usage: { inputTokens: number; outputTokens: number } }> {
+  ): Promise<{ data: T; usage: { inputTokens: number; outputTokens: number }; costEuro: number }> {
     // Resolve model for primary provider (unless caller explicitly provided one)
     const resolvedModel = options.model || (await this.resolveModel(modelTier, 'primary'));
     const resolvedOptions = { ...options, model: resolvedModel };
@@ -324,6 +330,15 @@ export class LlmService {
       const result = await provider.parse(prompt, schema, resolvedOptions);
 
       // Record usage
+      const cost = this.calculateCost({
+        content: result.raw,
+        usage: result.usage,
+        model: resolvedOptions.model || 'unknown',
+        latencyMs: 0,
+        provider: providerName,
+      });
+      result.costEuro = cost;
+
       await this.recordUsage(
         callOptions,
         {
@@ -332,11 +347,12 @@ export class LlmService {
           model: resolvedOptions.model || 'unknown',
           latencyMs: 0,
           provider: providerName,
+          costEuro: cost,
         },
         LlmCallStatus.SUCCESS,
       );
 
-      return { data: result.data, usage: result.usage };
+      return { data: result.data, usage: result.usage, costEuro: cost };
     } catch (primaryError: any) {
       // Try fallback provider
       const fallbackProviderName = await this.resolveProviderName('fallback');
@@ -351,6 +367,15 @@ export class LlmService {
 
       const result = await fallbackProvider.parse(prompt, schema, fallbackOptions);
 
+      const cost = this.calculateCost({
+        content: result.raw,
+        usage: result.usage,
+        model: fallbackModel,
+        latencyMs: 0,
+        provider: fallbackProviderName,
+      });
+      result.costEuro = cost;
+
       await this.recordUsage(
         callOptions,
         {
@@ -359,11 +384,12 @@ export class LlmService {
           model: fallbackModel,
           latencyMs: 0,
           provider: fallbackProviderName,
+          costEuro: cost,
         },
         LlmCallStatus.SUCCESS,
       );
 
-      return { data: result.data, usage: result.usage };
+      return { data: result.data, usage: result.usage, costEuro: cost };
     }
   }
 
@@ -491,9 +517,30 @@ export class LlmService {
     role: 'primary' | 'fallback',
     userId?: string,
   ): Promise<boolean> {
+    const cacheKey = `${providerName}-${role}-${userId || 'global'}`;
+    const cached = this.healthCache.get(cacheKey);
+    const now = Date.now();
+
+    if (cached && now - cached.timestamp < this.HEALTH_CACHE_TTL_MS) {
+      return cached.status;
+    }
+
     await this.syncApiKey(providerName, role, userId);
     const provider = this.getProvider(providerName);
-    return provider.healthCheck();
+    const status = await provider.healthCheck();
+
+    this.healthCache.set(cacheKey, { status, timestamp: now });
+    return status;
+  }
+
+  private calculateCost(response: LLMResponse): number {
+    const modelInfo = this.providers.get(response.provider)?.getModelInfo();
+    if (!modelInfo) return 0;
+    
+    return (
+      response.usage.inputTokens * modelInfo.costPerInputToken +
+      response.usage.outputTokens * modelInfo.costPerOutputToken
+    );
   }
 
   private async recordUsage(
@@ -508,11 +555,8 @@ export class LlmService {
           : response.provider === 'google'
           ? LlmProvider.GEMINI
           : LlmProvider.GROQ;
-      const modelInfo = this.providers.get(response.provider)?.getModelInfo();
-      const cost = modelInfo
-        ? response.usage.inputTokens * modelInfo.costPerInputToken +
-          response.usage.outputTokens * modelInfo.costPerOutputToken
-        : 0;
+      
+      const cost = response.costEuro ?? this.calculateCost(response);
 
       await this.tokenTracker.record({
         userId: callOptions.userId,

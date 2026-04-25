@@ -38,22 +38,30 @@ export class AuditInterceptor implements NestInterceptor {
 
     const userAgent = headers['user-agent'] || null;
     const userId = user?.sub || 'system';
+    const userName = user?.name || 'System';
     const userRole = user?.role || 'unknown';
 
     // Determine action type from route
     const actionType = this.inferActionType(method, url);
-    const entityInfo = this.inferEntityInfo(url, params);
+    const entityInfo = this.inferEntityInfo(url, params, body);
 
     return next.handle().pipe(
       tap({
         next: async (responseData) => {
           try {
+            const entityId = entityInfo.entityId || 
+                             responseData?.id || 
+                             responseData?.testCaseId || 
+                             responseData?.jobId ||
+                             (responseData?.jobs && responseData.jobs[0]?.jobId);
+
             await this.auditService.log({
               userId,
+              userName,
               userRole,
               actionType,
               entityType: entityInfo.entityType,
-              entityId: entityInfo.entityId,
+              entityId: entityId ? String(entityId) : undefined,
               afterSnapshot: this.sanitizeSnapshot(responseData) || undefined,
               ipAddress: ip,
               userAgent,
@@ -68,6 +76,7 @@ export class AuditInterceptor implements NestInterceptor {
             const errorResponse = err instanceof HttpException ? err.getResponse() : { message: err.message };
             await this.auditService.log({
               userId,
+              userName,
               userRole,
               actionType,
               entityType: entityInfo.entityType,
@@ -98,30 +107,31 @@ export class AuditInterceptor implements NestInterceptor {
     return AuditActionType.EDIT;
   }
 
-  private inferEntityInfo(url: string, params: any): {
+  private inferEntityInfo(url: string, params: any, body?: any): {
     entityType: AuditEntityType;
     entityId?: string;
   } {
+    const id = params?.id || body?.id || body?.testCaseId || body?.jobId;
     if (url.includes('/test-cases')) {
-      return { entityType: AuditEntityType.TEST_CASE, entityId: params?.id };
+      return { entityType: AuditEntityType.TEST_CASE, entityId: id };
     }
     if (url.includes('/jira')) {
-      return { entityType: AuditEntityType.JIRA_TICKET, entityId: params?.id };
+      return { entityType: AuditEntityType.JIRA_TICKET, entityId: id };
     }
     if (url.includes('/users')) {
-      return { entityType: AuditEntityType.USER, entityId: params?.id };
+      return { entityType: AuditEntityType.USER, entityId: id };
     }
     if (url.includes('/settings')) {
       return { entityType: AuditEntityType.SETTINGS };
     }
     if (url.includes('/export')) {
-      return { entityType: AuditEntityType.EXPORT, entityId: params?.id };
+      return { entityType: AuditEntityType.EXPORT, entityId: id };
     }
     if (url.includes('/generation')) {
-      return { entityType: AuditEntityType.JIRA_TICKET, entityId: params?.jobId };
+      return { entityType: AuditEntityType.JIRA_TICKET, entityId: id };
     }
     if (url.includes('/parser')) {
-      return { entityType: AuditEntityType.JIRA_TICKET };
+      return { entityType: AuditEntityType.JIRA_TICKET, entityId: id };
     }
     return { entityType: AuditEntityType.SETTINGS };
   }

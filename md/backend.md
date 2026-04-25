@@ -512,8 +512,8 @@ Real-time chat is handled via WebSocket gateway at `ws://host/chatbot`.
 
 | Method | Path | Description | Auth |
 |---|---|---|---|
-| GET | `/health` | Health check (DB, Redis, LLM providers) | [Public] |
-| GET | `/health/ready` | Readiness probe | [Public] |
+| GET | `/api/v1/health` | Health check (DB, Redis, LLM providers) | [Public] |
+| GET | `/api/v1/health/ready` | Readiness probe | [Public] |
 | GET | `/metrics` | Prometheus-format metrics | [Internal] |
 
 ---

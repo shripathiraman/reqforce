@@ -48,6 +48,7 @@ export const queryKeys = {
     budgetConfig: () => [...queryKeys.settings.all, 'budget-config'] as const,
     budgetUsage: () => [...queryKeys.settings.all, 'budget-usage'] as const,
     llmConfig: () => [...queryKeys.settings.all, 'llm-config'] as const,
+    providerStatuses: () => [...queryKeys.settings.all, 'provider-statuses'] as const,
     jiraConfig: () => [...queryKeys.settings.all, 'jira-config'] as const,
   },
 
@@ -90,6 +91,7 @@ export const queryKeys = {
     webhooks: () => [...queryKeys.jiraTickets.all, 'webhooks'] as const,
     projectConfig: (key: string) => [...queryKeys.jiraTickets.all, 'config', key] as const,
     projectMeta: (key: string) => [...queryKeys.jiraTickets.all, 'meta', key] as const,
+    projectMembers: (key: string) => [...queryKeys.jiraTickets.all, 'members', key] as const,
   },
 
   // Test Cases

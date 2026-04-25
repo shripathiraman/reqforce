@@ -1,0 +1,70 @@
+import { Controller, Get, Post, Put, Body, Param, UseGuards, HttpCode, HttpStatus, UseInterceptors } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiParam, ApiBody } from '@nestjs/swagger';
+import { JiraSyncService } from './jira-sync.service';
+import { SyncJiraDto } from './dto/sync-jira.dto';
+import { SaveProjectConfigDto, ProjectConfigResponseDto, ProjectMetaResponseDto } from './dto/project-config.dto';
+import { UpdateJiraSyncConfigDto } from './dto/update-jira-sync-config.dto';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { AuditInterceptor } from '../audit/audit.interceptor';
+
+@ApiTags('jira-sync')
+@ApiBearerAuth('bearer')
+@Controller('jira/projects')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@UseInterceptors(AuditInterceptor)
+export class JiraSyncController {
+  constructor(private readonly jiraSyncService: JiraSyncService) {}
+
+  @Get(':key/meta')
+  @ApiOperation({ summary: 'Fetch project metadata from Jira API' })
+  @ApiParam({ name: 'key', type: String })
+  @ApiResponse({ status: 200, type: ProjectMetaResponseDto })
+  async getProjectMeta(@Param('key') key: string, @CurrentUser('sub') userId: string) {
+    return this.jiraSyncService.getProjectMeta(key, userId);
+  }
+
+  @Get(':key/config')
+  @ApiOperation({ summary: 'Get per-project sync configuration' })
+  @ApiParam({ name: 'key', type: String })
+  @ApiResponse({ status: 200, type: ProjectConfigResponseDto })
+  async getProjectSyncConfig(@Param('key') key: string) {
+    return this.jiraSyncService.getProjectSyncConfig(key);
+  }
+
+  @Put(':key/config')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Update per-project sync configuration' })
+  @ApiParam({ name: 'key', type: String })
+  @ApiBody({ type: UpdateJiraSyncConfigDto })
+  @ApiResponse({ status: 200, type: ProjectConfigResponseDto })
+  async updateProjectSyncConfig(@Param('key') key: string, @Body() dto: UpdateJiraSyncConfigDto) {
+    return this.jiraSyncService.updateProjectSyncConfig(key, dto);
+  }
+
+  @Post(':key/sync')
+  @Roles('admin', 'qa_lead')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Trigger manual sync for a specific project' })
+  @ApiParam({ name: 'key', type: String })
+  @ApiResponse({ status: 200, description: 'Sync triggered' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  async syncProject(@Param('key') key: string, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
+    return this.jiraSyncService.syncProject(key, userId, userRole);
+  }
+
+  @Post('sync')
+  @Roles('admin', 'qa_lead')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Trigger manual sync for multiple projects' })
+  @ApiBody({ type: SyncJiraDto })
+  @ApiResponse({ status: 200, description: 'Sync triggered' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  async syncTickets(@Body() dto: SyncJiraDto, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
+    return this.jiraSyncService.syncTickets(userId, userRole, dto.projectKeys, dto.fullSync);
+  }
+}

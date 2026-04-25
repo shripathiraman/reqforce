@@ -105,14 +105,16 @@ class EvaluationEngine:
                     item = item.model_copy(update={"metric_names": request.metric_names})
                 return await self._evaluate_item(item)
 
-        results = await asyncio.gather(*[_wrapped(item) for item in request.items])
+        raw = await asyncio.gather(*[_wrapped(item) for item in request.items], return_exceptions=True)
+        results = [r for r in raw if isinstance(r, EvaluationResult)]
+        failed_count = sum(1 for r in raw if isinstance(r, BaseException))
         total_duration_ms = int((time.perf_counter() - started) * 1000)
         total_cost = round(sum(result.cost_euro for result in results), 6)
         return BatchEvaluationResponse(
             results=results,
             total_duration_ms=total_duration_ms,
             cost_euro=total_cost,
-            failed_count=0,
+            failed_count=failed_count,
             metadata=BatchEvaluationMetadata(
                 metric_set="custom" if request.metric_names else "lite",
                 model=self.model_name,
@@ -129,6 +131,12 @@ class EvaluationEngine:
                 metrics[metric_name] = self._evaluate_correctness(item)
             elif metric_name == "faithfulness":
                 metrics[metric_name] = self._evaluate_faithfulness(item)
+            elif metric_name == "completeness":
+                metrics[metric_name] = self._evaluate_completeness(item)
+            elif metric_name == "relevancy":
+                metrics[metric_name] = self._evaluate_relevancy(item)
+            elif metric_name == "structural_quality":
+                metrics[metric_name] = self._evaluate_structural_quality(item)
 
         scores = [metric.score for metric in metrics.values()] or [0.0]
         overall_score = round(sum(scores) / len(scores), 4)
@@ -177,6 +185,56 @@ class EvaluationEngine:
         unsupported = ", ".join(uncommon_tokens[:5]) if uncommon_tokens else "none"
         reason = f"Potential unsupported claims detected: {unsupported}."
         return MetricEvaluationResult(score=round(score, 4), passed=score >= 0.7, reason=reason)
+
+    def _evaluate_completeness(self, item: EvaluationItemRequest) -> MetricEvaluationResult:
+        if not item.acceptance_criteria:
+            return MetricEvaluationResult(score=1.0, passed=True, reason="No acceptance criteria defined to evaluate.")
+        
+        step_text = render_test_case_text(item).lower()
+        ac_coverage = []
+        for ac in item.acceptance_criteria:
+            ac_tokens = _normalize_tokens(ac)
+            if not ac_tokens:
+                continue
+            matches = sum(1 for token in ac_tokens if token in step_text)
+            ac_coverage.append(matches / len(ac_tokens))
+        
+        avg_coverage = sum(ac_coverage) / len(ac_coverage) if ac_coverage else 1.0
+        score = _clamp(avg_coverage)
+        passed = score >= 0.5
+        reason = f"Addressed {avg_coverage:.0%} of defined acceptance criteria."
+        return MetricEvaluationResult(score=round(score, 4), passed=passed, reason=reason)
+
+    def _evaluate_relevancy(self, item: EvaluationItemRequest) -> MetricEvaluationResult:
+        req_tokens = set(_normalize_tokens(item.requirement_text))
+        step_tokens = _normalize_tokens(render_test_case_text(item))
+        if not req_tokens:
+            return MetricEvaluationResult(score=1.0, passed=True, reason="Requirement text was empty.")
+        
+        matches = sum(1 for token in step_tokens if token in req_tokens)
+        ratio = matches / len(step_tokens) if step_tokens else 0.0
+        score = _clamp(ratio * 1.5) # Boosted ratio for relevancy
+        passed = score >= 0.6
+        reason = f"Test steps show {ratio:.0%} semantic alignment with the requirement description."
+        return MetricEvaluationResult(score=round(score, 4), passed=passed, reason=reason)
+
+    def _evaluate_structural_quality(self, item: EvaluationItemRequest) -> MetricEvaluationResult:
+        steps = item.test_case.steps
+        if len(steps) < 2:
+            return MetricEvaluationResult(score=0.4, passed=False, reason="Too few steps for complex validation.")
+        
+        # Check for logical keywords in order
+        step_actions = [s.action.lower() for s in steps]
+        has_setup = any(kw in step_actions[0] for kw in ["login", "open", "navigate", "go to", "access"])
+        has_action = any(any(kw in act for kw in ["click", "enter", "select", "type", "submit"]) for act in step_actions)
+        
+        score = 0.4
+        if has_setup: score += 0.3
+        if has_action: score += 0.3
+        
+        passed = score >= 0.5
+        reason = f"Structural quality scored {score*100:.0%}. {'Setup detected.' if has_setup else 'Missing setup phase.'}"
+        return MetricEvaluationResult(score=round(score, 4), passed=passed, reason=reason)
 
 
 def time_to_datetime():

@@ -103,6 +103,20 @@ const SheetDescription = React.forwardRef<
 ))
 SheetDescription.displayName = DialogPrimitive.Description.displayName
 
+const SheetFooter = ({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) => (
+  <div
+    className={cn(
+      "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2",
+      className
+    )}
+    {...props}
+  />
+)
+SheetFooter.displayName = "SheetFooter"
+
 export {
   Sheet,
   SheetPortal,
@@ -111,6 +125,7 @@ export {
   SheetClose,
   SheetContent,
   SheetHeader,
+  SheetFooter,
   SheetTitle,
   SheetDescription,
 }

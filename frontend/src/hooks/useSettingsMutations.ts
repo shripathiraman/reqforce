@@ -96,7 +96,7 @@ export const useUpdateLlmConfig = (): UseMutationResult<unknown, Error, unknown>
 };
 
 /**
- * Hook for testing LLM provider connection
+ * Hook for testing LLM provider connection (legacy — with raw API key)
  */
 export const useTestLlmConnection = (): UseMutationResult<
   { success: boolean; message: string },
@@ -107,6 +107,25 @@ export const useTestLlmConnection = (): UseMutationResult<
     mutationFn: async (payload: { provider: string; apiKey: string }) => {
       const response = await apiClient.post<{ success: boolean; message: string }>(
         endpoints.settings.llmTestConnection,
+        payload,
+      );
+      return response.data;
+    },
+  });
+};
+
+/**
+ * Hook for testing workflow connectivity (new — uses stored credentials)
+ */
+export const useTestWorkflowConnectivity = (): UseMutationResult<
+  { success: boolean; message: string; provider: string; model: string },
+  Error,
+  { workflow: string }
+> => {
+  return useMutation({
+    mutationFn: async (payload: { workflow: string }) => {
+      const response = await apiClient.post<{ success: boolean; message: string; provider: string; model: string }>(
+        endpoints.settings.llmTestWorkflow,
         payload,
       );
       return response.data;
@@ -127,6 +146,7 @@ export const useResetLlmConfig = (): UseMutationResult<unknown, Error, void> => 
     },
     onSuccess: (updatedConfig) => {
       queryClient.setQueryData(queryKeys.settings.llmConfig(), updatedConfig);
+      queryClient.invalidateQueries({ queryKey: queryKeys.settings.providerStatuses() });
     },
   });
 };

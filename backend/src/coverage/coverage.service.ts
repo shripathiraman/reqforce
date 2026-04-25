@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { ConfigService } from '@nestjs/config';
 import { JiraTicket } from '../jira/entities/jira-ticket.entity';
 import { TestCase } from '../generator/entities/test-case.entity';
 import { TicketCoverage } from './entities/ticket-coverage.entity';
@@ -30,47 +31,54 @@ export class CoverageService {
     @InjectRepository(ModuleCoverage)
     private readonly moduleCoverageRepository: Repository<ModuleCoverage>,
     private readonly llmService: LlmService,
+    private readonly configService: ConfigService,
   ) {}
 
   async getSummary(sprintId?: string) {
-    const query = this.jiraTicketRepository.createQueryBuilder('ticket')
-      .select('ticket.module', 'name')
-      .addSelect('COUNT(ticket.id)', 'totalTickets')
-      .groupBy('ticket.module');
+    const ticketQuery = this.jiraTicketRepository.createQueryBuilder('ticket')
+      .select(['ticket.id', 'ticket.module', 'ticket.acceptanceCriteria']);
 
     if (sprintId) {
-      // Assuming sprint_id is a custom field or label for now as it's not in the entity yet
-      // But I added it to TicketCoverage. In JiraTicket it might be in customFields.
-      // For this implementation, I'll filter by module.
+      ticketQuery.andWhere('ticket.sprintId = :sprintId', { sprintId });
     }
 
-    const modules = await query.getRawMany();
-    
-    const summary = await Promise.all(modules.map(async (m) => {
-      const tickets = await this.jiraTicketRepository.find({ where: { module: m.name } });
-      const stats = {
-        name: m.name || 'Unassigned',
-        totalTickets: parseInt(m.totalTickets),
-        coveredCount: 0,
-        partialCount: 0,
-        missingCount: 0,
-        score: 0,
-      };
+    const allTickets = await ticketQuery.getMany();
+    if (allTickets.length === 0) return { modules: [] };
 
-      for (const ticket of tickets) {
-        const testCount = await this.testCaseRepository.count({ where: { ticketId: ticket.id } });
-        const expected = ticket.acceptanceCriteria?.length || 5; // Default expected
-        const score = Math.min((testCount / expected) * 100, 100);
+    const testCountRows = await this.testCaseRepository.createQueryBuilder('tc')
+      .select('tc.ticketId', 'ticketId')
+      .addSelect('COUNT(tc.id)', 'count')
+      .where('tc.ticketId IN (:...ids)', { ids: allTickets.map(t => t.id) })
+      .groupBy('tc.ticketId')
+      .getRawMany();
 
-        if (score >= 80) stats.coveredCount++;
-        else if (score > 0) stats.partialCount++;
-        else stats.missingCount++;
-        
-        stats.score += score;
+    const testCountMap = new Map<string, number>(
+      testCountRows.map(r => [r.ticketId, parseInt(r.count)]),
+    );
+
+    const moduleMap = new Map<string, { name: string; totalTickets: number; coveredCount: number; partialCount: number; missingCount: number; score: number }>();
+
+    for (const ticket of allTickets) {
+      const moduleName = ticket.module || 'Unassigned';
+      if (!moduleMap.has(moduleName)) {
+        moduleMap.set(moduleName, { name: moduleName, totalTickets: 0, coveredCount: 0, partialCount: 0, missingCount: 0, score: 0 });
       }
+      const stats = moduleMap.get(moduleName)!;
+      stats.totalTickets++;
 
-      stats.score = stats.totalTickets > 0 ? Math.round(stats.score / stats.totalTickets) : 0;
-      return stats;
+      const testCount = testCountMap.get(ticket.id) ?? 0;
+      const expected = ticket.acceptanceCriteria?.length || 5;
+      const score = Math.min((testCount / expected) * 100, 100);
+
+      if (score >= 80) stats.coveredCount++;
+      else if (score > 0) stats.partialCount++;
+      else stats.missingCount++;
+      stats.score += score;
+    }
+
+    const summary = Array.from(moduleMap.values()).map(s => ({
+      ...s,
+      score: s.totalTickets > 0 ? Math.round(s.score / s.totalTickets) : 0,
     }));
 
     return { modules: summary };
@@ -83,20 +91,45 @@ export class CoverageService {
       query.andWhere('ticket.module = :module', { module: filters.module });
     }
 
+    if (filters.sprint) {
+      query.andWhere('ticket.sprintId = :sprint', { sprint: filters.sprint });
+    }
+
+    if (filters.status) {
+      query.andWhere('ticket.status = :status', { status: filters.status });
+    }
+
     const tickets = await query.getMany();
-    
-    return Promise.all(tickets.map(async (ticket) => {
-      const testCases = await this.testCaseRepository.find({ where: { ticketId: ticket.id } });
-      const testCount = testCases.length;
+    if (tickets.length === 0) return [];
+
+    const ticketIds = tickets.map(t => t.id);
+    const jiraKeys = tickets.map(t => t.jiraKey);
+
+    const [testCountRows, coverageRecords] = await Promise.all([
+      this.testCaseRepository.createQueryBuilder('tc')
+        .select('tc.ticketId', 'ticketId')
+        .addSelect('COUNT(tc.id)', 'count')
+        .where('tc.ticketId IN (:...ids)', { ids: ticketIds })
+        .groupBy('tc.ticketId')
+        .getRawMany(),
+      this.ticketCoverageRepository.find({ where: { ticketId: In(jiraKeys) } }),
+    ]);
+
+    const testCountMap = new Map<string, number>(
+      testCountRows.map(r => [r.ticketId, parseInt(r.count)]),
+    );
+    const coverageMap = new Map<string, TicketCoverage>(
+      coverageRecords.map(c => [c.ticketId, c]),
+    );
+
+    return tickets.map(ticket => {
+      const testCount = testCountMap.get(ticket.id) ?? 0;
       const expectedCount = ticket.acceptanceCriteria?.length || 5;
       const score = Math.min((testCount / expectedCount) * 100, 100);
-      
+
       let status = 'missing';
       if (score >= 80) status = 'covered';
       else if (score > 0) status = 'partial';
-
-      // Check if we have an existing gap analysis
-      const existingCoverage = await this.ticketCoverageRepository.findOne({ where: { ticketId: ticket.jiraKey } });
 
       return {
         ticketId: ticket.jiraKey,
@@ -107,9 +140,9 @@ export class CoverageService {
         expectedCount,
         score,
         status,
-        gaps: existingCoverage?.gapAnalysis || null,
+        gaps: coverageMap.get(ticket.jiraKey)?.gapAnalysis || null,
       };
-    }));
+    });
   }
 
   async getGapAnalysis(ticketId: string, userId: string, userRole: string) {
@@ -120,14 +153,14 @@ export class CoverageService {
     
     const prompt = `
       Analyze this Jira requirement and its existing test cases to identify coverage gaps.
-      
-      Requirement: ${ticket.summary}
-      Description: ${ticket.description || 'No description provided'}
-      Acceptance Criteria: ${ticket.acceptanceCriteria?.join(', ') || 'None'}
-      
-      Existing Test Cases:
-      ${testCases.map(tc => `- ${tc.title} (${tc.type})`).join('\n')}
-      
+
+      <requirement>${ticket.summary}</requirement>
+      <description>${ticket.description || 'None'}</description>
+      <acceptance_criteria>${ticket.acceptanceCriteria?.join('\n') || 'None'}</acceptance_criteria>
+      <existing_test_cases>
+      ${testCases.map(tc => `- ${tc.title} (${tc.type})`).join('\n') || 'None'}
+      </existing_test_cases>
+
       Return a JSON object with:
       {
         "missingCriteria": ["list of ACs not covered"],
@@ -141,9 +174,10 @@ export class CoverageService {
       prompt,
       GapAnalysisSchema,
       { 
-        maxTokens: 1000, 
-        temperature: 0.1,
-        systemPrompt: 'You are a senior QA engineer specialized in requirement coverage analysis. You output precise JSON gap reports.'
+        maxTokens: this.configService.get<number>('llm.smartHelper.maxTokens', 1000), 
+        temperature: this.configService.get<number>('llm.smartHelper.temperature', 0.1),
+        systemPrompt: 'You are a senior QA engineer specialized in requirement coverage analysis. You output precise JSON gap reports.',
+        timeoutMs: this.configService.get<number>('llm.smartHelper.timeoutMs', 30000),
       },
       { userId, userRole, actionType: LlmActionType.COVERAGE_ANALYSIS }
     );

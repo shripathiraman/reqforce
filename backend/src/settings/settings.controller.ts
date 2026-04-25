@@ -25,11 +25,14 @@ import {
   LlmSettingsResponseDto,
   TestLlmConnectionDto,
   TestLlmConnectionResponseDto,
+  TestWorkflowConnectivityDto,
   UpdateBudgetSettingsDto,
   BudgetSettingsResponseDto,
   BudgetUsageResponseDto,
   DetailedBudgetUsageResponseDto,
   FeatureFlagsSettingsDto,
+  UpdateJiraWorkspaceConfigDto,
+  JiraWorkspaceConfigResponseDto,
 } from './dto/settings.dto';
 
 @ApiTags('settings')
@@ -73,6 +76,29 @@ export class SettingsController {
   @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
   async testLlmConnection(@Body() dto: TestLlmConnectionDto) {
     return this.settingsService.testLlmConnection(dto.provider, dto.apiKey);
+  }
+
+  @Post('llm/test-workflow')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Test workflow connectivity', description: 'Tests that the provider and model configured for a specific workflow are reachable using stored credentials. No raw API key needed.' })
+  @ApiBody({ type: TestWorkflowConnectivityDto })
+  @ApiResponse({ status: 200, description: 'Workflow connectivity test result' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
+  async testWorkflowConnectivity(
+    @Body() dto: TestWorkflowConnectivityDto,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.settingsService.testWorkflowConnectivity(dto.workflow, userId);
+  }
+
+  @Get('llm/provider-statuses')
+  @ApiOperation({ summary: 'Get provider connection statuses', description: 'Returns connection status for each known LLM provider (OpenAI, Groq, Gemini, Anthropic).' })
+  @ApiResponse({ status: 200, description: 'Provider connection statuses' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
+  async getProviderStatuses() {
+    return this.settingsService.getProviderStatuses();
   }
 
   @Post('llm/reset')
@@ -150,5 +176,34 @@ export class SettingsController {
   @ApiResponse({ status: 200, description: 'Feature flags reset', type: FeatureFlagsSettingsDto })
   async resetFeatureFlags(@CurrentUser('sub') userId: string) {
     return this.settingsService.resetFeatureFlags(userId);
+  }
+
+  // ─── Jira Workspace Config ─────────────────────────────────
+
+  @Get('jira')
+  @ApiOperation({ summary: 'Get Jira workspace connection settings' })
+  @ApiResponse({ status: 200, type: JiraWorkspaceConfigResponseDto })
+  async getJiraWorkspaceConfig() {
+    return this.settingsService.getJiraWorkspaceConfig();
+  }
+
+  @Patch('jira')
+  @ApiOperation({ summary: 'Update Jira workspace connection settings' })
+  @ApiBody({ type: UpdateJiraWorkspaceConfigDto })
+  @ApiResponse({ status: 200, type: JiraWorkspaceConfigResponseDto })
+  async updateJiraWorkspaceConfig(
+    @Body() dto: UpdateJiraWorkspaceConfigDto,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.settingsService.updateJiraWorkspaceConfig(dto, userId);
+  }
+
+  @Post('jira/test-connection')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Test Jira service account connection' })
+  @ApiBody({ type: UpdateJiraWorkspaceConfigDto })
+  @ApiResponse({ status: 200, description: 'Connection test result' })
+  async testJiraConnection(@Body() dto: UpdateJiraWorkspaceConfigDto) {
+    return this.settingsService.testJiraConnection(dto);
   }
 }

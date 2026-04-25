@@ -288,10 +288,13 @@ If you used a tool, summarize the results in a user-friendly way.`;
     const response = await this.llmService.generate(
       contextPrompt,
       {
-        maxTokens: this.configService.get<number>('llm.chatbot.maxTokens', 2048),
-        temperature: this.configService.get<number>('llm.chatbot.temperature', 0.5),
+        maxTokens: this.configService.get<number>('llm.smartHelper.maxTokens',
+          this.configService.get<number>('llm.chatbot.maxTokens', 2048)),
+        temperature: this.configService.get<number>('llm.smartHelper.temperature',
+          this.configService.get<number>('llm.chatbot.temperature', 0.5)),
         systemPrompt: this.SYSTEM_PROMPT,
-        timeoutMs: this.configService.get<number>('llm.chatbot.timeoutMs', 30000),
+        timeoutMs: this.configService.get<number>('llm.smartHelper.timeoutMs',
+          this.configService.get<number>('llm.chatbot.timeoutMs', 30000)),
       },
       callOptions,
       'large',

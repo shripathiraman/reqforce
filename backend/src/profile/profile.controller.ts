@@ -31,8 +31,8 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
  * - POST   /api/v1/profile/me/jira-token   → Save/update Jira token
  * - POST   /api/v1/profile/me/llm-keys     → Save/update personal LLM keys
  */
-@ApiTags('Profile')
-@ApiBearerAuth()
+@ApiTags('profile')
+@ApiBearerAuth('bearer')
 @Controller('api/v1/profile')
 @UseGuards(JwtAuthGuard)
 export class ProfileController {

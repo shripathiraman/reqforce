@@ -22,6 +22,7 @@ export type AuditEntityType =
 export interface AuditLog {
   id: string;
   userId: string;
+  userName: string;
   userRole: string;
   actionType: AuditActionType;
   entityType: AuditEntityType;

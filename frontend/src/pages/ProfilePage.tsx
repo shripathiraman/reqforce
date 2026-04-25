@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -308,7 +309,7 @@ function LlmApiKeysSection({
         <div className="flex gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-700 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300">
           <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
           <span>
-            Leave fields blank to continue using the organisation API keys from LLM Configuration.
+            Leave fields blank to continue using the organisation API keys from LLM Orchestration.
           </span>
         </div>
 
@@ -467,6 +468,9 @@ function LlmApiKeysSection({
 }
 
 export function ProfilePage() {
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') ?? 'account';
+
   const { data: profile, isLoading } = useQuery({
     queryKey: ['profile', 'me'],
     queryFn: () => profileService.getProfile(),
@@ -518,7 +522,7 @@ export function ProfilePage() {
         <div className="space-y-6 rounded-2xl bg-slate-50 p-4 sm:p-6 dark:bg-slate-950">
 
 
-          <Tabs defaultValue="account" className="space-y-6">
+          <Tabs defaultValue={initialTab} className="space-y-6">
             <TabsList className="flex w-full flex-row items-center justify-start gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-200/70 dark:border-slate-700/60 dark:bg-slate-900 dark:shadow-black/20">
               <TabsTrigger
                 value="account"

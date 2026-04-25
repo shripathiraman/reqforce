@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppConfigModule } from './config/config.module';
@@ -35,6 +36,9 @@ import { RequirementScoringModule } from './requirement-scoring/requirement-scor
 
     // Application configuration module
     AppConfigModule,
+
+    // Event emitter for cross-module events (ticket.status.generated, etc.)
+    EventEmitterModule.forRoot({ global: true }),
 
     // Pino Logger — Beautified terminal logs
     LoggerModule.forRootAsync({

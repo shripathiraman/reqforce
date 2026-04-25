@@ -42,10 +42,10 @@ function getRelativeTime(date: Date): string {
 
 function RoleBadge({ role }: { role: string }) {
   const roleStyles: Record<string, { bg: string; text: string }> = {
-    admin: { bg: 'bg-cyan-50', text: 'text-cyan-700' },
-    qa_lead: { bg: 'bg-purple-50', text: 'text-purple-700' },
-    qa_tester: { bg: 'bg-blue-50', text: 'text-blue-700' },
-    viewer: { bg: 'bg-neutral-100', text: 'text-neutral-700' },
+    admin: { bg: 'bg-cyan-50 dark:bg-cyan-900/20', text: 'text-cyan-700 dark:text-cyan-400' },
+    qa_lead: { bg: 'bg-purple-50 dark:bg-purple-900/20', text: 'text-purple-700 dark:text-purple-400' },
+    qa_tester: { bg: 'bg-blue-50 dark:bg-blue-900/20', text: 'text-blue-700 dark:text-blue-400' },
+    viewer: { bg: 'bg-neutral-100 dark:bg-neutral-800', text: 'text-neutral-700 dark:text-neutral-300' },
   };
 
   const style = roleStyles[role] || roleStyles.viewer;
@@ -62,11 +62,11 @@ function StatusBadge({ status }: { status?: string }) {
   if (!status) return null;
 
   const statusStyles: Record<string, { bg: string; text: string; dot: string }> = {
-    active: { bg: 'bg-white', text: 'text-neutral-700', dot: 'bg-emerald-500' },
-    inactive: { bg: 'bg-white', text: 'text-neutral-700', dot: 'bg-neutral-400' },
-    pending: { bg: 'bg-amber-50', text: 'text-amber-700', dot: 'bg-amber-500' },
-    suspended: { bg: 'bg-rose-50', text: 'text-rose-700', dot: 'bg-rose-500' },
-    deleted: { bg: 'bg-red-50', text: 'text-red-700', dot: 'bg-red-500' },
+    active: { bg: 'bg-background', text: 'text-foreground', dot: 'bg-emerald-500' },
+    inactive: { bg: 'bg-background', text: 'text-foreground', dot: 'bg-neutral-400' },
+    pending: { bg: 'bg-amber-50 dark:bg-amber-900/20', text: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
+    suspended: { bg: 'bg-rose-50 dark:bg-rose-900/20', text: 'text-rose-700 dark:text-rose-400', dot: 'bg-rose-500' },
+    deleted: { bg: 'bg-red-50 dark:bg-red-900/20', text: 'text-red-700 dark:text-red-400', dot: 'bg-red-500' },
   };
 
   const style = statusStyles[status] || statusStyles.inactive;
@@ -220,9 +220,9 @@ export function UserDetailsPanel({
                 <div className="grid gap-2">
                   <button
                     onClick={() => onEdit(user)}
-                    className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-foreground hover:bg-accent rounded-xl transition-all border bg-background hover:shadow-sm"
+                    className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-foreground hover:bg-accent rounded-xl transition-all border border-border bg-card hover:shadow-sm"
                   >
-                    <div className="h-8 w-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600">
+                    <div className="h-8 w-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400">
                       <Pencil className="h-4 w-4" />
                     </div>
                     <div className="text-left">
@@ -233,9 +233,9 @@ export function UserDetailsPanel({
 
                   <button
                     onClick={() => onResetPassword(user)}
-                    className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-foreground hover:bg-accent rounded-xl transition-all border bg-background hover:shadow-sm"
+                    className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-foreground hover:bg-accent rounded-xl transition-all border border-border bg-card hover:shadow-sm"
                   >
-                    <div className="h-8 w-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600">
+                    <div className="h-8 w-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400">
                       <KeyRound className="h-4 w-4" />
                     </div>
                     <div className="text-left">
@@ -247,14 +247,14 @@ export function UserDetailsPanel({
                   {user.status === 'pending' && (
                     <button
                       onClick={() => onToggleStatus(user, 'activate')}
-                      className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-emerald-700 hover:bg-emerald-50 rounded-xl transition-all border border-emerald-100 bg-emerald-50/30 hover:shadow-sm"
+                      className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 rounded-xl transition-all border border-emerald-100 dark:border-emerald-900/30 bg-emerald-50/30 dark:bg-emerald-900/10 hover:shadow-sm"
                     >
                       <div className="h-8 w-8 rounded-lg bg-emerald-500/10 flex items-center justify-center text-emerald-600">
                         <CheckCircle className="h-4 w-4" />
                       </div>
                       <div className="text-left">
                         <p className="font-semibold">Activate Account</p>
-                        <p className="text-[10px] text-emerald-600/60">Grant immediate access</p>
+                        <p className="text-[10px] text-emerald-600/60 dark:text-emerald-400/60">Grant immediate access</p>
                       </div>
                     </button>
                   )}
@@ -263,14 +263,14 @@ export function UserDetailsPanel({
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         onClick={() => onToggleStatus(user, 'deactivate')}
-                        className="flex items-center gap-3 px-3 py-3 text-sm font-medium text-foreground hover:bg-accent rounded-xl transition-all border bg-background shadow-none"
+                        className="flex items-center gap-3 px-3 py-3 text-sm font-medium text-foreground hover:bg-accent rounded-xl transition-all border border-border bg-card shadow-none"
                       >
                         <Ban className="h-4 w-4 text-muted-foreground" />
                         <span>Deactivate</span>
                       </button>
                       <button
                         onClick={() => onToggleStatus(user, 'suspend')}
-                        className="flex items-center gap-3 px-3 py-3 text-sm font-medium text-amber-700 hover:bg-amber-50 rounded-xl transition-all border border-amber-100 bg-amber-50/30 shadow-none"
+                        className="flex items-center gap-3 px-3 py-3 text-sm font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 rounded-xl transition-all border border-amber-100 dark:border-amber-900/30 bg-amber-50/30 dark:bg-amber-900/10 shadow-none"
                       >
                         <ShieldAlert className="h-4 w-4 text-amber-500" />
                         <span>Suspend</span>
@@ -281,14 +281,14 @@ export function UserDetailsPanel({
                   {(user.status === 'inactive' || user.status === 'suspended') && (
                     <button
                       onClick={() => onToggleStatus(user, 'reactivate')}
-                      className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-blue-700 hover:bg-blue-50 rounded-xl transition-all border border-blue-100 bg-blue-50/30 hover:shadow-sm"
+                      className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-blue-700 dark:text-blue-400 hover:bg-blue-500/10 rounded-xl transition-all border border-blue-100 dark:border-blue-900/30 bg-blue-50/30 dark:bg-blue-900/10 hover:shadow-sm"
                     >
                       <div className="h-8 w-8 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-600">
                         <RotateCcw className="h-4 w-4" />
                       </div>
                       <div className="text-left">
                         <p className="font-semibold">Reactivate User</p>
-                        <p className="text-[10px] text-blue-600/60">Restore account access</p>
+                        <p className="text-[10px] text-blue-600/60 dark:text-blue-400/60">Restore account access</p>
                       </div>
                     </button>
                   )}
@@ -296,14 +296,14 @@ export function UserDetailsPanel({
                   <div className="pt-4 mt-4 border-t">
                     <button
                       onClick={() => onDelete(user)}
-                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-red-600 hover:bg-red-50 rounded-xl transition-all border border-red-100 bg-red-50/30 hover:shadow-sm"
+                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl transition-all border border-red-100 dark:border-red-900/30 bg-red-50/30 dark:bg-red-900/10 hover:shadow-sm"
                     >
                       <div className="h-8 w-8 rounded-lg bg-red-500/10 flex items-center justify-center text-red-600">
                         <Trash2 className="h-4 w-4" />
                       </div>
                       <div className="text-left">
                         <p className="font-semibold">Delete Account</p>
-                        <p className="text-[10px] text-red-600/60">Permanent removal</p>
+                        <p className="text-[10px] text-red-600/60 dark:text-red-400/60">Permanent removal</p>
                       </div>
                     </button>
                   </div>

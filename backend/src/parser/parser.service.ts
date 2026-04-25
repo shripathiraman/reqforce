@@ -1,19 +1,21 @@
 import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { LlmService, LlmCallOptions } from '../llm/llm.service';
 import { LlmActionType } from '../llm/entities/token-usage.entity';
 import { JiraService } from '../jira/jira.service';
-import { JiraTicket } from '../jira/entities/jira-ticket.entity';
+import { JiraSyncService } from '../jira/jira-sync.service';
+import { JiraTicket, JiraTicketStatus } from '../jira/entities/jira-ticket.entity';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/entities/notification.entity';
 import { ParsedRequirementDto } from './dto/parsed-requirement.dto';
 import {
   PARSER_SYSTEM_PROMPT,
   buildParserUserPrompt,
 } from './parser-prompt.template';
 
-/**
- * Zod schema for validating parsed requirement output.
- */
 const ParsedRequirementSchema = z.object({
   storyId: z.string().min(1),
   title: z.string().min(5),
@@ -23,19 +25,6 @@ const ParsedRequirementSchema = z.object({
   headers: z.array(z.string()),
 });
 
-/**
- * Parser Service
- *
- * Extracts structured fields from Jira tickets using Groq LLM
- * (per backend.md Section 4.1 Step 4, Section 5.3).
- *
- * Flow:
- *   1. Receives raw Jira ticket (summary + description)
- *   2. Sends to Groq Llama-3.1-70B via LlmService
- *   3. Validates output against Zod schema
- *   4. Stores parsed fields in jira_tickets table
- *   5. Updates ticket status to "ready_for_generation"
- */
 @Injectable()
 export class ParserService {
   private readonly logger = new Logger(ParserService.name);
@@ -44,12 +33,14 @@ export class ParserService {
     private readonly llmService: LlmService,
     @Inject(forwardRef(() => JiraService))
     private readonly jiraService: JiraService,
+    @Inject(forwardRef(() => JiraSyncService))
+    private readonly jiraSyncService: JiraSyncService,
     private readonly configService: ConfigService,
+    @InjectRepository(JiraTicket)
+    private readonly ticketRepository: Repository<JiraTicket>,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
-  /**
-   * Parse a single ticket's content using Groq LLM.
-   */
   async parseTicket(
     ticket: JiraTicket,
     userId: string,
@@ -57,10 +48,29 @@ export class ParserService {
   ): Promise<ParsedRequirementDto> {
     this.logger.log(`Parsing ticket: ${ticket.jiraKey}`);
 
+    const MAX_RETRIES = this.configService.get<number>('parser.maxRetries', 3);
+    const RETRY_DELAY_MS = this.configService.get<number>('parser.retryDelayMs', 2000);
+
+    // Set PARSING status before calling LLM
+    await this.ticketRepository.update(ticket.id, {
+      status: JiraTicketStatus.PARSING,
+    });
+
+    const projectKey = ticket.jiraKey.split('-')[0];
+    const config = ticket.projectId ? await this.jiraSyncService.getProjectSyncConfig(projectKey) : null;
+    const fieldsToExtract = config?.fieldsToExtract || [];
+    
+    // If fieldsToExtract is empty, fallback to full extraction or empty extraction?
+    // Based on prompt "Explain that only checked fields are sent to the LLM".
+    // If empty array, maybe we send nothing or just summary. Let's filter out if it's explicitly set.
+    const shouldExtract = (field: string) => fieldsToExtract.length === 0 || fieldsToExtract.includes(field);
+
     const userPrompt = buildParserUserPrompt({
       jiraKey: ticket.jiraKey,
       summary: ticket.summary,
-      description: ticket.description,
+      description: shouldExtract('description') ? ticket.description : undefined,
+      acceptanceCriteria: shouldExtract('acceptanceCriteria') ? ticket.acceptanceCriteria : undefined,
+      comments: shouldExtract('comments') ? ticket.customFields?.comments : undefined,
     });
 
     const callOptions: LlmCallOptions = {
@@ -71,37 +81,63 @@ export class ParserService {
       relatedEntityId: ticket.id,
     };
 
-    const result = await this.llmService.generateStructured(
-      userPrompt,
-      ParsedRequirementSchema,
-      {
-        maxTokens: this.configService.get<number>('llm.parsing.maxTokens', 1024),
-        temperature: this.configService.get<number>('llm.parsing.temperature', 0.1),
-        responseFormat: 'json',
-        systemPrompt: PARSER_SYSTEM_PROMPT,
-        timeoutMs: this.configService.get<number>('llm.parsing.timeoutMs', 15000),
-      },
-      callOptions,
-      'simple',
-    );
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const result = await this.llmService.generateStructured(
+          userPrompt,
+          ParsedRequirementSchema,
+          {
+            maxTokens: this.configService.get<number>('llm.requirementParsing.maxTokens',
+              this.configService.get<number>('llm.parsing.maxTokens', 1024)),
+            temperature: this.configService.get<number>('llm.requirementParsing.temperature',
+              this.configService.get<number>('llm.parsing.temperature', 0.1)),
+            responseFormat: 'json',
+            systemPrompt: PARSER_SYSTEM_PROMPT,
+            timeoutMs: this.configService.get<number>('llm.requirementParsing.timeoutMs',
+              this.configService.get<number>('llm.parsing.timeoutMs', 15000)),
+          },
+          callOptions,
+          'simple',
+        );
 
-    // Update ticket with parsed fields
-    await this.jiraService.updateParsedFields(ticket.id, result.data as any);
+        // On success: updateParsedFields sets SCORING and triggers scoreTicket
+        await this.jiraService.updateParsedFields(ticket.id, result.data as any, userId, userRole);
 
-    this.logger.log({
-      message: `Ticket parsed successfully: ${ticket.jiraKey}`,
-      module: result.data.module,
-      acceptanceCriteria: result.data.acceptanceCriteria.length,
-      tokensUsed: result.usage.inputTokens + result.usage.outputTokens,
-    });
+        this.logger.log({
+          message: `Ticket parsed: ${ticket.jiraKey}`,
+          module: result.data.module,
+          acceptanceCriteria: result.data.acceptanceCriteria.length,
+          tokensUsed: result.usage.inputTokens + result.usage.outputTokens,
+        });
 
-    return result.data;
+        return result.data;
+      } catch (error: any) {
+        if (attempt === MAX_RETRIES) {
+          await this.ticketRepository.update(ticket.id, {
+            status: JiraTicketStatus.NEEDS_FIX,
+            lastError: error.message,
+            parseRetryCount: attempt,
+          });
+          await this.notificationsService.send(
+            userId,
+            NotificationType.PARSING_FAILED,
+            `[${ticket.jiraKey}] Parsing Failed`,
+            `Failed to parse ticket after ${MAX_RETRIES} attempts: ${error.message}`,
+            { ticketId: ticket.id, ticketKey: ticket.jiraKey },
+          );
+          this.logger.error(`Parsing exhausted retries for ${ticket.jiraKey}: ${error.message}`);
+          throw error;
+        }
+        await this.ticketRepository.update(ticket.id, { parseRetryCount: attempt });
+        this.logger.warn(`Parse attempt ${attempt}/${MAX_RETRIES} failed for ${ticket.jiraKey}: ${error.message}`);
+        await new Promise(r => setTimeout(r, RETRY_DELAY_MS * attempt));
+      }
+    }
+
+    // Unreachable — TypeScript needs a return
+    throw new Error('Parse loop exited unexpectedly');
   }
 
-  /**
-   * Parse multiple tickets in sequence.
-   * Returns results for each ticket (success or error).
-   */
   async parseTickets(
     tickets: JiraTicket[],
     userId: string,
@@ -131,5 +167,22 @@ export class ParserService {
     });
 
     return { successful, failed };
+  }
+
+  async enqueueParseForTickets(
+    ticketIds: string[],
+    userId: string,
+    userRole: string,
+  ): Promise<void> {
+    for (const ticketId of ticketIds) {
+      setImmediate(async () => {
+        try {
+          const ticket = await this.jiraService.getTicketById(ticketId);
+          await this.parseTicket(ticket, userId, userRole);
+        } catch (err: any) {
+          this.logger.warn(`Background parse failed for ${ticketId}: ${err.message}`);
+        }
+      });
+    }
   }
 }

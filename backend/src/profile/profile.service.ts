@@ -1,4 +1,4 @@
-﻿import {
+import {
   Injectable,
   BadRequestException,
   UnauthorizedException,
@@ -24,7 +24,6 @@ import { SettingsService } from '../settings/settings.service';
 export class ProfileService {
   private readonly logger = new Logger(ProfileService.name);
   private readonly BCRYPT_SALT_ROUNDS = 12;
-  private columnsEnsured = false;
 
   constructor(
     @InjectRepository(User)
@@ -35,8 +34,6 @@ export class ProfileService {
   ) {}
 
   async getMyProfile(userId: string): Promise<ProfileResponseDto> {
-    await this.ensureExtendedColumns();
-
     const user = await this.userRepository.findOne({
       where: { id: userId },
     });
@@ -87,6 +84,7 @@ export class ProfileService {
       entityType: AuditEntityType.USER,
       entityId: userId,
       userId,
+      userName: user.name,
       userRole: user.role,
       afterSnapshot: { message: 'Password changed' },
     });
@@ -99,8 +97,6 @@ export class ProfileService {
     userId: string,
     dto: UpdateMyJiraTokenDto,
   ): Promise<{ message: string }> {
-    await this.ensureExtendedColumns();
-
     const user = await this.userRepository.findOne({ where: { id: userId } });
     if (!user) {
       throw new BadRequestException('User not found');
@@ -128,6 +124,7 @@ export class ProfileService {
       entityType: AuditEntityType.USER,
       entityId: userId,
       userId,
+      userName: user.name,
       userRole: user.role,
       afterSnapshot: {
         jiraTokenState: token ? 'set' : 'cleared',
@@ -142,8 +139,6 @@ export class ProfileService {
     userId: string,
     dto: UpdateMyLlmKeysDto,
   ): Promise<{ message: string }> {
-    await this.ensureExtendedColumns();
-
     const user = await this.userRepository.findOne({ where: { id: userId } });
     if (!user) {
       throw new BadRequestException('User not found');
@@ -178,6 +173,7 @@ export class ProfileService {
       entityType: AuditEntityType.USER,
       entityId: userId,
       userId,
+      userName: user.name,
       userRole: user.role,
       afterSnapshot: {
         hasPersonalPrimaryKey: Boolean(user.primaryLlmApiKeyEncrypted),
@@ -187,21 +183,6 @@ export class ProfileService {
 
     this.logger.log(`Personal LLM keys updated for user: ${userId}`);
     return { message: 'Personal LLM key settings updated successfully' };
-  }
-
-  private async ensureExtendedColumns(): Promise<void> {
-    if (this.columnsEnsured) {
-      return;
-    }
-
-    await this.userRepository.query(
-      'ALTER TABLE users ADD COLUMN IF NOT EXISTS primary_llm_api_key VARCHAR(1000) DEFAULT NULL',
-    );
-    await this.userRepository.query(
-      'ALTER TABLE users ADD COLUMN IF NOT EXISTS fallback_llm_api_key VARCHAR(1000) DEFAULT NULL',
-    );
-
-    this.columnsEnsured = true;
   }
 
   private encryptSecret(plainText: string): string {

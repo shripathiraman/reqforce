@@ -44,15 +44,15 @@ services:
       # Encryption (AES-256 for Jira tokens)
       AES_ENCRYPTION_KEY: 5ff4d3ccb17be16bdb66a4d15f011434357c0897fb869369752c24c1a52deb0b
       # LLM Providers
-      PRIMARY_PROVIDER: groq
-      FALLBACK_PROVIDER: openai
-      PRIMARY_API_KEY: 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
-      FALLBACK_API_KEY: sk-your-openai-key
+      PRIMARY_PROVIDER: openai
+      FALLBACK_PROVIDER: groq
+      PRIMARY_API_KEY: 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
+      FALLBACK_API_KEY: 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
       # Model Tiers
-      PRIMARY_MODEL_SIMPLE: llama-3.1-8b-instant
-      PRIMARY_MODEL_LARGE: llama-3.3-70b-versatile
-      FALLBACK_MODEL_SIMPLE: gpt-4o-mini
-      FALLBACK_MODEL_LARGE: gpt-4o
+      PRIMARY_MODEL_SIMPLE: gemini-2.0-flash
+      PRIMARY_MODEL_LARGE: gemini-2.0-flash-lite
+      FALLBACK_MODEL_SIMPLE: llama-3.1-8b-instant
+      FALLBACK_MODEL_LARGE: llama-3.3-70b-versatile
       # Task-Specific Tuning
       LLM_PARSING_TEMPERATURE: 0.1
       LLM_PARSING_MAX_TOKENS: 1024
@@ -65,10 +65,10 @@ services:
       redis:
         condition: service_healthy
       eval-service:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/v1/health"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -84,6 +84,12 @@ services:
       DEEPEVAL_ENABLED: "false"
       DEEPEVAL_MODEL: gpt-4o-mini
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8100/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   frontend:
     build:

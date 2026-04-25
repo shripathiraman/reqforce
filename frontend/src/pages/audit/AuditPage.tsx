@@ -115,8 +115,9 @@ function getRoleBadge(role: string) {
 }
 
 // ─── Stat Cards ──────────────────────────────────────────
-function StatsCards() {
+function StatsCards({ onFilter }: { onFilter: (f: Partial<AuditFilters>) => void }) {
   const { data: stats, isLoading } = useAuditStats();
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
 
   const cards = [
     {
@@ -149,13 +150,37 @@ function StatsCards() {
     },
   ];
 
+  const handleCardClick = (label: string) => {
+    if (label === 'Total Logs') {
+      onFilter({
+        actionType: undefined,
+        entityType: undefined,
+        userRole: undefined,
+        search: undefined,
+        startDate: undefined,
+        endDate: undefined,
+        page: 1,
+      });
+    } else if (label === "Today's Activity") {
+      onFilter({ startDate: todayStr, endDate: todayStr, page: 1 });
+    } else if (label === 'Config Changes Today') {
+      onFilter({ actionType: 'config_change', startDate: todayStr, endDate: todayStr, page: 1 });
+    } else if (label === 'Unique Users') {
+      onFilter({ startDate: todayStr, endDate: todayStr, page: 1 });
+    }
+  };
+
   return (
     <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
       {cards.map((c) => (
-        <Card key={c.label} className="border-border/50">
+        <Card
+          key={c.label}
+          className="border-border/50 hover:border-primary/30 transition-all cursor-pointer group"
+          onClick={() => handleCardClick(c.label)}
+        >
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <div className={cn('flex h-10 w-10 items-center justify-center rounded-lg', c.bg)}>
+              <div className={cn('flex h-10 w-10 items-center justify-center rounded-lg transition-transform group-hover:scale-110', c.bg)}>
                 <c.icon className={cn('h-5 w-5', c.color)} />
               </div>
               <div className="min-w-0">
@@ -406,24 +431,28 @@ function buildAuditColumns(onRowClick: (log: AuditLog) => void): ColumnDef<Audit
       ),
     },
     {
-      accessorKey: 'userId',
-      header: 'User ID',
+      accessorKey: 'userName',
+      header: 'User',
       enableSorting: false,
       cell: ({ row }) => (
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
-                className="flex items-center gap-1 font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
-                onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(row.original.userId); toast.success('User ID copied'); }}
-              >
-                {row.original.userId.slice(0, 8)}…
-                <Copy className="h-3 w-3 opacity-50" />
-              </button>
+              <div className="flex flex-col min-w-[100px]">
+                <span className="text-xs font-medium text-foreground truncate">
+                  {row.original.userName || 'System'}
+                </span>
+                <span className="text-[10px] text-muted-foreground font-mono">
+                  {row.original.userId.slice(0, 8)}…
+                </span>
+              </div>
             </TooltipTrigger>
             <TooltipContent side="top">
-              <p className="font-mono text-xs">{row.original.userId}</p>
-              <p className="text-[10px] text-muted-foreground">Click to copy</p>
+              <div className="space-y-1">
+                <p className="font-medium">{row.original.userName || 'System'}</p>
+                <p className="font-mono text-xs text-muted-foreground">{row.original.userId}</p>
+                <p className="text-[10px] text-muted-foreground">Click to copy User ID</p>
+              </div>
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
@@ -528,7 +557,9 @@ function MobileAuditCard({ log, onClick }: { log: AuditLog; onClick: () => void 
       <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
         <div>
           <span className="font-medium text-foreground">User: </span>
-          <span className="font-mono">{log.userId.slice(0, 8)}…</span>
+          <span className="truncate inline-block max-w-[100px] align-bottom">
+            {log.userName || 'System'}
+          </span>
         </div>
         <div>
           <span className="font-medium text-foreground">IP: </span>
@@ -581,7 +612,7 @@ export function AuditPage() {
       description="Review, filter, and inspect activity history across the platform."
     >
       <div className="space-y-4">
-        <StatsCards />
+        <StatsCards onFilter={updateFilters} />
         <AuditFiltersBar filters={filters} onChange={updateFilters} />
 
         {/* Desktop */}

@@ -13,6 +13,7 @@ import {
   HttpCode,
   HttpStatus,
   UseInterceptors,
+  BadRequestException,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -23,6 +24,7 @@ import {
   ApiBody,
 } from '@nestjs/swagger';
 import { JiraService } from './jira.service';
+import { ParserService } from '../parser/parser.service';
 import { AddProjectDto } from './dto/add-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { SyncJiraDto } from './dto/sync-jira.dto';
@@ -48,7 +50,10 @@ import { AuditInterceptor } from '../audit/audit.interceptor';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UseInterceptors(AuditInterceptor)
 export class JiraController {
-  constructor(private readonly jiraService: JiraService) {}
+  constructor(
+    private readonly jiraService: JiraService,
+    private readonly parserService: ParserService,
+  ) {}
 
   // ─── Tickets ───────────────────────────────────────────────
 
@@ -59,8 +64,12 @@ export class JiraController {
   })
   @ApiResponse({ status: 200, description: 'Paginated list of Jira tickets', type: PaginatedTicketsResponseDto })
   @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
-  async getTickets(@Query() filters: TicketFilterDto) {
-    return this.jiraService.getTickets(filters);
+  async getTickets(
+    @Query() filters: TicketFilterDto,
+    @CurrentUser('sub') userId: string,
+    @CurrentUser('role') userRole: string,
+  ) {
+    return this.jiraService.getTickets(filters, userId, userRole);
   }
 
   @Get('tickets/stats')
@@ -92,26 +101,69 @@ export class JiraController {
     return this.jiraService.updateTicketContent(id, body);
   }
 
-  // ─── Sync ─────────────────────────────────────────────────
-
-  @Post('sync')
-  @Roles('admin', 'qa_lead')
+  @Post('tickets/:id/review')
+  @Roles('admin', 'qa_lead', 'qa_tester')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Trigger manual Jira sync for all or specified projects',
-    description: 'Syncs all configured projects or a subset. Applies per-project issue type and status filters.',
-  })
-  @ApiBody({ type: SyncJiraDto })
-  @ApiResponse({ status: 200, description: 'Sync completed', type: JiraSyncResponseDto })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
-  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin or qa_lead required)' })
-  async syncTickets(
-    @Body() dto: SyncJiraDto,
+  @ApiOperation({ summary: 'Submit human review decision for a REVIEW_REQUIRED ticket' })
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiBody({ schema: { example: { decision: 'approved', comment: 'Looks good' } } })
+  @ApiResponse({ status: 200, description: 'Review recorded' })
+  @ApiResponse({ status: 400, description: 'Ticket is not in REVIEW_REQUIRED status' })
+  async reviewTicket(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { decision: 'approved' | 'rejected'; comment?: string },
     @CurrentUser('sub') userId: string,
     @CurrentUser('role') userRole: string,
   ) {
-    return this.jiraService.syncTickets(userId, userRole, dto.projectKeys, dto.fullSync);
+    if (!['approved', 'rejected'].includes(body.decision)) {
+      throw new BadRequestException('decision must be "approved" or "rejected"');
+    }
+    return this.jiraService.reviewTicket(id, body.decision, body.comment, userId, userRole);
   }
+
+  @Post('tickets/:id/cancel')
+  @Roles('admin', 'qa_lead', 'qa_tester')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cancel an in-progress ticket' })
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiResponse({ status: 200, description: 'Ticket cancelled' })
+  @ApiResponse({ status: 400, description: 'Ticket is in a non-cancellable status' })
+  async cancelTicket(@Param('id', ParseUUIDPipe) id: string) {
+    return this.jiraService.cancelTicket(id);
+  }
+
+  @Post('tickets/:id/reprocess')
+  @Roles('admin', 'qa_lead')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Trigger full reprocessing of a GENERATED or NEEDS_FIX ticket' })
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiResponse({ status: 200, description: 'Ticket reset to READY_FOR_PARSING' })
+  @ApiResponse({ status: 400, description: 'Ticket cannot be reprocessed from its current status' })
+  async reprocessTicket(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('sub') userId: string,
+    @CurrentUser('role') userRole: string,
+  ) {
+    const ticket = await this.jiraService.reprocessTicket(id);
+    await this.parserService.enqueueParseForTickets([ticket.id], userId, userRole);
+    return ticket;
+  }
+
+  @Post('tickets/:id/requeue')
+  @Roles('admin', 'qa_lead')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Re-queue a NEEDS_FIX ticket that already has parsedFields' })
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  @ApiResponse({ status: 200, description: 'Ticket re-queued for generation' })
+  @ApiResponse({ status: 400, description: 'Ticket is not in NEEDS_FIX or missing parsedFields' })
+  async requeueTicket(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser('sub') userId: string,
+    @CurrentUser('role') userRole: string,
+  ) {
+    return this.jiraService.requeueTicket(id, userId, userRole);
+  }
+
 
   // ─── Projects ──────────────────────────────────────────────
 
@@ -168,75 +220,38 @@ export class JiraController {
     return this.jiraService.updateProject(id, dto);
   }
 
-  // ─── Per-Project Config ────────────────────────────────────
 
-  @Get('projects/:key/meta')
-  @ApiOperation({
-    summary: 'Fetch issue types and statuses for a project from Jira API',
-    description: 'Calls the Jira Cloud API to retrieve available issue types and statuses for the given project key. Used to populate the per-project sync rules UI.',
-  })
-  @ApiParam({ name: 'key', type: String, example: 'TES', description: 'Jira project key' })
-  @ApiResponse({ status: 200, description: 'Project metadata from Jira', type: ProjectMetaResponseDto })
-  @ApiResponse({ status: 400, description: 'No Jira credentials configured' })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
-  @ApiResponse({ status: 404, description: 'Project not found' })
-  async getProjectMeta(
-    @Param('key') key: string,
-    @CurrentUser('sub') userId: string,
-  ) {
-    return this.jiraService.getProjectMeta(key, userId);
+  // ─── Project Members ───────────────────────────────────────
+
+  @Get('projects/:key/members')
+  @ApiOperation({ summary: 'List users assigned to a project' })
+  @ApiParam({ name: 'key', type: String })
+  async getProjectMembers(@Param('key') key: string) {
+    return this.jiraService.getProjectMembers(key);
   }
 
-  @Get('projects/:key/config')
-  @ApiOperation({
-    summary: 'Get per-project sync configuration',
-    description: 'Returns the allowed issue types, trigger statuses, and auto-generate flag for this project.',
-  })
-  @ApiParam({ name: 'key', type: String, example: 'TES' })
-  @ApiResponse({ status: 200, description: 'Project sync config', type: ProjectConfigResponseDto })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
-  @ApiResponse({ status: 404, description: 'Project not found' })
-  async getProjectConfig(@Param('key') key: string) {
-    return this.jiraService.getProjectConfig(key);
-  }
-
-  @Put('projects/:key/config')
+  @Post('projects/:key/members')
   @Roles('admin')
-  @ApiOperation({
-    summary: 'Save per-project sync configuration',
-    description: 'Admin-only. Sets the allowed issue types, trigger statuses, and auto-generate flag for this project. Empty arrays mean "all allowed".',
-  })
-  @ApiParam({ name: 'key', type: String, example: 'TES' })
-  @ApiBody({ type: SaveProjectConfigDto })
-  @ApiResponse({ status: 200, description: 'Config saved', type: ProjectConfigResponseDto })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
-  @ApiResponse({ status: 403, description: 'Admin required' })
-  @ApiResponse({ status: 404, description: 'Project not found' })
-  async saveProjectConfig(
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Add a user to a project' })
+  @ApiParam({ name: 'key', type: String })
+  @ApiBody({ schema: { example: { userId: 'uuid' } } })
+  async addProjectMember(
     @Param('key') key: string,
-    @Body() dto: SaveProjectConfigDto,
+    @Body() body: { userId: string },
+    @CurrentUser('sub') adminId: string,
   ) {
-    return this.jiraService.saveProjectConfig(key, dto);
+    await this.jiraService.addProjectMember(key, body.userId, adminId);
   }
 
-  @Post('projects/:key/sync')
-  @Roles('admin', 'qa_lead')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Sync a single Jira project',
-    description: 'Triggers an immediate sync for the specified project only, applying its per-project sync rules.',
-  })
-  @ApiParam({ name: 'key', type: String, example: 'TES' })
-  @ApiResponse({ status: 200, description: 'Sync result', schema: { example: { synced: 5 } } })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
-  @ApiResponse({ status: 403, description: 'Admin or qa_lead required' })
-  @ApiResponse({ status: 404, description: 'Project not found' })
-  async syncProject(
-    @Param('key') key: string,
-    @CurrentUser('sub') userId: string,
-    @CurrentUser('role') userRole: string,
-  ) {
-    return this.jiraService.syncProject(key, userId, userRole);
+  @Delete('projects/:key/members/:userId')
+  @Roles('admin')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove a user from a project' })
+  @ApiParam({ name: 'key', type: String })
+  @ApiParam({ name: 'userId', type: String })
+  async removeProjectMember(@Param('key') key: string, @Param('userId') userId: string) {
+    await this.jiraService.removeProjectMember(key, userId);
   }
 
   // ─── Validation ────────────────────────────────────────────

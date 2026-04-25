@@ -51,11 +51,17 @@ export const endpoints = {
     projectMeta: (key: string) => `/jira/projects/${key}/meta`,
     projectConfig: (key: string) => `/jira/projects/${key}/config`,
     projectSync: (key: string) => `/jira/projects/${key}/sync`,
-    sync: '/jira/sync',
+    projectMembers: (key: string) => `/jira/projects/${key}/members`,
+    projectMember: (key: string, userId: string) => `/jira/projects/${key}/members/${userId}`,
+    sync: '/jira/projects/sync',
     webhook: '/jira/webhook',
     webhooks: '/jira/webhooks',
     webhookDetail: (id: string) => `/jira/webhooks/${id}`,
     validateToken: '/jira/validate-token',
+    ticketReview: (id: string) => `/jira/tickets/${id}/review`,
+    ticketCancel: (id: string) => `/jira/tickets/${id}/cancel`,
+    ticketReprocess: (id: string) => `/jira/tickets/${id}/reprocess`,
+    ticketRequeue: (id: string) => `/jira/tickets/${id}/requeue`,
   },
 
   // Test Cases
@@ -134,9 +140,13 @@ export const endpoints = {
     budgetUsage: '/settings/budget/usage',
     llmConfig: '/settings/llm',
     llmTestConnection: '/settings/llm/test-connection',
+    llmTestWorkflow: '/settings/llm/test-workflow',
+    llmProviderStatuses: '/settings/llm/provider-statuses',
     llmReset: '/settings/llm/reset',
     featureFlags: '/settings/feature-flags',
     featureFlagsReset: '/settings/feature-flags/reset',
+    jiraWorkspace: '/settings/jira',
+    jiraWorkspaceTest: '/settings/jira/test-connection',
   },
 
   // Requirement Scoring

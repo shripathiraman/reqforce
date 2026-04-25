@@ -31,22 +31,22 @@ export function UsersToolbar({
   onMoreFiltersClick,
 }: UsersToolbarProps) {
   return (
-    <div className="bg-white border border-neutral-200 rounded-xl p-4 mb-6 shadow-sm">
+    <div className="bg-card border border-border rounded-xl p-4 mb-6 shadow-sm">
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         {/* Search input */}
         <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400 pointer-events-none" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
           <Input
             placeholder="Search by name or email..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-10 h-10 border-neutral-200 text-sm bg-white rounded-lg hover:border-neutral-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all outline-none"
+            className="pl-10 h-10 border-border text-sm bg-background rounded-lg hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all outline-none"
           />
         </div>
 
         {/* Role filter */}
         <Select value={selectedRole} onValueChange={(value) => onRoleChange(value as UserRole | 'all')}>
-          <SelectTrigger className="w-full sm:w-40 h-10 border-neutral-200 text-sm rounded-lg hover:border-neutral-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all outline-none">
+          <SelectTrigger className="w-full sm:w-40 h-10 border-border text-sm rounded-lg hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all outline-none">
             <SelectValue placeholder="Filter by role" />
           </SelectTrigger>
           <SelectContent>
@@ -60,7 +60,7 @@ export function UsersToolbar({
 
         {/* Status filter */}
         <Select value={selectedStatus} onValueChange={(value) => onStatusChange(value as 'all' | UserStatus)}>
-          <SelectTrigger className="w-full sm:w-40 h-10 border-neutral-200 text-sm rounded-lg hover:border-neutral-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all outline-none">
+          <SelectTrigger className="w-full sm:w-40 h-10 border-border text-sm rounded-lg hover:border-primary/50 focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all outline-none">
             <SelectValue placeholder="Filter by status" />
           </SelectTrigger>
           <SelectContent>
@@ -78,7 +78,7 @@ export function UsersToolbar({
             variant="ghost"
             size="sm"
             onClick={onMoreFiltersClick}
-            className="text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted"
           >
             <Filter className="h-4 w-4 mr-2" />
             More

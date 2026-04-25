@@ -16,7 +16,7 @@ export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
   /**
-   * GET /api/v1/health — Full health check
+   * GET /health — Full health check
    */
   @Public()
   @Get()
@@ -27,7 +27,7 @@ export class HealthController {
   }
 
   /**
-   * GET /api/v1/health/live — Liveness probe (k8s)
+   * GET /health/live — Liveness probe (k8s)
    */
   @Public()
   @Get('live')
@@ -38,7 +38,7 @@ export class HealthController {
   }
 
   /**
-   * GET /api/v1/health/ready — Readiness probe (k8s)
+   * GET /health/ready — Readiness probe (k8s)
    */
   @Public()
   @Get('ready')

@@ -32,6 +32,7 @@ export interface LLMResponse {
   model: string;
   latencyMs: number;
   provider: string;
+  costEuro?: number;
 }
 
 export interface ModelInfo {
@@ -49,6 +50,7 @@ export interface ParsedResponse<T = any> {
     inputTokens: number;
     outputTokens: number;
   };
+  costEuro?: number;
 }
 
 export interface ILLMProvider {

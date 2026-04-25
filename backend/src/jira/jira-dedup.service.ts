@@ -1,16 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JiraTicket, JiraTicketStatus } from './entities/jira-ticket.entity';
 
-/**
- * Jira Deduplication Service
- *
- * Checks each incoming ticket against PostgreSQL (per backend.md Section 4.1, Step 3):
- *   - New ticket → insert with status "new"
- *   - Updated ticket → update fields, set status "updated"
- *   - Unchanged ticket → skip
- */
 export interface DeduplicationResult {
   newTickets: JiraTicket[];
   updatedTickets: JiraTicket[];
@@ -26,9 +18,6 @@ export class JiraDedupService {
     private readonly ticketRepository: Repository<JiraTicket>,
   ) {}
 
-  /**
-   * Process a batch of raw Jira issues and deduplicate against DB.
-   */
   async deduplicate(
     rawIssues: any[],
     projectId: string,
@@ -42,12 +31,9 @@ export class JiraDedupService {
       const jiraKey = issue.key;
       const jiraId = issue.id;
 
-      const existing = await this.ticketRepository.findOne({
-        where: { jiraKey },
-      });
+      const existing = await this.ticketRepository.findOne({ where: { jiraKey } });
 
       if (!existing) {
-        // New ticket
         const extracted = this.extractFields(issue);
         const ticket = this.ticketRepository.create({
           jiraKey,
@@ -63,22 +49,24 @@ export class JiraDedupService {
           storyPoints: extracted.storyPoints,
           labels: extracted.labels,
           module: extracted.module,
+          acceptanceCriteria: extracted.acceptanceCriteria,
           customFields: extracted.customFields,
           rawContent: issue,
-          status: JiraTicketStatus.NEW,
+          status: JiraTicketStatus.READY_FOR_PARSING,
           fetchedAt: new Date(),
           fetchedBy,
+          parseRetryCount: 0,
+          scoreRetryCount: 0,
         });
 
         const saved = await this.ticketRepository.save(ticket);
         newTickets.push(saved);
-
         this.logger.debug(`New ticket: ${jiraKey}`);
       } else {
-        // Check if content has changed
-        const hasChanged = this.hasContentChanged(existing, issue);
+        const isContentChange = this.hasContentFieldChanged(existing, issue);
+        const isMetadataChange = this.hasMetadataChanged(existing, issue);
 
-        if (hasChanged) {
+        if (isContentChange) {
           const extracted = this.extractFields(issue);
           existing.summary = issue.fields?.summary || existing.summary;
           existing.description = issue.fields?.description || existing.description;
@@ -90,23 +78,43 @@ export class JiraDedupService {
           existing.storyPoints = extracted.storyPoints;
           existing.labels = extracted.labels;
           existing.module = extracted.module ?? existing.module;
+          existing.acceptanceCriteria = extracted.acceptanceCriteria ?? existing.acceptanceCriteria;
           existing.customFields = extracted.customFields;
           existing.rawContent = issue;
           existing.fetchedAt = new Date();
           existing.fetchedBy = fetchedBy;
 
-          // Only reset status if ticket isn't already in generation/completed
-          if (
-            existing.status !== JiraTicketStatus.GENERATING &&
-            existing.status !== JiraTicketStatus.COMPLETED
-          ) {
-            existing.status = JiraTicketStatus.UPDATED;
+          // Only reset parse state if ticket is not actively generating
+          if (existing.status !== JiraTicketStatus.GENERATING) {
+            existing.parsedFields = null;
+            existing.requirementScore = null;
+            existing.requirementScorePct = null;
+            existing.requirementEvaluation = null;
+            existing.parseRetryCount = 0;
+            existing.scoreRetryCount = 0;
+            existing.contentChangedAt = new Date();
+            existing.status = JiraTicketStatus.READY_FOR_PARSING;
           }
+          // If GENERATING: fields updated silently, status untouched
 
           const saved = await this.ticketRepository.save(existing);
           updatedTickets.push(saved);
+          this.logger.debug(`Content-changed ticket: ${jiraKey}`);
+        } else if (isMetadataChange) {
+          existing.jiraStatus = issue.fields?.status?.name || existing.jiraStatus;
+          existing.priority = issue.fields?.priority?.name || existing.priority;
+          existing.assignee =
+            issue.fields?.assignee?.displayName ||
+            issue.fields?.assignee?.emailAddress ||
+            existing.assignee;
+          existing.labels = issue.fields?.labels?.length ? issue.fields.labels : existing.labels;
+          existing.fetchedAt = new Date();
+          existing.fetchedBy = fetchedBy;
 
-          this.logger.debug(`Updated ticket: ${jiraKey}`);
+          await this.ticketRepository.save(existing);
+          this.logger.debug(`Metadata-only update: ${jiraKey}`);
+          // Not counted as updatedTickets — no reprocessing needed
+          skippedCount++;
         } else {
           skippedCount++;
         }
@@ -123,9 +131,6 @@ export class JiraDedupService {
     return { newTickets, updatedTickets, skippedCount };
   }
 
-  /**
-   * Check if a Jira issue has changed compared to the stored version.
-   */
   private extractFields(issue: any) {
     const fields = issue.fields || {};
     const acRaw = fields.customfield_10074 || fields.customfield_10109;
@@ -142,6 +147,7 @@ export class JiraDedupService {
       storyPoints: fields.customfield_10016 != null ? Number(fields.customfield_10016) : null,
       labels: Array.isArray(fields.labels) && fields.labels.length > 0 ? fields.labels : null,
       module: fields.components?.[0]?.name || null,
+      acceptanceCriteria,
       customFields: {
         ...(fields.customfield_10020 ? { sprint: fields.customfield_10020 } : {}),
         ...(acceptanceCriteria ? { acceptanceCriteria } : {}),
@@ -149,21 +155,34 @@ export class JiraDedupService {
     };
   }
 
-  private hasContentChanged(existing: JiraTicket, rawIssue: any): boolean {
+  // Triggers full re-process: title, description, or AC changed
+  private hasContentFieldChanged(existing: JiraTicket, rawIssue: any): boolean {
     const newSummary = rawIssue.fields?.summary || '';
     const newDescription = rawIssue.fields?.description || '';
-    const newStatus = rawIssue.fields?.status?.name || '';
-    const newPriority = rawIssue.fields?.priority?.name || '';
-    const newIssueType = rawIssue.fields?.issuetype?.name || '';
-    const newAssignee = rawIssue.fields?.assignee?.displayName || rawIssue.fields?.assignee?.emailAddress || '';
-    const newLabels = JSON.stringify(rawIssue.fields?.labels || []);
-
+    const acRaw = rawIssue.fields?.customfield_10074 || rawIssue.fields?.customfield_10109;
+    const newAC = JSON.stringify(
+      Array.isArray(acRaw) ? acRaw : acRaw ? [acRaw] : [],
+    );
+    const existingAC = JSON.stringify(existing.acceptanceCriteria || []);
     return (
       existing.summary !== newSummary ||
       existing.description !== newDescription ||
+      existingAC !== newAC
+    );
+  }
+
+  // Metadata only — no re-process
+  private hasMetadataChanged(existing: JiraTicket, rawIssue: any): boolean {
+    const newStatus = rawIssue.fields?.status?.name || '';
+    const newPriority = rawIssue.fields?.priority?.name || '';
+    const newAssignee =
+      rawIssue.fields?.assignee?.displayName ||
+      rawIssue.fields?.assignee?.emailAddress ||
+      '';
+    const newLabels = JSON.stringify(rawIssue.fields?.labels || []);
+    return (
       existing.jiraStatus !== newStatus ||
       (existing.priority || '') !== newPriority ||
-      (existing.issueType || '') !== newIssueType ||
       (existing.assignee || '') !== newAssignee ||
       JSON.stringify(existing.labels || []) !== newLabels
     );

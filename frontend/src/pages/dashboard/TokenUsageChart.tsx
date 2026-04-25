@@ -8,9 +8,10 @@ interface TokenUsageChartProps {
   data: TokenUsageData[];
   isLoading?: boolean;
   isError?: boolean;
+  className?: string;
 }
 
-export function TokenUsageChart({ data, isLoading, isError }: TokenUsageChartProps) {
+export function TokenUsageChart({ data, isLoading, isError, className }: TokenUsageChartProps) {
   return (
     <WidgetShell
       title="Token Usage Trend"
@@ -18,6 +19,7 @@ export function TokenUsageChart({ data, isLoading, isError }: TokenUsageChartPro
       isLoading={isLoading}
       isError={isError}
       errorMessage="Failed to load token usage data"
+      className={className}
     >
       {data.length === 0 ? (
         <EmptyState
@@ -26,7 +28,7 @@ export function TokenUsageChart({ data, isLoading, isError }: TokenUsageChartPro
           description="Token usage will appear here once LLM calls are made."
         />
       ) : (
-        <div className="h-[260px]">
+        <div className="flex-1 min-h-[260px]">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
               <defs>

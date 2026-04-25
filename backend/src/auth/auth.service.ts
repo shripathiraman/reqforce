@@ -113,9 +113,10 @@ export class AuthService {
     // If the user must change their password, signal the client without issuing
     // full session tokens — they must complete the change-password flow first.
     if (user.mustChangePassword) {
+      const changePasswordToken = await this.generateChangePasswordToken(user);
       return {
         mustChangePassword: true,
-        userId: user.id,
+        changePasswordToken,
       };
     }
 
@@ -132,20 +133,32 @@ export class AuthService {
 
   /**
    * Change password for a user who must reset on first login.
-   * Validates current password, sets new password, clears the flag,
-   * then issues normal access + refresh tokens.
+   * Validates the scoped change-password JWT, validates current password,
+   * sets new password, clears the flag, then issues normal session tokens.
    */
-  async changePassword(userId: string, currentPassword: string, newPassword: string) {
-    const user = await this.usersService.findById(userId);
-    const fullUser = await this.usersService.findByEmail(user.email);
+  async changePassword(changePasswordToken: string, currentPassword: string, newPassword: string) {
+    let userId: string;
+    try {
+      const payload = await this.jwtService.verifyAsync(changePasswordToken, {
+        secret: this.configService.get<string>('jwt.secret'),
+      });
+      if (payload.purpose !== 'change-password') {
+        throw new Error('Wrong token purpose');
+      }
+      userId = payload.sub;
+    } catch {
+      throw new UnauthorizedException('Invalid or expired change-password token');
+    }
 
-    if (!fullUser) {
+    const user = await this.usersService.findById(userId);
+
+    if (!user) {
       throw new UnauthorizedException('Invalid request');
     }
 
     const isValid = await this.usersService.validatePassword(
       currentPassword,
-      fullUser.passwordHash,
+      user.passwordHash,
     );
 
     if (!isValid) {
@@ -158,9 +171,8 @@ export class AuthService {
 
     await this.usersService.updatePassword(userId, newPassword);
 
-    // Fetch updated user to build tokens
     const updatedUser = await this.usersService.findById(userId);
-    const tokens = await this.generateTokens(fullUser);
+    const tokens = await this.generateTokens(updatedUser);
     await this.usersService.updateRefreshToken(userId, tokens.refreshToken);
 
     this.logger.log(`Password changed for user: ${userId}`);
@@ -256,6 +268,13 @@ export class AuthService {
 
   // ─── Private Helpers ───────────────────────────────────────
 
+  private async generateChangePasswordToken(user: User): Promise<string> {
+    return this.jwtService.signAsync(
+      { sub: user.id, purpose: 'change-password' },
+      { expiresIn: 600 }, // 10 minutes
+    );
+  }
+
   /**
    * Generate JWT access and refresh tokens.
    */
@@ -295,6 +314,7 @@ export class AuthService {
     try {
       await this.auditService.log({
         userId: user.id,
+        userName: user.name,
         userRole: user.role,
         actionType: AuditActionType.LOGIN,
         entityType: AuditEntityType.USER,

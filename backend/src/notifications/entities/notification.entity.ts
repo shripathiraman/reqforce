@@ -19,6 +19,10 @@ export enum NotificationType {
   EXPORT_READY = 'export_ready',
   TEST_CASE_APPROVED = 'test_case_approved',
   TEST_CASE_REJECTED = 'test_case_rejected',
+  PARSING_FAILED = 'parsing_failed',
+  SCORING_FAILED = 'scoring_failed',
+  REVIEW_REQUIRED = 'review_required',
+  TICKET_REJECTED = 'ticket_rejected',
 }
 
 @Entity('notifications')

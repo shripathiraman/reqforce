@@ -10,10 +10,10 @@ import type { User } from '@/types/user.types';
 
 function RoleBadge({ role }: { role: string }) {
   const styles: Record<string, { bg: string; text: string }> = {
-    admin: { bg: 'bg-cyan-50', text: 'text-cyan-700' },
-    qa_lead: { bg: 'bg-purple-50', text: 'text-purple-700' },
-    qa_tester: { bg: 'bg-blue-50', text: 'text-blue-700' },
-    viewer: { bg: 'bg-neutral-100', text: 'text-neutral-700' },
+    admin: { bg: 'bg-cyan-50 dark:bg-cyan-900/20', text: 'text-cyan-700 dark:text-cyan-400' },
+    qa_lead: { bg: 'bg-purple-50 dark:bg-purple-900/20', text: 'text-purple-700 dark:text-purple-400' },
+    qa_tester: { bg: 'bg-blue-50 dark:bg-blue-900/20', text: 'text-blue-700 dark:text-blue-400' },
+    viewer: { bg: 'bg-neutral-100 dark:bg-neutral-800', text: 'text-neutral-700 dark:text-neutral-300' },
   };
   const s = styles[role] || styles.viewer;
   const label = role.replace('_', ' ').replace(/^\w/, (c) => c.toUpperCase());
@@ -27,11 +27,11 @@ function RoleBadge({ role }: { role: string }) {
 function StatusBadge({ status }: { status?: string }) {
   if (!status) return null;
   const styles: Record<string, { bg: string; text: string; dot: string }> = {
-    active: { bg: 'bg-white', text: 'text-neutral-700', dot: 'bg-emerald-500' },
-    inactive: { bg: 'bg-white', text: 'text-neutral-700', dot: 'bg-neutral-400' },
-    pending: { bg: 'bg-amber-50', text: 'text-amber-700', dot: 'bg-amber-500' },
-    suspended: { bg: 'bg-rose-50', text: 'text-rose-700', dot: 'bg-rose-500' },
-    deleted: { bg: 'bg-red-50', text: 'text-red-700', dot: 'bg-red-500' },
+    active: { bg: 'bg-white dark:bg-neutral-800', text: 'text-neutral-700 dark:text-neutral-200', dot: 'bg-emerald-500' },
+    inactive: { bg: 'bg-white dark:bg-neutral-800', text: 'text-neutral-700 dark:text-neutral-200', dot: 'bg-neutral-400' },
+    pending: { bg: 'bg-amber-50 dark:bg-amber-900/20', text: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
+    suspended: { bg: 'bg-rose-50 dark:bg-rose-900/20', text: 'text-rose-700 dark:text-rose-400', dot: 'bg-rose-500' },
+    deleted: { bg: 'bg-red-50 dark:bg-red-900/20', text: 'text-red-700 dark:text-red-400', dot: 'bg-red-500' },
   };
   const s = styles[status] || styles.inactive;
   return (
@@ -83,43 +83,43 @@ function RowActionMenu({ user, onAction }: { user: User; onAction: (user: User, 
     <div className="relative flex justify-end">
       <Button ref={buttonRef} variant="ghost" size="icon" onClick={handleToggle}
         aria-label={`Actions for ${user.name}`}
-        className="h-8 w-8 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100">
+        className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted">
         <MoreVertical className="h-4 w-4" />
       </Button>
       {open && ReactDOM.createPortal(
         <div ref={menuRef} style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, zIndex: 9999 }}
-          className="bg-white border border-neutral-200 rounded-lg shadow-xl min-w-[200px] py-1 animate-in fade-in-0 zoom-in-95 duration-100">
-          <button onClick={action('view')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors">
-            <Eye className="h-4 w-4 text-neutral-500" /> View Details
+          className="bg-popover border border-border rounded-lg shadow-xl min-w-[200px] py-1 animate-in fade-in-0 zoom-in-95 duration-100">
+          <button onClick={action('view')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors">
+            <Eye className="h-4 w-4 text-muted-foreground" /> View Details
           </button>
-          <button onClick={action('edit')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors">
-            <Pencil className="h-4 w-4 text-neutral-500" /> Edit User
+          <button onClick={action('edit')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors">
+            <Pencil className="h-4 w-4 text-muted-foreground" /> Edit User
           </button>
-          <button onClick={action('reset-password')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors">
-            <KeyRound className="h-4 w-4 text-neutral-500" /> Reset Password
+          <button onClick={action('reset-password')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors">
+            <KeyRound className="h-4 w-4 text-muted-foreground" /> Reset Password
           </button>
-          <hr className="my-1 border-neutral-200" />
+          <hr className="my-1 border-border" />
           {user.status === 'pending' && (
-            <button onClick={action('activate')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors">
+            <button onClick={action('activate')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors">
               <CheckCircle className="h-4 w-4 text-emerald-500" /> Activate
             </button>
           )}
           {user.status === 'active' && (
             <>
-              <button onClick={action('deactivate')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors">
-                <Ban className="h-4 w-4 text-neutral-500" /> Deactivate
+              <button onClick={action('deactivate')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors">
+                <Ban className="h-4 w-4 text-muted-foreground" /> Deactivate
               </button>
-              <button onClick={action('suspend')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-amber-600 hover:bg-amber-50 transition-colors">
+              <button onClick={action('suspend')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-amber-600 hover:bg-amber-500/10 transition-colors">
                 <ShieldAlert className="h-4 w-4 text-amber-500" /> Suspend
               </button>
             </>
           )}
           {(user.status === 'inactive' || user.status === 'suspended') && (
-            <button onClick={action('reactivate')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors">
+            <button onClick={action('reactivate')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors">
               <RotateCcw className="h-4 w-4 text-blue-500" /> Reactivate
             </button>
           )}
-          <button onClick={action('delete')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors">
+          <button onClick={action('delete')} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-500/10 transition-colors">
             <Trash2 className="h-4 w-4 text-red-500" /> Delete User
           </button>
         </div>,
@@ -216,19 +216,19 @@ export function UsersDataSection({
   const columns = React.useMemo(() => buildColumns(onActionClick), [onActionClick]);
 
   if (errorState) {
-    return <div className="bg-white border border-neutral-200 rounded-xl p-8 shadow-sm">{errorState}</div>;
+    return <div className="bg-card border border-border rounded-xl p-8 shadow-sm">{errorState}</div>;
   }
 
   if (isLoading && loadingState) {
-    return <div className="bg-white border border-neutral-200 rounded-xl p-8 shadow-sm">{loadingState}</div>;
+    return <div className="bg-card border border-border rounded-xl p-8 shadow-sm">{loadingState}</div>;
   }
 
   if (users.length === 0 && !isLoading && emptyState) {
-    return <div className="bg-white border border-neutral-200 rounded-xl p-8 shadow-sm">{emptyState}</div>;
+    return <div className="bg-card border border-border rounded-xl p-8 shadow-sm">{emptyState}</div>;
   }
 
   return (
-    <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden shadow-sm">
+    <div className="bg-card border border-border rounded-xl overflow-hidden shadow-sm">
       {/* Desktop — DataTable handles pagination + sorting */}
       <div className="hidden lg:block px-2 py-2">
         <DataTable

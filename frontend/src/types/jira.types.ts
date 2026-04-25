@@ -3,13 +3,22 @@
  */
 
 export type JiraTicketStatus =
-  | 'new'
-  | 'updated'
+  | 'ready_for_parsing'
   | 'parsing'
-  | 'ready_for_generation'
+  | 'scoring'
+  | 'review_required'
   | 'generation_queued'
   | 'generating'
+  | 'generated'
+  | 'rejected'
+  | 'needs_fix'
+  | 'cancelled'
+  | 'reprocessing_required'
+  // Legacy
+  | 'new'
+  | 'updated'
   | 'completed'
+  | 'ready_for_generation'
   | 'skipped';
 
 export interface JiraProject {
@@ -20,6 +29,20 @@ export interface JiraProject {
   pollingEnabled: boolean;
   createdAt: string;
   updatedAt?: string;
+  ticketCount?: number;
+  lastSyncedAt?: string | null;
+}
+
+export interface ProjectMember {
+  userId: string;
+  addedAt: string;
+}
+
+export interface JiraWorkspaceConfig {
+  jiraBaseUrl: string;
+  serviceAccountEmail: string;
+  serviceAccountToken: string;
+  isConfigured: boolean;
 }
 
 export interface RequirementDimensionScore {
@@ -78,6 +101,11 @@ export interface JiraTicket {
   requirementScoreLabel?: RequirementScoreLabel;
   requirementScoredAt?: string | null;
   requirementEvaluation?: RequirementEvaluation | null;
+  parseRetryCount?: number;
+  scoreRetryCount?: number;
+  lastError?: string | null;
+  contentChangedAt?: string | null;
+  parsedAt?: string | null;
 }
 
 export interface JiraComment {
@@ -166,17 +194,21 @@ export interface UpdateProjectPayload {
 }
 
 export interface JiraProjectConfig {
+  id: string;
   projectKey: string;
   allowedIssueTypes: string[];
   triggerStatuses: string[];
-  autoGenerate: boolean;
-  updatedAt?: string;
+  syncMode: 'auto' | 'manual';
+  fieldsToExtract: string[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface SaveProjectConfigPayload {
-  allowedIssueTypes?: string[];
-  triggerStatuses?: string[];
-  autoGenerate?: boolean;
+  issueTypes?: string[];
+  statusTriggers?: string[];
+  syncMode?: 'auto' | 'manual';
+  fieldsToExtract?: string[];
 }
 
 export interface JiraProjectMetaIssueType {

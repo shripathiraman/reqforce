@@ -54,7 +54,7 @@ export class OpenAIProvider extends BaseLlmProvider {
           { role: 'system', content: options.systemPrompt },
           { role: 'user', content: prompt },
         ],
-        max_tokens: options.maxTokens,
+        max_completion_tokens: options.maxTokens,
         temperature: options.temperature,
         response_format: options.responseFormat === 'json'
           ? { type: 'json_object' }

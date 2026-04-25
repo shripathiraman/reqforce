@@ -17,6 +17,7 @@ import {
  */
 export interface AuditEntry {
   userId: string;
+  userName: string;
   userRole: string;
   actionType: AuditActionType;
   entityType: AuditEntityType;
@@ -57,6 +58,7 @@ export class AuditService {
   async log(entry: AuditEntry): Promise<AuditLog> {
     const auditLog = this.auditLogRepository.create({
       userId: entry.userId,
+      userName: entry.userName,
       userRole: entry.userRole,
       actionType: entry.actionType,
       entityType: entry.entityType,

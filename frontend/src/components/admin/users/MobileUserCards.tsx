@@ -14,10 +14,10 @@ interface MobileUserCardsProps {
 
 function RoleBadge({ role }: { role: string }) {
   const roleStyles: Record<string, { bg: string; text: string }> = {
-    admin: { bg: 'bg-cyan-50', text: 'text-cyan-700' },
-    qa_lead: { bg: 'bg-purple-50', text: 'text-purple-700' },
-    qa_tester: { bg: 'bg-blue-50', text: 'text-blue-700' },
-    viewer: { bg: 'bg-neutral-100', text: 'text-neutral-700' },
+    admin: { bg: 'bg-cyan-50 dark:bg-cyan-900/20', text: 'text-cyan-700 dark:text-cyan-400' },
+    qa_lead: { bg: 'bg-purple-50 dark:bg-purple-900/20', text: 'text-purple-700 dark:text-purple-400' },
+    qa_tester: { bg: 'bg-blue-50 dark:bg-blue-900/20', text: 'text-blue-700 dark:text-blue-400' },
+    viewer: { bg: 'bg-neutral-100 dark:bg-neutral-800', text: 'text-neutral-700 dark:text-neutral-300' },
   };
 
   const style = roleStyles[role] || roleStyles.viewer;
@@ -34,11 +34,11 @@ function StatusBadge({ status }: { status?: string }) {
   if (!status) return null;
 
   const statusStyles: Record<string, { bg: string; text: string; dot: string }> = {
-    active: { bg: 'bg-white', text: 'text-neutral-700', dot: 'bg-emerald-500' },
-    inactive: { bg: 'bg-white', text: 'text-neutral-700', dot: 'bg-neutral-400' },
-    pending: { bg: 'bg-amber-50', text: 'text-amber-700', dot: 'bg-amber-500' },
-    suspended: { bg: 'bg-rose-50', text: 'text-rose-700', dot: 'bg-rose-500' },
-    deleted: { bg: 'bg-red-50', text: 'text-red-700', dot: 'bg-red-500' },
+    active: { bg: 'bg-background', text: 'text-foreground', dot: 'bg-emerald-500' },
+    inactive: { bg: 'bg-background', text: 'text-foreground', dot: 'bg-neutral-400' },
+    pending: { bg: 'bg-amber-50 dark:bg-amber-900/20', text: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500' },
+    suspended: { bg: 'bg-rose-50 dark:bg-rose-900/20', text: 'text-rose-700 dark:text-rose-400', dot: 'bg-rose-500' },
+    deleted: { bg: 'bg-red-50 dark:bg-red-900/20', text: 'text-red-700 dark:text-red-400', dot: 'bg-red-500' },
   };
 
   const style = statusStyles[status] || statusStyles.inactive;
@@ -109,7 +109,7 @@ function CardActionMenu({
         size="icon"
         onClick={handleToggle}
         aria-label={`Actions for ${user.name}`}
-        className="h-8 w-8 text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 focus:outline focus:outline-2 focus:outline-blue-500 focus:outline-offset-0 active:scale-95 transition-all"
+        className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted focus:outline focus:outline-2 focus:outline-primary focus:outline-offset-0 active:scale-95 transition-all"
       >
         <MoreVertical className="h-4 w-4" />
       </Button>
@@ -118,7 +118,7 @@ function CardActionMenu({
         <div
           ref={menuRef}
           style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, zIndex: 9999 }}
-          className="bg-white border border-neutral-200 rounded-lg shadow-xl min-w-[200px] py-1 animate-in fade-in-0 zoom-in-95 duration-100"
+          className="bg-popover border border-border rounded-lg shadow-xl min-w-[200px] py-1 animate-in fade-in-0 zoom-in-95 duration-100"
         >
           <button
             onClick={(e) => {
@@ -126,9 +126,9 @@ function CardActionMenu({
               onAction(user, 'view');
               setOpen(false);
             }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
+            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors"
           >
-            <Eye className="h-4 w-4 text-neutral-500" />
+            <Eye className="h-4 w-4 text-muted-foreground" />
             View Details
           </button>
           <button
@@ -137,9 +137,9 @@ function CardActionMenu({
               onAction(user, 'edit');
               setOpen(false);
             }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
+            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors"
           >
-            <Pencil className="h-4 w-4 text-neutral-500" />
+            <Pencil className="h-4 w-4 text-muted-foreground" />
             Edit User
           </button>
           <button
@@ -148,12 +148,12 @@ function CardActionMenu({
               onAction(user, 'reset-password');
               setOpen(false);
             }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
+            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors"
           >
-            <KeyRound className="h-4 w-4 text-neutral-500" />
+            <KeyRound className="h-4 w-4 text-muted-foreground" />
             Reset Password
           </button>
-          <hr className="my-1 border-neutral-200" />
+          <hr className="my-1 border-border" />
           {user.status === 'pending' && (
             <button
               onClick={(e) => {
@@ -161,7 +161,7 @@ function CardActionMenu({
                 onAction(user, 'activate');
                 setOpen(false);
               }}
-              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors"
             >
               <CheckCircle className="h-4 w-4 text-emerald-500" />
               Activate
@@ -175,9 +175,9 @@ function CardActionMenu({
                   onAction(user, 'deactivate');
                   setOpen(false);
                 }}
-                className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
+                className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors"
               >
-                <Ban className="h-4 w-4 text-neutral-500" />
+                <Ban className="h-4 w-4 text-muted-foreground" />
                 Deactivate
               </button>
               <button
@@ -186,7 +186,7 @@ function CardActionMenu({
                   onAction(user, 'suspend');
                   setOpen(false);
                 }}
-                className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-amber-600 hover:bg-amber-50 transition-colors"
+                className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-amber-600 hover:bg-amber-500/10 transition-colors"
               >
                 <ShieldAlert className="h-4 w-4 text-amber-500" />
                 Suspend
@@ -200,7 +200,7 @@ function CardActionMenu({
                 onAction(user, 'reactivate');
                 setOpen(false);
               }}
-              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-neutral-700 hover:bg-neutral-50 transition-colors"
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-popover-foreground hover:bg-muted transition-colors"
             >
               <RotateCcw className="h-4 w-4 text-blue-500" />
               Reactivate
@@ -212,7 +212,7 @@ function CardActionMenu({
               onAction(user, 'delete');
               setOpen(false);
             }}
-            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
+            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-500/10 transition-colors"
           >
             <Trash2 className="h-4 w-4 text-red-500" />
             Delete User
@@ -235,7 +235,7 @@ export function MobileUserCards({
         <div
           key={user.id}
           onClick={() => onCardClick(user)}
-          className="bg-white border border-neutral-200 rounded-xl p-5 cursor-pointer hover:border-neutral-300 hover:shadow-sm focus:outline focus:outline-2 focus:outline-blue-500 focus:outline-offset-0 transition-all"
+          className="bg-card border border-border rounded-xl p-5 cursor-pointer hover:border-primary/50 hover:shadow-sm focus:outline focus:outline-2 focus:outline-primary focus:outline-offset-0 transition-all"
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -255,10 +255,10 @@ export function MobileUserCards({
               );
             })()}
             <div className="flex-1 min-w-0">
-              <p className="font-medium text-neutral-900 text-sm">
+              <p className="font-medium text-foreground text-sm">
                 {user.name || 'Unknown User'}
               </p>
-              <p className="text-xs text-neutral-500 truncate">{user.email}</p>
+              <p className="text-xs text-muted-foreground truncate">{user.email}</p>
             </div>
             <CardActionMenu user={user} onAction={onActionClick} />
           </div>
@@ -270,7 +270,7 @@ export function MobileUserCards({
           </div>
 
           {/* Bottom row: timestamps */}
-          <div className="flex justify-between text-xs text-neutral-500 border-t border-neutral-100 pt-3">
+          <div className="flex justify-between text-xs text-muted-foreground border-t border-border pt-3">
             <span>
               Created:{' '}
               {user.createdAt

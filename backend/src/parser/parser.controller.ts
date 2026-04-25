@@ -28,7 +28,7 @@ import { AuditInterceptor } from '../audit/audit.interceptor';
  * REST endpoints for requirement parsing (Step 4 of the workflow).
  */
 @ApiTags('parser')
-@ApiBearerAuth()
+@ApiBearerAuth('bearer')
 @Controller('parser')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UseInterceptors(AuditInterceptor)

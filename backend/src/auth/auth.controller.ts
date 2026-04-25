@@ -146,6 +146,6 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Password changed, returns session tokens' })
   @ApiResponse({ status: 400, description: 'Current password incorrect or new password same as current' })
   async changePassword(@Body() dto: ChangePasswordDto) {
-    return this.authService.changePassword(dto.userId, dto.currentPassword, dto.newPassword);
+    return this.authService.changePassword(dto.changePasswordToken, dto.currentPassword, dto.newPassword);
   }
 }

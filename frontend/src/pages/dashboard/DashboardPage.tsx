@@ -33,10 +33,20 @@ export function DashboardPage() {
           {/* Row 2: Token Usage (3/5) + Queue Health (2/5) */}
           <div className="grid gap-4 lg:grid-cols-5">
             <div className="lg:col-span-3">
-              <TokenUsageChart data={tokenUsage ?? []} isLoading={tokenLoading} isError={tokenError} />
+              <TokenUsageChart 
+                data={tokenUsage ?? []} 
+                isLoading={tokenLoading} 
+                isError={tokenError} 
+                className="h-full"
+              />
             </div>
             <div className="lg:col-span-2">
-              <QueueHealthWidget data={queueHealth} isLoading={queueLoading} isError={queueError} />
+              <QueueHealthWidget 
+                data={queueHealth} 
+                isLoading={queueLoading} 
+                isError={queueError} 
+                className="h-full"
+              />
             </div>
           </div>
 
