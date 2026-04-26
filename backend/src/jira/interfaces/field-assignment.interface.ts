@@ -5,6 +5,7 @@ export type FieldRole = (typeof FIELD_ROLES)[number];
 export interface FieldAssignment {
   id: string;
   role: FieldRole;
+  mapTo?: string;
 }
 
 /** Handles legacy string[] stored in DB before role assignment was introduced. */

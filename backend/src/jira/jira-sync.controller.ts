@@ -3,7 +3,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiParam, ApiBody } 
 import { JiraSyncService } from './jira-sync.service';
 import { SyncJiraDto } from './dto/sync-jira.dto';
 import { ProjectConfigResponseDto, ProjectMetaResponseDto } from './dto/project-config.dto';
-import { UpdateJiraSyncConfigDto } from './dto/update-jira-sync-config.dto';
+import { UpdateJiraSyncConfigDto, FieldAssignmentDto } from './dto/update-jira-sync-config.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -35,6 +35,7 @@ export class JiraSyncController {
   }
 
   @Post(':key/prompt-preview')
+  @Roles('admin')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Preview the rendered XML prompt for a sample ticket using current (possibly unsaved) field assignments' })
   @ApiParam({ name: 'key', type: String })
@@ -42,7 +43,7 @@ export class JiraSyncController {
   async getPromptPreview(
     @Param('key') key: string,
     @CurrentUser('sub') userId: string,
-    @Body() body: { fieldsToExtract?: Array<{ id: string; role: string }> },
+    @Body() body: { fieldsToExtract?: FieldAssignmentDto[] },
   ) {
     return this.jiraSyncService.getPromptPreview(key, userId, body?.fieldsToExtract);
   }
@@ -57,18 +58,6 @@ export class JiraSyncController {
     return this.jiraSyncService.updateProjectSyncConfig(key, dto);
   }
 
-  @Post(':key/sync')
-  @Roles('admin', 'qa_lead')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Trigger manual sync for a specific project' })
-  @ApiParam({ name: 'key', type: String })
-  @ApiResponse({ status: 200, description: 'Sync triggered' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  @ApiResponse({ status: 403, description: 'Forbidden' })
-  async syncProject(@Param('key') key: string, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
-    return this.jiraSyncService.syncProject(key, userId, userRole);
-  }
-
   @Post('sync')
   @Roles('admin', 'qa_lead')
   @HttpCode(HttpStatus.OK)
@@ -79,5 +68,17 @@ export class JiraSyncController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   async syncTickets(@Body() dto: SyncJiraDto, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
     return this.jiraSyncService.syncTickets(userId, userRole, dto.projectKeys, dto.fullSync);
+  }
+
+  @Post(':key/sync')
+  @Roles('admin', 'qa_lead')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Trigger manual sync for a specific project' })
+  @ApiParam({ name: 'key', type: String })
+  @ApiResponse({ status: 200, description: 'Sync triggered' })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  async syncProject(@Param('key') key: string, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
+    return this.jiraSyncService.syncProject(key, userId, userRole);
   }
 }

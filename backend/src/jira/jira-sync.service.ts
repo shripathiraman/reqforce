@@ -12,8 +12,43 @@ import { NotificationType } from '../notifications/entities/notification.entity'
 import { RequirementScoringService } from '../requirement-scoring/requirement-scoring.service';
 import { SettingsService } from '../settings/settings.service';
 import { ProjectConfigResponseDto } from './dto/project-config.dto';
-import { normalizeFieldAssignments } from './interfaces/field-assignment.interface';
-import { PARSER_SYSTEM_PROMPT } from '../parser/parser-prompt.template';
+import { FieldAssignmentDto } from './dto/update-jira-sync-config.dto';
+import {
+  PARSER_SYSTEM_PROMPT,
+  buildParserUserPrompt,
+  buildAcceptanceCriteriaContent,
+  escapeXml,
+  type FieldSection,
+} from '../parser/parser-prompt.template';
+import { ParserService } from '../parser/parser.service';
+
+
+// Excluded system fields that add no value for LLM context
+const EXCLUDED_FIELD_IDS = new Set([
+  'attachment', 'watches', 'votes', 'comment', 'worklog', 'subtasks',
+  'issuelinks', 'timetracking', 'timespent', 'aggregatetimespent',
+  'timeoriginalestimate', 'aggregatetimeoriginalestimate', 'aggregatetimeestimate',
+  'timeestimate', 'progress', 'aggregateprogress', 'workratio',
+  'thumbnail', 'flagged', 'lastViewed', 'created', 'updated',
+  'resolutiondate', 'duedate', 'statuscategorychangedate',
+  'parent', 'subtask', 'issuetype', 'status', 'project',
+  'creator', 'assignee', 'security', 'fixVersions',
+  'versions', 'resolution', 'environment', 'rank',
+]);
+
+// Semantic field IDs handled by the known extraction path in getPromptPreview
+const SEMANTIC_FIELD_IDS = new Set([
+  'description', 'acceptanceCriteria', 'comments', 'priority', 'labels', 'storyPoints', 'sprint', 'summary',
+]);
+
+// Standard fields always available
+const STANDARD_FIELDS = [
+  { id: 'summary', name: 'Summary', custom: false },
+  { id: 'description', name: 'Description', custom: false },
+  { id: 'comments', name: 'Comments', custom: false },
+  { id: 'priority', name: 'Priority', custom: false },
+  { id: 'labels', name: 'Labels', custom: false },
+];
 
 @Injectable()
 export class JiraSyncService {
@@ -32,6 +67,10 @@ export class JiraSyncService {
     @Optional()
     @Inject(forwardRef(() => RequirementScoringService))
     private readonly requirementScoringService: RequirementScoringService | null,
+    @Optional()
+    @Inject(forwardRef(() => ParserService))
+    private readonly parserService: ParserService | null,
+
   ) {}
 
   private async resolveJiraCreds(userId: string): Promise<{ email: string; token: string; jiraBaseUrl: string }> {
@@ -121,12 +160,22 @@ export class JiraSyncService {
 
         this.logger.debug(`Fetched ${issues.length} issues for ${project.projectKey}`);
 
-        const result = await this.dedupService.deduplicate(issues, project.id, userId);
+        const result = await this.dedupService.deduplicate(issues, project, userId, effectiveFullSync);
+
 
         totalSynced += result.newTickets.length + result.updatedTickets.length;
         syncedProjects.push(project.projectKey);
 
-        if (this.requirementScoringService) {
+        // Step 4: Trigger AI Parsing (which leads to Scoring)
+        if (this.parserService) {
+          const toParse = [...result.newTickets, ...result.updatedTickets].map((t) => t.id);
+          if (toParse.length > 0) {
+            this.parserService
+              .enqueueParseForTickets(toParse, userId, userRole)
+              .catch((err) => this.logger.warn(`Parsing enqueue failed: ${err.message}`));
+          }
+        } else if (this.requirementScoringService) {
+          // Fallback if parser is missing: go straight to scoring
           const toScore = [...result.newTickets, ...result.updatedTickets]
             .filter((t) => t.requirementScore === null || t.requirementScore === undefined)
             .map((t) => t.id);
@@ -136,6 +185,7 @@ export class JiraSyncService {
               .catch((err) => this.logger.warn(`Req scoring enqueue failed: ${err.message}`));
           }
         }
+
       } catch (error: any) {
         errors.push({ projectKey: project.projectKey, error: error.message || JSON.stringify(error) });
       }
@@ -206,50 +256,23 @@ export class JiraSyncService {
 
     const statuses = Array.from(statusSet).map((name) => ({ name }));
 
-    // Fields we know how to extract mapped to friendly IDs
-    const KNOWN_FIELDS = [
-      { id: 'summary', name: 'Summary', custom: false },
-      { id: 'description', name: 'Description', custom: false },
-      { id: 'acceptanceCriteria', name: 'Acceptance Criteria', custom: false },
-      { id: 'comments', name: 'Comments', custom: false },
-      { id: 'priority', name: 'Priority', custom: false },
-      { id: 'labels', name: 'Labels', custom: false },
-      { id: 'storyPoints', name: 'Story Points', custom: true },
-      { id: 'sprint', name: 'Sprint', custom: true },
-    ];
 
-    // Excluded system fields that add no value for LLM context
-    const EXCLUDED_FIELD_IDS = new Set([
-      'attachment', 'watches', 'votes', 'comment', 'worklog', 'subtasks',
-      'issuelinks', 'timetracking', 'timespent', 'aggregatetimespent',
-      'timeoriginalestimate', 'aggregatetimeoriginalestimate', 'aggregatetimeestimate',
-      'timeestimate', 'progress', 'aggregateprogress', 'workratio',
-      'thumbnail', 'flagged', 'lastViewed', 'created', 'updated',
-      'resolutiondate', 'duedate', 'statuscategorychangedate',
-      'parent', 'subtask', 'issuetype', 'status', 'project',
-      'creator', 'reporter', 'assignee', 'security', 'fixVersions',
-      'versions', 'resolution', 'environment', 'rank',
-    ]);
+    const standardIds = new Set(STANDARD_FIELDS.map((f) => f.id));
 
-    const knownIds = new Set(KNOWN_FIELDS.map((f) => f.id));
-    const knownNames = new Set(KNOWN_FIELDS.map((f) => f.name.toLowerCase()));
-
-    // Map Jira custom fields we don't already know about
+    // Include ALL Jira custom fields — do NOT hide fields by name
     const jiraCustomFields: { id: string; name: string; custom: boolean }[] = [];
     if (Array.isArray(jiraFields)) {
       for (const f of jiraFields) {
         if (!f.id || !f.name || EXCLUDED_FIELD_IDS.has(f.id)) continue;
-        if (knownIds.has(f.id)) continue;
-        // Deduplicate by name: skip if a KNOWN_FIELD already covers this concept
-        // (e.g. Jira's real customfield_XXXXX for "Acceptance Criteria" vs our synthetic id)
-        if (knownNames.has(f.name.toLowerCase())) continue;
+        if (standardIds.has(f.id)) continue;
         if (f.custom && (f.orderable || f.navigable || f.searchable)) {
           jiraCustomFields.push({ id: f.id, name: f.name, custom: true });
         }
       }
     }
 
-    const fields = [...KNOWN_FIELDS, ...jiraCustomFields];
+    const fields = [...STANDARD_FIELDS, ...jiraCustomFields];
+
 
     return { projectKey: upperKey, issueTypes, statuses, fields };
   }
@@ -257,7 +280,7 @@ export class JiraSyncService {
   async getPromptPreview(
     projectKey: string,
     userId: string,
-    overrideAssignments?: Array<{ id: string; role: string }>,
+    overrideAssignments?: FieldAssignmentDto[],
   ): Promise<{
     xml: string;
     systemPrompt: string;
@@ -283,17 +306,15 @@ export class JiraSyncService {
     jql += ' ORDER BY updated DESC';
 
     const previewFields = ['summary', 'description', 'priority', 'labels', 'customfield_10074', 'customfield_10016', 'customfield_10020', 'comment'];
-    const queryParams = new URLSearchParams();
-    queryParams.append('jql', jql);
-    queryParams.append('maxResults', '1');
-    previewFields.forEach((f) => queryParams.append('fields', f));
 
     let sampleTicketKey: string | null = null;
     let rawFields: Record<string, any> = {};
 
     try {
-      const res = await fetch(`${normalizedUrl}/rest/api/3/search/jql?${queryParams.toString()}`, {
-        headers: { Authorization: authHeader, Accept: 'application/json' },
+      const res = await fetch(`${normalizedUrl}/rest/api/3/search/jql`, {
+        method: 'POST',
+        headers: { Authorization: authHeader, Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jql, maxResults: 1, fields: previewFields }),
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (res.ok) {
@@ -309,8 +330,7 @@ export class JiraSyncService {
     }
 
     // Use override if provided (reflects unsaved UI state), else fall back to saved config
-    const rawAssignments = overrideAssignments ?? (config.fieldsToExtract as any[]) ?? [];
-    const assignments = normalizeFieldAssignments(rawAssignments);
+    const assignments = overrideAssignments ?? (config.fieldsToExtract as FieldAssignmentDto[]) ?? [];
 
     // summary is always emitted at root — remove it from role processing to avoid confusion
     const effectiveAssignments = assignments.filter((a) => a.id !== 'summary');
@@ -327,9 +347,6 @@ export class JiraSyncService {
       excluded: effectiveAssignments.filter((a) => a.role === 'excluded').map((a) => a.id),
     };
 
-    const escXml = (v: string) =>
-      String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
     const extractText = (node: any): string => {
       if (!node) return '';
       if (typeof node === 'string') return node;
@@ -339,8 +356,8 @@ export class JiraSyncService {
       return '';
     };
 
-    const primaryLines: string[] = [];
-    const contextLines: string[] = [];
+    const primaryFields: FieldSection[] = [];
+    const contextFields: FieldSection[] = [];
     const emptyFields: string[] = [];
 
     // Emits the field into the correct section; shows a placeholder comment when value is absent
@@ -351,11 +368,11 @@ export class JiraSyncService {
     ) => {
       const role = getRole(fieldId);
       if (role === 'excluded' || role === 'unconfigured') return;
-      const target = role === 'primary' ? primaryLines : contextLines;
+      const target = role === 'primary' ? primaryFields : contextFields;
       if (value) {
-        target.push(`    <${xmlTag}>${escXml(value)}</${xmlTag}>`);
+        target.push({ xmlTag, content: `<${xmlTag}>${escapeXml(value)}</${xmlTag}>` });
       } else {
-        target.push(`    <!-- ${xmlTag}: not populated in this sample ticket -->`);
+        target.push({ xmlTag, content: `<!-- ${xmlTag}: not populated in this sample ticket -->` });
         emptyFields.push(fieldId);
       }
     };
@@ -368,19 +385,25 @@ export class JiraSyncService {
     // acceptanceCriteria (multi-element structure)
     const acRole = getRole('acceptanceCriteria');
     if (acRole !== 'excluded' && acRole !== 'unconfigured') {
-      const acText = rawFields.customfield_10074 ? extractText(rawFields.customfield_10074) : null;
-      const target = acRole === 'primary' ? primaryLines : contextLines;
+      const assignment = assignments.find(a => a.mapTo === 'acceptanceCriteria');
+      const mappedAcField = assignment?.id || 'customfield_10074';
+      // Try mapped field, then common defaults
+      const acRaw = rawFields[mappedAcField] || rawFields.customfield_10074 || rawFields.customfield_10109 || rawFields.customfield_10072;
+      const acText = acRaw ? extractText(acRaw) : null;
+      const target = acRole === 'primary' ? primaryFields : contextFields;
+      
       if (acText) {
-        target.push(`    <acceptance_criteria>`);
-        target.push(`      <criterion>${escXml(acText)}</criterion>`);
-        target.push(`    </acceptance_criteria>`);
+        target.push({ xmlTag: 'acceptance_criteria', content: buildAcceptanceCriteriaContent([acText]) });
       } else if (!sampleTicketKey) {
-        target.push(`    <acceptance_criteria>`);
-        target.push(`      <criterion>System sends reset email within 30 seconds</criterion>`);
-        target.push(`      <criterion>Reset link expires after 24 hours</criterion>`);
-        target.push(`    </acceptance_criteria>`);
+        target.push({ 
+          xmlTag: 'acceptance_criteria', 
+          content: buildAcceptanceCriteriaContent([
+            'System sends reset email within 30 seconds',
+            'Reset link expires after 24 hours'
+          ])
+        });
       } else {
-        target.push(`    <!-- acceptance_criteria: not populated in this sample ticket -->`);
+        target.push({ xmlTag: 'acceptance_criteria', content: `<!-- acceptance_criteria: not populated in this sample ticket -->` });
         emptyFields.push('acceptanceCriteria');
       }
     }
@@ -392,51 +415,36 @@ export class JiraSyncService {
     );
     addFieldOrPlaceholder('priority', 'priority', rawFields.priority?.name ?? null);
     addFieldOrPlaceholder('labels', 'labels', (rawFields.labels as string[] | undefined)?.join(', ') ?? null);
+    
+    // Story Points & Sprint mapping
+    const spField = assignments.find(a => a.mapTo === 'storyPoints')?.id || 'customfield_10016';
+    const sprintField = assignments.find(a => a.mapTo === 'sprint')?.id || 'customfield_10020';
+
     addFieldOrPlaceholder('storyPoints', 'story_points',
-      rawFields.customfield_10016 != null ? String(rawFields.customfield_10016) : null,
+      rawFields[spField] != null ? String(rawFields[spField]) : null,
     );
     addFieldOrPlaceholder('sprint', 'sprint',
-      rawFields.customfield_10020?.name ?? rawFields.customfield_10020?.title ?? null,
+      rawFields[sprintField]?.name ?? rawFields[sprintField]?.title ?? null,
     );
 
     // Custom fields — indicate that their value is resolved at parse time from raw Jira data
-    const knownIds = new Set(['description', 'acceptanceCriteria', 'comments', 'priority', 'labels', 'storyPoints', 'sprint', 'summary']);
     for (const a of effectiveAssignments) {
-      if (knownIds.has(a.id) || a.role === 'excluded') continue;
-      const target = a.role === 'primary' ? primaryLines : contextLines;
-      target.push(`    <!-- ${a.id}: custom field — value resolved at parse time -->`);
+      if (SEMANTIC_FIELD_IDS.has(a.id) || a.role === 'excluded') continue;
+      const target = a.role === 'primary' ? primaryFields : contextFields;
+      target.push({ xmlTag: a.id, content: `<!-- ${a.id}: custom field — value resolved at parse time -->` });
     }
 
     const jiraKey = sampleTicketKey ?? `${upper}-SAMPLE`;
     const summary = (rawFields.summary as string | undefined) ?? 'Sample: Password Reset Feature';
 
-    const lines: string[] = ['<ticket>'];
-    lines.push(`  <key>${escXml(jiraKey)}</key>`);
-    lines.push(`  <summary>${escXml(summary)}</summary>`);
+    const xml = buildParserUserPrompt({
+      jiraKey,
+      summary,
+      primaryFields,
+      contextFields,
+    });
 
-    if (primaryLines.length > 0) {
-      lines.push('  <primary_fields>');
-      lines.push(...primaryLines);
-      lines.push('  </primary_fields>');
-    } else if (fieldBreakdown.primary.length > 0) {
-      lines.push('  <primary_fields>');
-      lines.push('    <!-- all primary fields are empty in this sample ticket -->');
-      lines.push('  </primary_fields>');
-    }
-
-    if (contextLines.length > 0) {
-      lines.push('  <context_fields>');
-      lines.push(...contextLines);
-      lines.push('  </context_fields>');
-    } else if (fieldBreakdown.context.length > 0) {
-      lines.push('  <context_fields>');
-      lines.push('    <!-- all context fields are empty in this sample ticket -->');
-      lines.push('  </context_fields>');
-    }
-
-    lines.push('</ticket>');
-
-    return { xml: lines.join('\n'), systemPrompt: PARSER_SYSTEM_PROMPT, sampleTicketKey, fieldBreakdown, emptyFields };
+    return { xml, systemPrompt: PARSER_SYSTEM_PROMPT, sampleTicketKey, fieldBreakdown, emptyFields };
   }
 
   async syncProject(projectKey: string, userId: string, userRole: string) {
@@ -464,8 +472,8 @@ export class JiraSyncService {
       const types = config.allowedIssueTypes.map((t) => `"${t}"`).join(',');
       jql += ` AND issuetype IN (${types})`;
     }
-    // triggerStatuses only applies to incremental polls, not full syncs
-    if (!fullSync && config.triggerStatuses?.length > 0) {
+    // triggerStatuses applies to both full syncs and incremental polls to ensure consistency
+    if (config.triggerStatuses?.length > 0) {
       const statuses = config.triggerStatuses.map((s) => `"${s}"`).join(',');
       jql += ` AND status IN (${statuses})`;
     }
@@ -478,31 +486,38 @@ export class JiraSyncService {
       'priority',
       'issuetype',
       'assignee',
+      'reporter',
       'labels',
       'components',
       'created',
       'updated',
       'customfield_10074',
       'customfield_10109',
+      'customfield_10072',
       'customfield_10020',
       'customfield_10016',
       'comment',
     ];
 
-    const queryParams = new URLSearchParams();
-    queryParams.append('jql', jql);
-    queryParams.append('maxResults', String(maxResults));
-    fields.forEach((field) => queryParams.append('fields', field));
+    // Add any mapped custom fields from config
+    const assignments = config.fieldsToExtract || [];
+    for (const a of assignments) {
+      if (typeof a !== 'string' && a.id && !fields.includes(a.id)) {
+        fields.push(a.id);
+      }
+    }
 
-    const url = `${normalizedUrl}/rest/api/3/search/jql?${queryParams.toString()}`;
+
     const authHeader = `Basic ${Buffer.from(`${email}:${apiToken}`).toString('base64')}`;
 
-    const response = await fetch(url, {
-      method: 'GET',
+    const response = await fetch(`${normalizedUrl}/rest/api/3/search/jql`, {
+      method: 'POST',
       headers: {
         Authorization: authHeader,
         Accept: 'application/json',
+        'Content-Type': 'application/json',
       },
+      body: JSON.stringify({ jql, maxResults, fields }),
       signal: AbortSignal.timeout(timeoutMs),
     });
 

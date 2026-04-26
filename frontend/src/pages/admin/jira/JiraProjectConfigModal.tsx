@@ -41,6 +41,27 @@ const ROLE_OPTIONS: { value: FieldRole; label: string; color: string }[] = [
   { value: 'excluded', label: 'Excluded', color: 'bg-muted text-muted-foreground border-border' },
 ];
 
+const SYSTEM_COLUMNS: { value: string; label: string }[] = [
+  { value: 'acceptanceCriteria', label: 'Acceptance Criteria' },
+  { value: 'module', label: 'Module' },
+  { value: 'storyPoints', label: 'Story Points' },
+  { value: 'sprint', label: 'Sprint' },
+  { value: 'description', label: 'Description' },
+  { value: 'summary', label: 'Summary' },
+];
+
+
+/** Resolve a field ID to a human-readable name using available metadata + system fallbacks. */
+function resolveFieldName(id: string, availableFields: { id: string; name: string }[]): string {
+  const metaField = availableFields.find((f) => f.id === id);
+  if (metaField) return metaField.name;
+  const system = SYSTEM_COLUMNS.find((c) => c.value === id);
+  if (system) return system.label;
+  if (id === 'acceptanceCriteria') return 'Acceptance Criteria';
+  if (id === 'storyPoints') return 'Story Points';
+  return id;
+}
+
 function roleBadgeClass(role: FieldRole): string {
   return ROLE_OPTIONS.find((r) => r.value === role)?.color ?? '';
 }
@@ -70,7 +91,16 @@ function FieldAssignmentPicker({ availableFields, assignments, onChange, emptyTe
     onChange(assignments.map((a) => (a.id === fieldId ? { ...a, role } : a)));
   };
 
-  const nameFor = (id: string) => availableFields.find((f) => f.id === id)?.name ?? id;
+  const setMapping = (fieldId: string, mapTo: string | undefined) => {
+    onChange(
+      assignments.map((a) =>
+        a.id === fieldId ? { ...a, mapTo: (mapTo || undefined) as any } : a,
+      ),
+    );
+  };
+
+
+  const nameFor = (id: string) => resolveFieldName(id, availableFields);
   const isCustom = (id: string) => availableFields.find((f) => f.id === id)?.custom ?? false;
 
   return (
@@ -102,6 +132,24 @@ function FieldAssignmentPicker({ availableFields, assignments, onChange, emptyTe
                   ))}
                 </SelectContent>
               </Select>
+
+              <Select
+                value={a.mapTo || 'none'}
+                onValueChange={(v) => setMapping(a.id, v === 'none' ? undefined : v)}
+              >
+                <SelectTrigger className="h-7 text-[10px] w-32 flex-shrink-0 border font-medium bg-muted/40">
+                  <SelectValue placeholder="Map to..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none" className="text-xs italic text-muted-foreground">None (No mapping)</SelectItem>
+                  {SYSTEM_COLUMNS.map((col) => (
+                    <SelectItem key={col.value} value={col.value} className="text-xs">
+                      {col.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
               <Button
                 variant="ghost"
                 size="icon"
@@ -157,7 +205,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
     open && !!project?.projectKey,
   );
   const { data: members = [], isLoading: membersLoading } = useProjectMembers(project?.projectKey || '', open && !!project?.projectKey);
-  const { data: usersData, isLoading: usersLoading } = useUsers(1, 200);
+  const { data: usersData, isLoading: usersLoading } = useUsers(1, 1000); // Support larger workspaces
   const saveConfigMutation = useSaveProjectConfig();
   const addMemberMutation = useAddProjectMember(project?.projectKey || '');
   const removeMemberMutation = useRemoveProjectMember(project?.projectKey || '');
@@ -185,14 +233,8 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
       setLocalIssueTypes(config.allowedIssueTypes || []);
       setLocalStatuses(config.triggerStatuses || []);
       setLocalSyncMode(config.syncMode || 'manual');
-      // Normalize legacy string[] from old DB rows
-      const raw = config.fieldsToExtract || [];
-      setLocalFieldsToExtract(
-        raw.map((item: FieldAssignment | string) =>
-          typeof item === 'string' ? { id: item, role: 'primary' as FieldRole } : item,
-        ),
-      );
-      setLocalConditions(config.conditions || []);
+      setLocalFieldsToExtract(config.fieldsToExtract || []);
+      setLocalConditions((config.conditions || []).map(c => ({ ...c, id: c.id || crypto.randomUUID() })));
     }
   }, [open, config]);
 
@@ -205,7 +247,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
   }, [open]);
 
   const addCondition = () =>
-    setLocalConditions((prev) => [...prev, { field: 'acceptanceCriteria', operator: 'isEmpty' }]);
+    setLocalConditions((prev) => [...prev, { id: crypto.randomUUID(), field: 'acceptanceCriteria', operator: 'isEmpty' }]);
 
   const removeCondition = (i: number) =>
     setLocalConditions((prev) => prev.filter((_, idx) => idx !== i));
@@ -244,6 +286,9 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
       error: 'Failed to load from Jira',
     });
   };
+
+  // Provide nameFor to the Preview tab using meta fields (or empty array when meta hasn't loaded)
+  const nameFor = (id: string) => resolveFieldName(id, (meta?.fields ?? []) as { id: string; name: string }[]);
 
   if (!project) return null;
 
@@ -335,7 +380,12 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
 
                   <div className="space-y-4">
                     <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">2. Status Triggers</h3>
-                    <p className="text-sm text-muted-foreground">Select statuses that will trigger test case auto-generation (e.g. "Ready for QA").</p>
+                    <p className="text-sm text-muted-foreground">
+                      Select statuses that will trigger test case auto-generation (e.g. "Ready for QA").
+                      <span className="block mt-1 text-xs text-amber-600 dark:text-amber-400">
+                        Applied to both incremental polls and full syncs. Leave empty to process tickets in any status.
+                      </span>
+                    </p>
                     <MultiSelectCombobox
                       options={(meta?.statuses || []).map((s) => s.name)}
                       selected={localStatuses}
@@ -393,7 +443,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                     ) : (
                       <div className="space-y-2">
                         {localConditions.map((cond, i) => (
-                          <div key={i} className="flex items-center gap-2 p-3 rounded-lg border border-border bg-muted/20">
+                          <div key={cond.id || i} className="flex items-center gap-2 p-3 rounded-lg border border-border bg-muted/20">
                             <Select
                               value={cond.field}
                               onValueChange={(v) => updateCondition(i, { field: v, value: undefined })}
@@ -639,7 +689,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                                     ? 'bg-muted text-muted-foreground border-border line-through'
                                     : 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20'
                                 )}>
-                                  {id}{previewData.emptyFields.includes(id) ? ' (empty)' : ''}
+                                  {nameFor(id)}{previewData.emptyFields.includes(id) ? ' (empty)' : ''}
                                 </span>
                               ))
                             }
@@ -658,7 +708,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                                     ? 'bg-muted text-muted-foreground border-border line-through'
                                     : 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20'
                                 )}>
-                                  {id}{previewData.emptyFields.includes(id) ? ' (empty)' : ''}
+                                  {nameFor(id)}{previewData.emptyFields.includes(id) ? ' (empty)' : ''}
                                 </span>
                               ))
                             }
@@ -671,7 +721,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                             <span className="mt-0.5 flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-muted text-muted-foreground border border-border uppercase tracking-wider">Excluded</span>
                             <div className="flex flex-wrap gap-1 pt-0.5">
                               {previewData.fieldBreakdown.excluded.map((id) => (
-                                <span key={id} className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted text-muted-foreground border border-border">{id}</span>
+                                <span key={id} className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted text-muted-foreground border border-border">{nameFor(id)}</span>
                               ))}
                             </div>
                           </div>

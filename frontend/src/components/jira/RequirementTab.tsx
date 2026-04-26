@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ClipboardCopy,
+  FlaskConical,
   Loader2,
   RefreshCw,
   Sparkles,
@@ -16,7 +16,6 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
 import { requirementScoringService } from '@/services/requirement-scoring.service';
-import { jiraService } from '@/services/jira.service';
 import { RequirementScoreBadge, RequirementScoreBar } from './RequirementScoreBadge';
 import type { JiraTicket, RequirementEvaluation, RequirementScoreLabel } from '@/types/jira.types';
 
@@ -92,10 +91,10 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
   const [scoredAt, setScoredAt] = useState<string | null>(ticket.requirementScoredAt ?? null);
 
   const [isScoring, setIsScoring] = useState(false);
-  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [isSimulating, setIsSimulating] = useState(false);
+  const [isSimulated, setIsSimulated] = useState(false);
   const [proposalOpen, setProposalOpen] = useState(false);
-  const [selectedImprovements, setSelectedImprovements] = useState<Set<number>>(new Set());
-  const [editedDescription, setEditedDescription] = useState(ticket.description ?? '');
+  const [draftDescription, setDraftDescription] = useState(ticket.description ?? '');
   const [isDirty, setIsDirty] = useState(false);
 
   const descRef = useRef<HTMLTextAreaElement>(null);
@@ -107,12 +106,14 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
     setScorePct(ticket.requirementScorePct ?? null);
     setScoreLabel(ticket.requirementScoreLabel ?? 'Unscored');
     setScoredAt(ticket.requirementScoredAt ?? null);
-    setEditedDescription(ticket.description ?? '');
+    setDraftDescription(ticket.description ?? '');
     setIsDirty(false);
+    setIsSimulated(false);
   }, [ticket.id]);
 
   const handleRescore = useCallback(async () => {
     setIsScoring(true);
+    setIsSimulated(false);
     try {
       const result = await requirementScoringService.scoreTicket(ticket.id);
       setScore(result.requirementScore);
@@ -133,47 +134,44 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
     }
   }, [ticket.id, ticket.jiraKey, onTicketUpdated]);
 
-  const handleSaveAndRescore = useCallback(async () => {
-    setIsSavingEdit(true);
+  const handleSimulate = useCallback(async () => {
+    setIsSimulating(true);
     try {
-      await jiraService.updateTicketDescription(ticket.id, editedDescription);
-      setIsDirty(false);
+      const result = await requirementScoringService.simulateTicket(ticket.id, draftDescription);
+      setScore(result.requirementScore);
+      setScorePct(result.requirementScorePct);
+      setScoreLabel(result.requirementScoreLabel);
+      setScoredAt(result.requirementScoredAt);
+      setEvaluation(result.requirementEvaluation);
+      setIsSimulated(true);
+      toast.success(`Simulated score: ${result.requirementScorePct}% — this is a preview only, not saved.`);
     } catch {
-      // If save fails, still rescore with current server-side content
+      toast.error('Simulation failed. Please try again.');
     } finally {
-      setIsSavingEdit(false);
+      setIsSimulating(false);
     }
-    await handleRescore();
-  }, [ticket.id, editedDescription, handleRescore]);
+  }, [ticket.id, draftDescription]);
 
   const handleUseProposal = () => {
     if (evaluation?.revisedStoryProposal) {
-      setEditedDescription(evaluation.revisedStoryProposal);
+      setDraftDescription(evaluation.revisedStoryProposal);
       setIsDirty(true);
       setProposalOpen(false);
       descRef.current?.focus();
-      toast.info('Revised story loaded into edit area — review and click Save & Re-score.');
+      toast.info('AI proposal loaded — review and click Simulate & Re-score to preview the new score.');
     }
   };
 
-  const handleCopySelected = () => {
-    if (selectedImprovements.size === 0 || !evaluation) return;
-    const text = Array.from(selectedImprovements)
-      .map((i) => `${i + 1}. ${evaluation.improvements[i]}`)
+  const handleCopyAll = () => {
+    if (!evaluation || evaluation.improvements.length === 0) return;
+    const text = evaluation.improvements
+      .map((item, idx) => `${idx + 1}. ${item}`)
       .join('\n');
     navigator.clipboard.writeText(text);
-    toast.success('Copied to clipboard');
+    toast.success('All suggestions copied to clipboard');
   };
 
-  const toggleImprovement = (index: number) => {
-    setSelectedImprovements((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) next.delete(index);
-      else next.add(index);
-      return next;
-    });
-  };
-
+  const isBusy = isScoring || isSimulating;
   const isAutoReady = (scorePct ?? 0) >= 89;
 
   if (isScoring && !evaluation) {
@@ -191,9 +189,17 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
   return (
     <div className="space-y-5 py-2">
       {/* ── Section 1: Score Overview ── */}
-      <div className={cn('rounded-xl border p-4 space-y-3 transition-all', isScoring && 'opacity-60 pointer-events-none')}>
+      <div className={cn('rounded-xl border p-4 space-y-3 transition-all', isBusy && 'opacity-60 pointer-events-none')}>
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground/70">Requirement Score</p>
+          <div className="flex items-center gap-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground/70">Requirement Score</p>
+            {isSimulated && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[10px] font-semibold text-violet-600 dark:bg-violet-950 dark:border-violet-800 dark:text-violet-400">
+                <FlaskConical className="h-2.5 w-2.5" />
+                Simulated
+              </span>
+            )}
+          </div>
           <RequirementScoreBadge score={score} pct={scorePct} label={scoreLabel} />
         </div>
 
@@ -208,33 +214,33 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
             size="sm"
             variant="outline"
             onClick={handleRescore}
-            disabled={isScoring}
+            disabled={isBusy}
             className="h-7 text-xs px-3"
           >
             {isScoring ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-            Re-score
+            {score === null ? 'Score' : 'Re-score'}
           </Button>
 
           <div className={cn(
             'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
-            isAutoReady
+            isAutoReady && !isSimulated
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
               : 'bg-muted text-muted-foreground border-border',
           )}>
-            {isAutoReady ? <Zap className="h-3 w-3" /> : <Sparkles className="h-3 w-3 opacity-50" />}
-            {isAutoReady ? 'Auto-Generate: ON' : 'Auto-Generate: OFF (need ≥89%)'}
+            {isAutoReady && !isSimulated ? <Zap className="h-3 w-3" /> : <Sparkles className="h-3 w-3 opacity-50" />}
+            {isAutoReady && !isSimulated ? 'Auto-Generate: ON' : 'Auto-Generate: OFF (need ≥89%)'}
           </div>
 
-          {scoredAt && (
+          {scoredAt && !isSimulated && (
             <span className="text-[10px] text-muted-foreground ml-auto">
               Scored {new Date(scoredAt).toLocaleString()}
             </span>
           )}
         </div>
 
-        {score === null && !isScoring && (
+        {score === null && !isBusy && (
           <p className="text-xs text-muted-foreground/70 italic">
-            This ticket has not been scored yet. Click Re-score to evaluate.
+            This ticket has not been scored yet. Click Score to evaluate.
           </p>
         )}
       </div>
@@ -262,40 +268,27 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
 
       {/* ── Section 3: Improvement Suggestions ── */}
       {evaluation && evaluation.improvements.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">Improvement Suggestions</p>
-            {selectedImprovements.size > 0 && (
-              <Button size="sm" variant="ghost" className="h-6 text-xs px-2" onClick={handleCopySelected}>
-                <ClipboardCopy className="mr-1 h-3 w-3" />
-                Copy {selectedImprovements.size} selected
-              </Button>
-            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 text-[10px] px-2 text-muted-foreground hover:text-foreground hover:bg-muted"
+              onClick={handleCopyAll}
+            >
+              <ClipboardCopy className="mr-1 h-3 w-3" />
+              Copy all
+            </Button>
           </div>
-          <div className="space-y-1.5">
+          <ul className="space-y-2.5 pl-1">
             {evaluation.improvements.map((item, idx) => (
-              <label
-                key={idx}
-                className={cn(
-                  'flex items-start gap-2.5 rounded-md border px-3 py-2 cursor-pointer transition-colors',
-                  selectedImprovements.has(idx)
-                    ? 'bg-amber-50 border-amber-200 dark:bg-amber-950 dark:border-amber-800'
-                    : 'hover:bg-muted/50',
-                )}
-              >
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 accent-amber-500"
-                  checked={selectedImprovements.has(idx)}
-                  onChange={() => toggleImprovement(idx)}
-                />
-                <div className="flex items-start gap-1.5">
-                  <AlertTriangle className="mt-0.5 h-3 w-3 flex-shrink-0 text-amber-500" />
-                  <p className="text-xs text-foreground leading-snug">{item}</p>
-                </div>
-              </label>
+              <li key={idx} className="flex gap-3 text-xs leading-relaxed text-muted-foreground/90">
+                <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-amber-500/60 flex-shrink-0" />
+                <span>{item}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       )}
 
@@ -343,35 +336,42 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
         </div>
       )}
 
-      {/* ── Section 5: Inline Edit & Re-score ── */}
+      {/* ── Section 5: Simulate Description ── */}
       <div className="space-y-2">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">
-          Edit Description (in-app, before re-scoring)
+        <div className="flex items-center gap-2">
+          <FlaskConical className="h-3.5 w-3.5 text-violet-500" />
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">
+            Simulate Description
+          </p>
+        </div>
+        <p className="text-[11px] text-muted-foreground/70">
+          Draft an improved description and preview the projected score — nothing is saved to the ticket.
         </p>
         <textarea
           ref={descRef}
-          value={editedDescription}
+          value={draftDescription}
           onChange={(e) => {
-            setEditedDescription(e.target.value);
+            setDraftDescription(e.target.value);
             setIsDirty(e.target.value !== ticket.description);
+            if (isSimulated) setIsSimulated(false);
           }}
           rows={6}
           className="w-full rounded-md border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-none font-mono"
-          placeholder="Edit the description or acceptance criteria here, then click Save & Re-score…"
+          placeholder="Draft an improved description here, then click Simulate & Re-score to preview the projected score…"
         />
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            onClick={handleSaveAndRescore}
-            disabled={isScoring || isSavingEdit}
+            onClick={handleSimulate}
+            disabled={isBusy || !isDirty}
             className="h-8 text-xs"
           >
-            {isScoring || isSavingEdit ? (
+            {isSimulating ? (
               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
             ) : (
-              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+              <FlaskConical className="mr-1.5 h-3.5 w-3.5" />
             )}
-            Save & Re-score
+            Simulate & Re-score
           </Button>
           {isDirty && (
             <Button
@@ -379,16 +379,17 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
               variant="ghost"
               className="h-8 text-xs"
               onClick={() => {
-                setEditedDescription(ticket.description ?? '');
+                setDraftDescription(ticket.description ?? '');
                 setIsDirty(false);
+                setIsSimulated(false);
               }}
             >
-              Discard changes
+              Reset
             </Button>
           )}
-          {!isDirty && !isScoring && (
+          {!isDirty && !isBusy && (
             <span className="text-[10px] text-muted-foreground">
-              Edit the description above to re-score with updated content.
+              Edit the draft above to enable simulation.
             </span>
           )}
         </div>

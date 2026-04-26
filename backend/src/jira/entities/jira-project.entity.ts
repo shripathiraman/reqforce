@@ -4,7 +4,9 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  AfterLoad,
 } from 'typeorm';
+import { normalizeFieldAssignments } from '../interfaces/field-assignment.interface';
 
 /**
  * Jira Project Entity
@@ -50,4 +52,11 @@ export class JiraProject {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt!: Date;
+
+  @AfterLoad()
+  normalizeFields() {
+    if (this.fieldsToExtract) {
+      this.fieldsToExtract = normalizeFieldAssignments(this.fieldsToExtract);
+    }
+  }
 }

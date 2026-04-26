@@ -218,6 +218,58 @@ export class RequirementScoringService {
     }
   }
 
+  async simulateScore(
+    ticketId: string,
+    descriptionOverride: string,
+    requestingUserId: string,
+    requestingUserRole: string,
+  ): Promise<ScoreTicketResponseDto> {
+    const ticket = await this.ticketRepository.findOne({ where: { id: ticketId } });
+    if (!ticket) {
+      throw new NotFoundException(`Ticket ${ticketId} not found`);
+    }
+
+    const acText = ticket.acceptanceCriteria?.length
+      ? ticket.acceptanceCriteria.map((ac, i) => `${i + 1}. ${ac}`).join('\n')
+      : 'Not provided';
+
+    const userPrompt = `Score this Jira ticket:
+Title: ${ticket.summary ?? 'Not provided'}
+Description: ${descriptionOverride}
+Acceptance Criteria:
+${acText}`;
+
+    const response = await this.llmService.generate(
+      userPrompt,
+      {
+        maxTokens: this.configService.get<number>('llm.requirementScoring.maxTokens', 1200),
+        temperature: this.configService.get<number>('llm.requirementScoring.temperature', 0.1),
+        systemPrompt: SCORING_SYSTEM_PROMPT,
+        timeoutMs: this.configService.get<number>('llm.requirementScoring.timeoutMs', 20000),
+      },
+      {
+        userId: requestingUserId,
+        userRole: requestingUserRole,
+        actionType: LlmActionType.REQUIREMENT_SCORING,
+        relatedEntityType: RelatedEntityType.TICKET,
+        relatedEntityId: ticketId,
+      },
+      'simple',
+    );
+
+    const evaluation = this.parseScoreResponse(response.content);
+    const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: false };
+
+    return {
+      ticketId,
+      requirementScore: evaluation.totalScore,
+      requirementScorePct: evaluation.totalPct,
+      requirementScoreLabel: getRequirementScoreLabel(evaluation.totalScore, evaluation.totalPct),
+      requirementScoredAt: new Date(),
+      requirementEvaluation: evalRecord,
+    };
+  }
+
   async getEvaluation(ticketId: string): Promise<ScoreTicketResponseDto> {
     const ticket = await this.ticketRepository.findOne({ where: { id: ticketId } });
     if (!ticket) {

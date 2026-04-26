@@ -87,11 +87,10 @@ export class JiraService {
             .where('t.project_id = :id', { id: project.id })
             .getRawOne(),
         ]);
-        return {
-          ...project,
+        return Object.assign(project, {
           ticketCount,
           lastSyncedAt: lastSyncedRaw?.lastSyncedAt ? new Date(lastSyncedRaw.lastSyncedAt) : null,
-        };
+        });
       }),
     );
   }
@@ -658,7 +657,7 @@ export class JiraService {
       return;
     }
 
-    const result = await this.dedupService.deduplicate([issue], project.id, webhook.createdBy);
+    const result = await this.dedupService.deduplicate([issue], project, webhook.createdBy);
 
     const total = result.newTickets.length + result.updatedTickets.length;
     if (total > 0) {

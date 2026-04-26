@@ -134,7 +134,7 @@ export const useProjectMembers = (projectKey: string, enabled = true): UseQueryR
     queryKey: queryKeys.jiraTickets.projectMembers(projectKey),
     queryFn: () => jiraService.getProjectMembers(projectKey),
     enabled: enabled && !!projectKey,
-    staleTime: 0,
+    staleTime: 30 * 1000,
     gcTime: 15 * 60 * 1000,
   });
 };

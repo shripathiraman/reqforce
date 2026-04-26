@@ -199,17 +199,28 @@ export type ConditionOperator =
   | 'hasLabel';
 
 export interface SkipCondition {
+  id?: string; // For React keys
   field: string;
   operator: ConditionOperator;
   value?: string;
 }
+
+export type SystemColumn =
+  | 'acceptanceCriteria'
+  | 'module'
+  | 'storyPoints'
+  | 'sprint'
+  | 'description'
+  | 'summary';
 
 export type FieldRole = 'primary' | 'context' | 'excluded';
 
 export interface FieldAssignment {
   id: string;
   role: FieldRole;
+  mapTo?: SystemColumn;
 }
+
 
 export interface JiraProjectConfig {
   id: string;

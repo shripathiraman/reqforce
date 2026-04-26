@@ -19,7 +19,7 @@ import {
   type FieldSection,
 } from './parser-prompt.template';
 import type { SkipCondition } from '../jira/interfaces/skip-condition.interface';
-import { normalizeFieldAssignments, type FieldRole } from '../jira/interfaces/field-assignment.interface';
+import { type FieldRole } from '../jira/interfaces/field-assignment.interface';
 
 const ParsedRequirementSchema = z.object({
   storyId: z.string().min(1),
@@ -46,11 +46,25 @@ export class ParserService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  private static readonly ALLOWED_SKIP_FIELDS = new Set([
+    'acceptanceCriteria',
+    'description',
+    'labels',
+    'storyPoints',
+    'priority',
+    'summary',
+  ]);
+
   private evaluateConditions(
     ticket: JiraTicket,
     conditions: SkipCondition[],
   ): { skip: boolean; reason?: string } {
     for (const cond of conditions) {
+      if (!ParserService.ALLOWED_SKIP_FIELDS.has(cond.field)) {
+        this.logger.warn(`Skip condition references unknown field "${cond.field}" — skipping rule`);
+        continue;
+      }
+
       const raw = ticket[cond.field as keyof JiraTicket];
       const val = raw ?? '';
 
@@ -103,6 +117,16 @@ export class ParserService {
     const config = ticket.projectId ? await this.jiraSyncService.getProjectSyncConfig(projectKey) : null;
 
     const conditions: SkipCondition[] = config?.conditions ?? [];
+    const triggerStatuses = config?.triggerStatuses ?? [];
+    if (triggerStatuses.length > 0 && ticket.jiraStatus && !triggerStatuses.includes(ticket.jiraStatus)) {
+      this.logger.log(`Skipping ${ticket.jiraKey}: Jira Status ${ticket.jiraStatus} not in trigger list`);
+      await this.ticketRepository.update(ticket.id, {
+        status: JiraTicketStatus.SKIPPED,
+        lastError: `Skipped: Jira Status ${ticket.jiraStatus} not in trigger list`,
+      });
+      return null as unknown as ParsedRequirementDto;
+    }
+
     if (conditions.length > 0) {
       const { skip, reason } = this.evaluateConditions(ticket, conditions);
       if (skip) {
@@ -115,8 +139,7 @@ export class ParserService {
       }
     }
 
-    const rawAssignments = config?.fieldsToExtract ?? [];
-    const assignments = normalizeFieldAssignments(rawAssignments as any[]);
+    const assignments = config?.fieldsToExtract ?? [];
 
     // When no assignments are configured, treat all known fields as primary (backward compat).
     const getRole = (fieldId: string): FieldRole => {

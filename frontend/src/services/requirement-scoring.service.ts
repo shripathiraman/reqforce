@@ -19,6 +19,14 @@ export const requirementScoringService = {
     return response.data;
   },
 
+  simulateTicket: async (ticketId: string, descriptionOverride: string): Promise<ScoreTicketResponse> => {
+    const response = await apiClient.post<ScoreTicketResponse>(
+      endpoints.requirementScoring.simulate(ticketId),
+      { descriptionOverride },
+    );
+    return response.data;
+  },
+
   scoreBatch: async (ticketIds: string[]): Promise<{ accepted: boolean; count: number }> => {
     const response = await apiClient.post<{ accepted: boolean; count: number }>(
       endpoints.requirementScoring.batch,

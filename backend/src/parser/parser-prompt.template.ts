@@ -67,7 +67,7 @@ export function buildParserUserPrompt(params: {
   if (primaryFields.length > 0) {
     lines.push('  <primary_fields>');
     for (const f of primaryFields) {
-      lines.push(`    ${f.content}`);
+      f.content.split('\n').forEach((line) => lines.push(`    ${line}`));
     }
     lines.push('  </primary_fields>');
   }
@@ -75,7 +75,7 @@ export function buildParserUserPrompt(params: {
   if (contextFields.length > 0) {
     lines.push('  <context_fields>');
     for (const f of contextFields) {
-      lines.push(`    ${f.content}`);
+      f.content.split('\n').forEach((line) => lines.push(`    ${line}`));
     }
     lines.push('  </context_fields>');
   }
@@ -88,9 +88,9 @@ export function buildParserUserPrompt(params: {
 /** Build a single XML content string for acceptance_criteria field. */
 export function buildAcceptanceCriteriaContent(criteria: string[]): string {
   const inner = criteria.length
-    ? criteria.map((c) => `      <criterion>${escapeXml(c)}</criterion>`).join('\n')
-    : '      None provided.';
-  return `<acceptance_criteria>\n${inner}\n    </acceptance_criteria>`;
+    ? criteria.map((c) => `  <criterion>${escapeXml(c)}</criterion>`).join('\n')
+    : '  <!-- No criteria provided -->';
+  return `<acceptance_criteria>\n${inner}\n</acceptance_criteria>`;
 }
 
 export { escapeXml };

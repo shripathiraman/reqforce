@@ -1,12 +1,18 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsIn, IsOptional, IsString, ValidateNested } from 'class-validator';
-import { CONDITION_OPERATORS, ConditionOperator } from '../interfaces/skip-condition.interface';
+import { CONDITION_OPERATORS, CONDITIONABLE_FIELDS, ConditionOperator } from '../interfaces/skip-condition.interface';
 import { FIELD_ROLES, FieldRole } from '../interfaces/field-assignment.interface';
 
 export class SkipConditionDto {
-  @ApiPropertyOptional({ example: 'acceptanceCriteria' })
+  @ApiPropertyOptional({ example: 'abc123', description: 'Client-side key, ignored by backend' })
+  @IsOptional()
   @IsString()
+  id?: string;
+
+  @ApiPropertyOptional({ example: 'acceptanceCriteria', enum: CONDITIONABLE_FIELDS })
+  @IsString()
+  @IsIn(CONDITIONABLE_FIELDS)
   field!: string;
 
   @ApiPropertyOptional({ example: 'isEmpty' })
@@ -27,7 +33,13 @@ export class FieldAssignmentDto {
   @ApiPropertyOptional({ example: 'primary', enum: FIELD_ROLES })
   @IsIn(FIELD_ROLES)
   role!: FieldRole;
+
+  @ApiPropertyOptional({ example: 'acceptanceCriteria', description: 'System column this field maps to' })
+  @IsOptional()
+  @IsString()
+  mapTo?: string;
 }
+
 
 export class UpdateJiraSyncConfigDto {
   @ApiPropertyOptional({ example: 'auto', description: 'Per-project sync mode' })
@@ -41,7 +53,7 @@ export class UpdateJiraSyncConfigDto {
   @IsString({ each: true })
   issueTypes?: string[];
 
-  @ApiPropertyOptional({ example: ['Ready for Testing', 'In Review'], description: 'Statuses that trigger test generation' })
+  @ApiPropertyOptional({ example: ['Ready for Testing', 'In Review'], description: 'Statuses that trigger test generation. Applied to both incremental polls and full syncs — leave empty to process all statuses.' })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })

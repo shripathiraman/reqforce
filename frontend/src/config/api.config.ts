@@ -43,7 +43,7 @@ export const endpoints = {
   // Jira Tickets
   jira: {
     tickets: '/jira/tickets',
-    stats: '/jira-tickets/stats',
+    stats: '/jira/tickets/stats',
     ticketDetail: (id: string) => `/jira/tickets/${id}`,
     ticketUpdate: (id: string) => `/jira/tickets/${id}`,
     projects: '/jira/projects',
@@ -153,6 +153,7 @@ export const endpoints = {
   // Requirement Scoring
   requirementScoring: {
     score: (ticketId: string) => `/requirement-scoring/${ticketId}/score`,
+    simulate: (ticketId: string) => `/requirement-scoring/${ticketId}/simulate`,
     batch: '/requirement-scoring/batch',
     evaluation: (ticketId: string) => `/requirement-scoring/${ticketId}`,
   },

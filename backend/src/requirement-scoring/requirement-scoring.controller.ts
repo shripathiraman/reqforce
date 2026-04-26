@@ -42,6 +42,21 @@ export class RequirementScoringController {
     return this.scoringService.scoreTicket(ticketId, req.user.id, req.user.role);
   }
 
+  @Post(':ticketId/simulate')
+  @Roles('admin', 'qa_lead', 'qa_tester')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Simulate requirement score with a draft description — does not persist' })
+  @ApiParam({ name: 'ticketId', type: String, format: 'uuid' })
+  @ApiBody({ schema: { example: { descriptionOverride: 'As a user...' } } })
+  @ApiResponse({ status: 200, description: 'Simulated score (not saved)', type: ScoreTicketResponseDto })
+  async simulateScore(
+    @Param('ticketId') ticketId: string,
+    @Body() body: { descriptionOverride: string },
+    @Request() req: any,
+  ) {
+    return this.scoringService.simulateScore(ticketId, body.descriptionOverride, req.user.id, req.user.role);
+  }
+
   @Post('batch')
   @Roles('admin', 'qa_lead')
   @HttpCode(HttpStatus.ACCEPTED)
