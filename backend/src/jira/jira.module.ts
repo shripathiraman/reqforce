@@ -12,7 +12,6 @@ import { JiraDedupService } from './jira-dedup.service';
 import { JiraProject } from './entities/jira-project.entity';
 import { JiraTicket } from './entities/jira-ticket.entity';
 import { JiraWebhook } from './entities/jira-webhook.entity';
-import { JiraProjectConfig } from './entities/jira-project-config.entity';
 import { ProjectMember } from './entities/project-member.entity';
 import { UsersModule } from '../users/users.module';
 import { AuditModule } from '../audit/audit.module';
@@ -22,7 +21,7 @@ import { ParserModule } from '../parser/parser.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([JiraProject, JiraTicket, JiraWebhook, JiraProjectConfig, ProjectMember]),
+    TypeOrmModule.forFeature([JiraProject, JiraTicket, JiraWebhook, ProjectMember]),
     ScheduleModule.forRoot(),
     UsersModule,
     AuditModule,

@@ -90,9 +90,6 @@ function ProjectCard({ project, onClick }: ProjectCardProps) {
             </div>
           </div>
         </div>
-        <p className="text-sm text-muted-foreground pl-5.5 -mt-2">
-          {project.jiraUrl || `${project.projectKey.toLowerCase()}.atlassian.net`}
-        </p>
 
         {/* Details Grid */}
         <div className="grid grid-cols-3 gap-4">
@@ -182,7 +179,7 @@ export function JiraPage() {
         <div className="flex items-center gap-3">
           <Button variant="outline" onClick={() => syncMutation.mutate()} disabled={syncMutation.isPending} className="font-semibold text-muted-foreground hover:text-foreground">
             {syncMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-            Reset Sync
+            Sync All
           </Button>
         </div>
       </div>

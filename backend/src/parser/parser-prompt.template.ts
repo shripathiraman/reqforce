@@ -9,7 +9,11 @@
  * Max Tokens: 1024
  * Timeout: 15s
  */
-export const PARSER_SYSTEM_PROMPT = `You are a requirement parser for a QA test case generation system. Your job is to extract structured fields from Jira tickets.
+export const PARSER_SYSTEM_PROMPT = `You are a requirement parser for a QA test case generation system. Your job is to extract structured fields from Jira tickets provided in XML format.
+
+The ticket XML may contain two field sections:
+- <primary_fields>: The main content to extract structured data from (title, description, acceptance criteria, module).
+- <context_fields>: Supplementary information — use it for additional context but do not treat it as the primary source.
 
 You MUST return ONLY valid JSON matching the exact schema below. No explanations, no markdown, no additional text.
 
@@ -31,30 +35,62 @@ Rules:
 5. The storyId should be the Jira ticket key as provided.
 6. Return a minimum of 2 acceptance criteria.`;
 
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export interface FieldSection {
+  xmlTag: string;
+  content: string;
+}
+
 /**
- * Build the user prompt with the raw Jira ticket content.
+ * Build the user prompt with Jira ticket content wrapped in XML.
+ * Primary fields are the extraction focus; context fields are supplementary.
+ * key and summary are always emitted at the ticket root level.
  */
-export function buildParserUserPrompt(ticket: {
+export function buildParserUserPrompt(params: {
   jiraKey: string;
   summary: string;
-  description?: string | null;
-  acceptanceCriteria?: string[] | null;
-  comments?: string | null;
+  primaryFields: FieldSection[];
+  contextFields: FieldSection[];
 }): string {
-  let prompt = `Parse the following Jira ticket and extract structured fields:
+  const { jiraKey, summary, primaryFields, contextFields } = params;
+  const lines: string[] = ['<ticket>'];
 
-Ticket Key: ${ticket.jiraKey}
-Summary: ${ticket.summary}\n`;
+  lines.push(`  <key>${escapeXml(jiraKey)}</key>`);
+  lines.push(`  <summary>${escapeXml(summary)}</summary>`);
 
-  if (ticket.description !== undefined) {
-    prompt += `Description:\n${ticket.description || 'No description provided.'}\n`;
-  }
-  if (ticket.acceptanceCriteria !== undefined) {
-    prompt += `Acceptance Criteria:\n${ticket.acceptanceCriteria ? ticket.acceptanceCriteria.join('\n') : 'None provided.'}\n`;
-  }
-  if (ticket.comments !== undefined) {
-    prompt += `Comments:\n${ticket.comments || 'None provided.'}\n`;
+  if (primaryFields.length > 0) {
+    lines.push('  <primary_fields>');
+    for (const f of primaryFields) {
+      lines.push(`    ${f.content}`);
+    }
+    lines.push('  </primary_fields>');
   }
 
-  return prompt;
+  if (contextFields.length > 0) {
+    lines.push('  <context_fields>');
+    for (const f of contextFields) {
+      lines.push(`    ${f.content}`);
+    }
+    lines.push('  </context_fields>');
+  }
+
+  lines.push('</ticket>');
+
+  return `Parse the following Jira ticket and extract structured fields:\n\n${lines.join('\n')}`;
 }
+
+/** Build a single XML content string for acceptance_criteria field. */
+export function buildAcceptanceCriteriaContent(criteria: string[]): string {
+  const inner = criteria.length
+    ? criteria.map((c) => `      <criterion>${escapeXml(c)}</criterion>`).join('\n')
+    : '      None provided.';
+  return `<acceptance_criteria>\n${inner}\n    </acceptance_criteria>`;
+}
+
+export { escapeXml };

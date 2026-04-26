@@ -34,7 +34,7 @@ class EvaluationItemRequest(BaseModel):
     requirement_text: str
     acceptance_criteria: list[str] = Field(default_factory=list)
     jira_description: str | None = None
-    metric_names: list[MetricName] = Field(default_factory=lambda: ["correctness", "faithfulness"])
+    metric_names: list[MetricName] = Field(default_factory=lambda: ["correctness", "faithfulness", "completeness", "relevancy", "structural_quality"])
 
 
 class SingleEvaluationRequest(EvaluationItemRequest):

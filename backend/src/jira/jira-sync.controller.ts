@@ -2,7 +2,7 @@ import { Controller, Get, Post, Put, Body, Param, UseGuards, HttpCode, HttpStatu
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiParam, ApiBody } from '@nestjs/swagger';
 import { JiraSyncService } from './jira-sync.service';
 import { SyncJiraDto } from './dto/sync-jira.dto';
-import { SaveProjectConfigDto, ProjectConfigResponseDto, ProjectMetaResponseDto } from './dto/project-config.dto';
+import { ProjectConfigResponseDto, ProjectMetaResponseDto } from './dto/project-config.dto';
 import { UpdateJiraSyncConfigDto } from './dto/update-jira-sync-config.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -32,6 +32,19 @@ export class JiraSyncController {
   @ApiResponse({ status: 200, type: ProjectConfigResponseDto })
   async getProjectSyncConfig(@Param('key') key: string) {
     return this.jiraSyncService.getProjectSyncConfig(key);
+  }
+
+  @Post(':key/prompt-preview')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Preview the rendered XML prompt for a sample ticket using current (possibly unsaved) field assignments' })
+  @ApiParam({ name: 'key', type: String })
+  @ApiResponse({ status: 200, description: 'Rendered XML prompt, system prompt, and field breakdown' })
+  async getPromptPreview(
+    @Param('key') key: string,
+    @CurrentUser('sub') userId: string,
+    @Body() body: { fieldsToExtract?: Array<{ id: string; role: string }> },
+  ) {
+    return this.jiraSyncService.getPromptPreview(key, userId, body?.fieldsToExtract);
   }
 
   @Put(':key/config')

@@ -1,24 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsOptional, IsString } from 'class-validator';
-
-export class SaveProjectConfigDto {
-  @ApiPropertyOptional({ example: ['Story', 'Task'], description: 'Issue types to sync. Empty array = all types allowed.' })
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  allowedIssueTypes?: string[];
-
-  @ApiPropertyOptional({ example: ['Ready for Testing', 'In Review'], description: 'Jira statuses that trigger sync. Empty array = all statuses allowed.' })
-  @IsOptional()
-  @IsArray()
-  @IsString({ each: true })
-  triggerStatuses?: string[];
-
-  @ApiPropertyOptional({ example: false, description: 'Auto-generate test cases when a ticket matches the configured filters via webhook.' })
-  @IsOptional()
-  @IsBoolean()
-  autoGenerate?: boolean;
-}
+import { FieldAssignmentDto, SkipConditionDto } from './update-jira-sync-config.dto';
 
 export class ProjectConfigResponseDto {
   @ApiProperty({ example: 'TES' })
@@ -30,8 +12,14 @@ export class ProjectConfigResponseDto {
   @ApiProperty({ example: ['Ready for Testing'] })
   triggerStatuses!: string[];
 
-  @ApiProperty({ example: false })
-  autoGenerate!: boolean;
+  @ApiProperty({ example: 'manual', enum: ['auto', 'manual'] })
+  syncMode!: 'auto' | 'manual';
+
+  @ApiProperty({ type: [FieldAssignmentDto] })
+  fieldsToExtract!: any[];
+
+  @ApiProperty({ type: [SkipConditionDto] })
+  conditions!: any[];
 
   @ApiProperty()
   updatedAt!: Date;
@@ -53,6 +41,17 @@ export class ProjectMetaStatus {
   statusCategory?: string;
 }
 
+export class ProjectMetaField {
+  @ApiProperty({ example: 'description' })
+  id!: string;
+
+  @ApiProperty({ example: 'Description' })
+  name!: string;
+
+  @ApiProperty({ example: true })
+  custom!: boolean;
+}
+
 export class ProjectMetaResponseDto {
   @ApiProperty({ example: 'TES' })
   projectKey!: string;
@@ -62,4 +61,7 @@ export class ProjectMetaResponseDto {
 
   @ApiProperty({ type: [ProjectMetaStatus] })
   statuses!: ProjectMetaStatus[];
+
+  @ApiProperty({ type: [ProjectMetaField] })
+  fields!: ProjectMetaField[];
 }

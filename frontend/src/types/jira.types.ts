@@ -25,7 +25,6 @@ export interface JiraProject {
   id: string;
   projectKey: string;
   projectName: string;
-  jiraUrl?: string;
   pollingEnabled: boolean;
   createdAt: string;
   updatedAt?: string;
@@ -182,15 +181,34 @@ export interface JiraWebhookPayload {
 export interface AddProjectPayload {
   projectKey: string;
   projectName: string;
-  jiraUrl?: string;
   pollingEnabled?: boolean;
 }
 
 export interface UpdateProjectPayload {
   projectKey?: string;
   projectName?: string;
-  jiraUrl?: string;
   pollingEnabled?: boolean;
+}
+
+export type ConditionOperator =
+  | 'isEmpty'
+  | 'isNotEmpty'
+  | 'equals'
+  | 'notEquals'
+  | 'contains'
+  | 'hasLabel';
+
+export interface SkipCondition {
+  field: string;
+  operator: ConditionOperator;
+  value?: string;
+}
+
+export type FieldRole = 'primary' | 'context' | 'excluded';
+
+export interface FieldAssignment {
+  id: string;
+  role: FieldRole;
 }
 
 export interface JiraProjectConfig {
@@ -199,7 +217,8 @@ export interface JiraProjectConfig {
   allowedIssueTypes: string[];
   triggerStatuses: string[];
   syncMode: 'auto' | 'manual';
-  fieldsToExtract: string[];
+  fieldsToExtract: FieldAssignment[];
+  conditions: SkipCondition[];
   createdAt: string;
   updatedAt: string;
 }
@@ -208,7 +227,8 @@ export interface SaveProjectConfigPayload {
   issueTypes?: string[];
   statusTriggers?: string[];
   syncMode?: 'auto' | 'manual';
-  fieldsToExtract?: string[];
+  fieldsToExtract?: FieldAssignment[];
+  conditions?: SkipCondition[];
 }
 
 export interface JiraProjectMetaIssueType {
@@ -221,10 +241,17 @@ export interface JiraProjectMetaStatus {
   statusCategory?: string;
 }
 
+export interface JiraProjectMetaField {
+  id: string;
+  name: string;
+  custom: boolean;
+}
+
 export interface JiraProjectMeta {
   projectKey: string;
   issueTypes: JiraProjectMetaIssueType[];
   statuses: JiraProjectMetaStatus[];
+  fields: JiraProjectMetaField[];
 }
 
 // ─── Webhook Types ───────────────────────────────────────

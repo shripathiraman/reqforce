@@ -30,7 +30,10 @@ export function Sidebar() {
       aria-label="Main navigation"
     >
       {/* Brand */}
-      <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-border px-4">
+      <div className={cn(
+        'flex h-[52px] shrink-0 items-center border-b border-border',
+        collapsed ? 'justify-center px-0' : 'gap-2 px-4'
+      )}>
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary shadow-lg shadow-primary/20">
           <span className="text-xs font-bold text-primary-foreground">R</span>
         </div>
@@ -47,24 +50,28 @@ export function Sidebar() {
             Beta
           </span>
         </div>
-        <button
-          onClick={toggle}
-          className={cn(
-            'ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground',
-            collapsed && 'ml-0'
-          )}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          {collapsed ? (
-            <PanelLeft className="h-5 w-5" strokeWidth={2} />
-          ) : (
+        {!collapsed && (
+          <button
+            onClick={toggle}
+            className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground"
+            aria-label="Collapse sidebar"
+          >
             <PanelLeftClose className="h-5 w-5" strokeWidth={2} />
-          )}
-        </button>
+          </button>
+        )}
       </div>
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-2 py-3">
+        {collapsed && (
+          <button
+            onClick={toggle}
+            className="mb-1 flex w-full items-center justify-center rounded-lg p-2.5 text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground"
+            aria-label="Expand sidebar"
+          >
+            <PanelLeft className="h-5 w-5" strokeWidth={2} />
+          </button>
+        )}
         {navSections
           .filter((section) => !section.adminOnly || user?.role === 'admin')
           .map((section, idx) => (

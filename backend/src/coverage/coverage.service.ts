@@ -95,7 +95,10 @@ export class CoverageService {
       query.andWhere('ticket.sprintId = :sprint', { sprint: filters.sprint });
     }
 
-    if (filters.status) {
+    const coverageStatuses = ['covered', 'partial', 'missing'];
+    const isCoverageStatusFilter = filters.status && coverageStatuses.includes(filters.status);
+
+    if (filters.status && !isCoverageStatusFilter) {
       query.andWhere('ticket.status = :status', { status: filters.status });
     }
 
@@ -122,7 +125,7 @@ export class CoverageService {
       coverageRecords.map(c => [c.ticketId, c]),
     );
 
-    return tickets.map(ticket => {
+    const results = tickets.map(ticket => {
       const testCount = testCountMap.get(ticket.id) ?? 0;
       const expectedCount = ticket.acceptanceCriteria?.length || 5;
       const score = Math.min((testCount / expectedCount) * 100, 100);
@@ -143,6 +146,12 @@ export class CoverageService {
         gaps: coverageMap.get(ticket.jiraKey)?.gapAnalysis || null,
       };
     });
+
+    if (isCoverageStatusFilter) {
+      return results.filter(r => r.status === filters.status);
+    }
+
+    return results;
   }
 
   async getGapAnalysis(ticketId: string, userId: string, userRole: string) {

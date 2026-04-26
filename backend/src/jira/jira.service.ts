@@ -15,7 +15,6 @@ import { randomBytes, createHmac, timingSafeEqual } from 'crypto';
 import { JiraProject } from './entities/jira-project.entity';
 import { JiraTicket, JiraTicketStatus } from './entities/jira-ticket.entity';
 import { JiraWebhook } from './entities/jira-webhook.entity';
-import { JiraProjectConfig } from './entities/jira-project-config.entity';
 import { ProjectMember } from './entities/project-member.entity';
 import { JiraSyncService } from './jira-sync.service';
 import { JiraDedupService } from './jira-dedup.service';
@@ -23,13 +22,13 @@ import { AddProjectDto } from './dto/add-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { TicketFilterDto } from './dto/ticket-filter.dto';
 import { RegisterWebhookDto, UpdateWebhookDto } from './dto/webhook.dto';
-import { SaveProjectConfigDto } from './dto/project-config.dto';
 import { UsersService } from '../users/users.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
 import { GeneratorService } from '../generator/generator.service';
 import { RequirementScoringService } from '../requirement-scoring/requirement-scoring.service';
 import { getRequirementScoreLabel } from './entities/jira-ticket.entity';
+import { SettingsService } from '../settings/settings.service';
 
 @Injectable()
 export class JiraService {
@@ -57,8 +56,6 @@ export class JiraService {
     private readonly ticketRepository: Repository<JiraTicket>,
     @InjectRepository(JiraWebhook)
     private readonly webhookRepository: Repository<JiraWebhook>,
-    @InjectRepository(JiraProjectConfig)
-    private readonly projectConfigRepository: Repository<JiraProjectConfig>,
     @InjectRepository(ProjectMember)
     private readonly projectMemberRepository: Repository<ProjectMember>,
     private readonly dedupService: JiraDedupService,
@@ -72,6 +69,7 @@ export class JiraService {
     @Optional()
     @Inject(forwardRef(() => RequirementScoringService))
     private readonly requirementScoringService: RequirementScoringService | null,
+    private readonly settingsService: SettingsService,
   ) {}
 
   // ─── Project Management ────────────────────────────────────
@@ -143,7 +141,6 @@ export class JiraService {
     const project = this.projectRepository.create({
       projectKey: dto.projectKey.toUpperCase(),
       projectName: dto.projectName,
-      jiraUrl: dto.jiraUrl || this.configService.get<string>('jira.baseUrl', ''),
       pollingEnabled: dto.pollingEnabled ?? true,
       createdBy: userId,
     });
@@ -158,8 +155,6 @@ export class JiraService {
     if (!project) {
       throw new NotFoundException(`Project not found`);
     }
-    // Also remove config if it exists
-    await this.projectConfigRepository.delete({ projectKey: project.projectKey });
     await this.projectRepository.remove(project);
     this.logger.log(`Project removed: ${project.projectKey}`);
   }
@@ -186,7 +181,6 @@ export class JiraService {
     const oldKey = project.projectKey;
 
     if (dto.projectName !== undefined) project.projectName = dto.projectName;
-    if (dto.jiraUrl !== undefined) project.jiraUrl = dto.jiraUrl;
     if (dto.pollingEnabled !== undefined) project.pollingEnabled = dto.pollingEnabled;
     if (keyChanged) project.projectKey = newProjectKey;
 
@@ -197,7 +191,6 @@ export class JiraService {
 
       try {
         await queryRunner.manager.save(JiraProject, project);
-        await queryRunner.manager.update(JiraProjectConfig, { projectKey: oldKey }, { projectKey: newProjectKey });
         await queryRunner.manager.update(JiraWebhook, { projectKey: oldKey }, { projectKey: newProjectKey });
         
         await queryRunner.commitTransaction();
@@ -275,12 +268,12 @@ export class JiraService {
       : [];
     const projectMap = new Map(projects.map((p) => [p.id, p]));
 
+    const baseUrl = await this.resolveJiraBaseUrl();
     const data = rawData.map((ticket) => {
-      const project = projectMap.get(ticket.projectId);
       return {
         ...ticket,
-        projectKey: project?.projectKey || null,
-        externalUrl: project?.jiraUrl ? `${project.jiraUrl.replace(/\/$/, '')}/browse/${ticket.jiraKey}` : null,
+        projectKey: projectMap.get(ticket.projectId)?.projectKey || null,
+        externalUrl: baseUrl ? `${baseUrl}/browse/${ticket.jiraKey}` : null,
         requirementScoreLabel: getRequirementScoreLabel(ticket.requirementScore, ticket.requirementScorePct),
       };
     });
@@ -301,11 +294,12 @@ export class JiraService {
       ? await this.projectRepository.findOne({ where: { id: ticket.projectId } })
       : null;
 
+    const baseUrl = await this.resolveJiraBaseUrl();
     return {
       ...ticket,
       projectKey: project?.projectKey || null,
-      externalUrl: project?.jiraUrl
-        ? `${project.jiraUrl.replace(/\/$/, '')}/browse/${ticket.jiraKey}`
+      externalUrl: baseUrl
+        ? `${baseUrl}/browse/${ticket.jiraKey}`
         : null,
       requirementScoreLabel: getRequirementScoreLabel(ticket.requirementScore, ticket.requirementScorePct),
     };
@@ -392,9 +386,24 @@ export class JiraService {
 
 
   async validateToken(userId: string): Promise<{ valid: boolean; message: string }> {
-    const jiraCreds = await this.usersService.getDecryptedJiraToken(userId);
-    if (!jiraCreds) {
-      return { valid: false, message: 'No Jira API token configured' };
+    // Prefer workspace service account; fall back to per-user token
+    const workspace = await this.settingsService.getJiraWorkspaceCredentials();
+    const userCreds = await this.usersService.getDecryptedJiraToken(userId);
+
+    let email: string;
+    let token: string;
+    let source: 'workspace' | 'personal';
+
+    if (workspace) {
+      email = workspace.email;
+      token = workspace.token;
+      source = 'workspace';
+    } else if (userCreds) {
+      email = userCreds.email;
+      token = userCreds.token;
+      source = 'personal';
+    } else {
+      return { valid: false, message: 'No Jira credentials configured. Add a workspace service account in Settings → Jira, or save a personal token.' };
     }
 
     try {
@@ -402,13 +411,13 @@ export class JiraService {
       if (!baseUrl) {
         return {
           valid: false,
-          message: 'Jira base URL is not configured. Set JIRA_BASE_URL or add a Jira project with a Jira URL first.',
+          message: 'Jira base URL is not configured. Set it in Settings → Jira or add a Jira project first.',
         };
       }
 
       const response = await fetch(`${baseUrl}/rest/api/3/myself`, {
         headers: {
-          Authorization: `Basic ${Buffer.from(`${jiraCreds.email}:${jiraCreds.token}`).toString('base64')}`,
+          Authorization: `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`,
           Accept: 'application/json',
         },
         signal: AbortSignal.timeout(10000),
@@ -416,7 +425,8 @@ export class JiraService {
 
       if (response.ok) {
         const data = await response.json();
-        return { valid: true, message: `Authenticated as ${data.displayName}` };
+        const label = source === 'workspace' ? 'workspace service account' : 'personal token';
+        return { valid: true, message: `Authenticated as ${data.displayName} (${label})` };
       }
 
       return { valid: false, message: `Jira returned status ${response.status}` };
@@ -431,12 +441,13 @@ export class JiraService {
       return configuredBaseUrl.replace(/\/$/, '');
     }
 
-    const projectWithUrl = await this.projectRepository.findOne({
-      where: {},
-      order: { createdAt: 'DESC' },
-    });
+    // Check workspace settings configured via the UI
+    const workspace = await this.settingsService.getJiraWorkspaceCredentials();
+    if (workspace?.jiraBaseUrl) {
+      return workspace.jiraBaseUrl.replace(/\/$/, '');
+    }
 
-    return projectWithUrl?.jiraUrl?.trim().replace(/\/$/, '') || '';
+    return '';
   }
 
   async updateTicketContent(

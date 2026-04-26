@@ -190,6 +190,16 @@ export class UsersService {
   }
 
   /**
+   * Find the first available admin user.
+   * Used for background tasks that need a user context.
+   */
+  async findFirstAdmin(): Promise<User | null> {
+    return this.userRepository.findOne({
+      where: { role: UserRole.ADMIN },
+    });
+  }
+
+  /**
    * Update user details.
    */
   async update(id: string, dto: UpdateUserDto): Promise<User> {

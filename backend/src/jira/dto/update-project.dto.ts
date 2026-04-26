@@ -14,10 +14,6 @@ export class UpdateProjectDto {
   @Length(2, 255)
   projectName?: string;
 
-  @ApiPropertyOptional({ example: 'https://your-domain.atlassian.net', description: 'Base URL for the Jira instance' })
-  @IsOptional()
-  @IsString()
-  jiraUrl?: string;
 
   @ApiPropertyOptional({ example: true })
   @IsOptional()

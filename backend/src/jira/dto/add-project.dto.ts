@@ -15,13 +15,6 @@ export class AddProjectDto {
   @IsString()
   projectName!: string;
 
-  @ApiPropertyOptional({
-    example: 'https://your-org.atlassian.net',
-    description: 'Jira instance URL (defaults to configured base URL)',
-  })
-  @IsOptional()
-  @IsString()
-  jiraUrl?: string;
 
   @ApiPropertyOptional({ example: true, description: 'Enable automatic polling' })
   @IsOptional()

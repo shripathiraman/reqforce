@@ -185,6 +185,26 @@ export const jiraService = {
     await apiClient.delete(endpoints.jira.projectMember(key, userId));
   },
 
+  getPromptPreview: async (
+    key: string,
+    fieldsToExtract: Array<{ id: string; role: string }>,
+  ): Promise<{
+    xml: string;
+    systemPrompt: string;
+    sampleTicketKey: string | null;
+    fieldBreakdown: { primary: string[]; context: string[]; excluded: string[] };
+    emptyFields: string[];
+  }> => {
+    const response = await apiClient.post<{
+      xml: string;
+      systemPrompt: string;
+      sampleTicketKey: string | null;
+      fieldBreakdown: { primary: string[]; context: string[]; excluded: string[] };
+      emptyFields: string[];
+    }>(endpoints.jira.projectPromptPreview(key), { fieldsToExtract });
+    return response.data;
+  },
+
   getWorkspaceConfig: async (): Promise<JiraWorkspaceConfig> => {
     const response = await apiClient.get<JiraWorkspaceConfig>(endpoints.settings.jiraWorkspace);
     return response.data;

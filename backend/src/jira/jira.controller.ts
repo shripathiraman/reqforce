@@ -29,7 +29,7 @@ import { AddProjectDto } from './dto/add-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { SyncJiraDto } from './dto/sync-jira.dto';
 import { TicketFilterDto } from './dto/ticket-filter.dto';
-import { SaveProjectConfigDto, ProjectConfigResponseDto, ProjectMetaResponseDto } from './dto/project-config.dto';
+import { ProjectConfigResponseDto, ProjectMetaResponseDto } from './dto/project-config.dto';
 import {
   JiraTicketResponseDto,
   PaginatedTicketsResponseDto,

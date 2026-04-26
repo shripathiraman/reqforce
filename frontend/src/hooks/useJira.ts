@@ -134,8 +134,30 @@ export const useProjectMembers = (projectKey: string, enabled = true): UseQueryR
     queryKey: queryKeys.jiraTickets.projectMembers(projectKey),
     queryFn: () => jiraService.getProjectMembers(projectKey),
     enabled: enabled && !!projectKey,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
     gcTime: 15 * 60 * 1000,
+  });
+};
+
+export const useJiraPromptPreview = (
+  projectKey: string,
+  fieldsToExtract: Array<{ id: string; role: string }>,
+  enabled = false,
+): UseQueryResult<{
+  xml: string;
+  systemPrompt: string;
+  sampleTicketKey: string | null;
+  fieldBreakdown: { primary: string[]; context: string[]; excluded: string[] };
+  emptyFields: string[];
+}> => {
+  return useQuery({
+    // Include serialized assignments in key so the query refreshes when the user changes them
+    queryKey: [...queryKeys.jiraTickets.projectPromptPreview(projectKey), JSON.stringify(fieldsToExtract)],
+    queryFn: () => jiraService.getPromptPreview(projectKey, fieldsToExtract),
+    enabled: enabled && !!projectKey,
+    staleTime: 0, // always reflect current assignments
+    gcTime: 5 * 60 * 1000,
+    retry: 1,
   });
 };
 

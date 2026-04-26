@@ -14,7 +14,12 @@ import { ParsedRequirementDto } from './dto/parsed-requirement.dto';
 import {
   PARSER_SYSTEM_PROMPT,
   buildParserUserPrompt,
+  buildAcceptanceCriteriaContent,
+  escapeXml,
+  type FieldSection,
 } from './parser-prompt.template';
+import type { SkipCondition } from '../jira/interfaces/skip-condition.interface';
+import { normalizeFieldAssignments, type FieldRole } from '../jira/interfaces/field-assignment.interface';
 
 const ParsedRequirementSchema = z.object({
   storyId: z.string().min(1),
@@ -41,6 +46,44 @@ export class ParserService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  private evaluateConditions(
+    ticket: JiraTicket,
+    conditions: SkipCondition[],
+  ): { skip: boolean; reason?: string } {
+    for (const cond of conditions) {
+      const raw = ticket[cond.field as keyof JiraTicket];
+      const val = raw ?? '';
+
+      switch (cond.operator) {
+        case 'isEmpty':
+          if (!val || (Array.isArray(val) && val.length === 0) || val === '')
+            return { skip: true, reason: `${cond.field} is empty` };
+          break;
+        case 'isNotEmpty':
+          if (val && (!Array.isArray(val) || val.length > 0) && val !== '')
+            return { skip: true, reason: `${cond.field} is not empty` };
+          break;
+        case 'equals':
+          if (String(val) === cond.value)
+            return { skip: true, reason: `${cond.field} equals "${cond.value}"` };
+          break;
+        case 'notEquals':
+          if (String(val) !== cond.value)
+            return { skip: true, reason: `${cond.field} not equals "${cond.value}"` };
+          break;
+        case 'contains':
+          if (String(val).includes(cond.value ?? ''))
+            return { skip: true, reason: `${cond.field} contains "${cond.value}"` };
+          break;
+        case 'hasLabel':
+          if (Array.isArray(val) && val.includes(cond.value ?? ''))
+            return { skip: true, reason: `label "${cond.value}" present` };
+          break;
+      }
+    }
+    return { skip: false };
+  }
+
   async parseTicket(
     ticket: JiraTicket,
     userId: string,
@@ -58,19 +101,61 @@ export class ParserService {
 
     const projectKey = ticket.jiraKey.split('-')[0];
     const config = ticket.projectId ? await this.jiraSyncService.getProjectSyncConfig(projectKey) : null;
-    const fieldsToExtract = config?.fieldsToExtract || [];
-    
-    // If fieldsToExtract is empty, fallback to full extraction or empty extraction?
-    // Based on prompt "Explain that only checked fields are sent to the LLM".
-    // If empty array, maybe we send nothing or just summary. Let's filter out if it's explicitly set.
-    const shouldExtract = (field: string) => fieldsToExtract.length === 0 || fieldsToExtract.includes(field);
+
+    const conditions: SkipCondition[] = config?.conditions ?? [];
+    if (conditions.length > 0) {
+      const { skip, reason } = this.evaluateConditions(ticket, conditions);
+      if (skip) {
+        this.logger.log(`Skipping ${ticket.jiraKey}: ${reason}`);
+        await this.ticketRepository.update(ticket.id, {
+          status: JiraTicketStatus.SKIPPED,
+          lastError: `Skipped: ${reason}`,
+        });
+        return null as unknown as ParsedRequirementDto;
+      }
+    }
+
+    const rawAssignments = config?.fieldsToExtract ?? [];
+    const assignments = normalizeFieldAssignments(rawAssignments as any[]);
+
+    // When no assignments are configured, treat all known fields as primary (backward compat).
+    const getRole = (fieldId: string): FieldRole => {
+      if (assignments.length === 0) return 'primary';
+      return assignments.find((a) => a.id === fieldId)?.role ?? 'excluded';
+    };
+
+    const primaryFields: FieldSection[] = [];
+    const contextFields: FieldSection[] = [];
+
+    const addField = (fieldId: string, xmlTag: string, rawValue: string | null | undefined) => {
+      if (rawValue == null) return;
+      const role = getRole(fieldId);
+      if (role === 'excluded') return;
+      const entry: FieldSection = { xmlTag, content: `<${xmlTag}>${escapeXml(String(rawValue))}</${xmlTag}>` };
+      (role === 'primary' ? primaryFields : contextFields).push(entry);
+    };
+
+    // description
+    addField('description', 'description', ticket.description ?? null);
+
+    // acceptanceCriteria — multi-element, handled separately
+    const acRole = getRole('acceptanceCriteria');
+    if (acRole !== 'excluded' && ticket.acceptanceCriteria !== undefined) {
+      const acContent = buildAcceptanceCriteriaContent(ticket.acceptanceCriteria ?? []);
+      (acRole === 'primary' ? primaryFields : contextFields).push({ xmlTag: 'acceptance_criteria', content: acContent });
+    }
+
+    addField('comments', 'comments', (ticket.customFields?.comments as string | null) ?? null);
+    addField('priority', 'priority', ticket.priority ?? null);
+    addField('labels', 'labels', ticket.labels?.join(', ') ?? null);
+    addField('storyPoints', 'story_points', ticket.storyPoints != null ? String(ticket.storyPoints) : null);
+    addField('sprint', 'sprint', (ticket.customFields?.sprint as string | null) ?? null);
 
     const userPrompt = buildParserUserPrompt({
       jiraKey: ticket.jiraKey,
       summary: ticket.summary,
-      description: shouldExtract('description') ? ticket.description : undefined,
-      acceptanceCriteria: shouldExtract('acceptanceCriteria') ? ticket.acceptanceCriteria : undefined,
-      comments: shouldExtract('comments') ? ticket.customFields?.comments : undefined,
+      primaryFields,
+      contextFields,
     });
 
     const callOptions: LlmCallOptions = {

@@ -92,11 +92,18 @@ export class JiraProjectResponseDto {
   @ApiProperty({ example: 'My Project' })
   projectName!: string;
 
-  @ApiProperty({ example: 'https://your-org.atlassian.net' })
-  jiraUrl!: string;
 
   @ApiProperty({ example: true })
   pollingEnabled!: boolean;
+
+  @ApiProperty({ example: ['Story', 'Task'] })
+  allowedIssueTypes!: string[];
+
+  @ApiProperty({ example: ['Ready for Testing'] })
+  triggerStatuses!: string[];
+
+  @ApiProperty({ example: 'manual', enum: ['auto', 'manual'] })
+  syncMode!: 'auto' | 'manual';
 
   @ApiProperty({ example: '2026-01-15T10:30:00.000Z' })
   createdAt!: Date;

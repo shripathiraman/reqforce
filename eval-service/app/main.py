@@ -22,14 +22,14 @@ async def health() -> HealthResponse:
     return HealthResponse(
         status="ok",
         engine=engine.engine_name,
-        available_metrics=["correctness", "faithfulness"],
+        available_metrics=["correctness", "faithfulness", "completeness", "relevancy", "structural_quality"],
         details={"model": engine.model_name},
     )
 
 
 @app.get("/metrics", response_model=MetricsResponse)
 async def metrics() -> MetricsResponse:
-    return MetricsResponse(metrics=["correctness", "faithfulness"])
+    return MetricsResponse(metrics=["correctness", "faithfulness", "completeness", "relevancy", "structural_quality"])
 
 
 @app.post("/evaluate", response_model=SingleEvaluationResponse)

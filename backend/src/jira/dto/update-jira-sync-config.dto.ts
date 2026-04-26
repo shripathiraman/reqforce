@@ -1,5 +1,33 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsArray, IsIn, IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsArray, IsIn, IsOptional, IsString, ValidateNested } from 'class-validator';
+import { CONDITION_OPERATORS, ConditionOperator } from '../interfaces/skip-condition.interface';
+import { FIELD_ROLES, FieldRole } from '../interfaces/field-assignment.interface';
+
+export class SkipConditionDto {
+  @ApiPropertyOptional({ example: 'acceptanceCriteria' })
+  @IsString()
+  field!: string;
+
+  @ApiPropertyOptional({ example: 'isEmpty' })
+  @IsIn(CONDITION_OPERATORS)
+  operator!: ConditionOperator;
+
+  @ApiPropertyOptional({ example: 'wont-test' })
+  @IsOptional()
+  @IsString()
+  value?: string;
+}
+
+export class FieldAssignmentDto {
+  @ApiPropertyOptional({ example: 'description' })
+  @IsString()
+  id!: string;
+
+  @ApiPropertyOptional({ example: 'primary', enum: FIELD_ROLES })
+  @IsIn(FIELD_ROLES)
+  role!: FieldRole;
+}
 
 export class UpdateJiraSyncConfigDto {
   @ApiPropertyOptional({ example: 'auto', description: 'Per-project sync mode' })
@@ -19,9 +47,20 @@ export class UpdateJiraSyncConfigDto {
   @IsString({ each: true })
   statusTriggers?: string[];
 
-  @ApiPropertyOptional({ example: ['summary', 'description'], description: 'Fields to extract and send to LLM' })
+  @ApiPropertyOptional({
+    type: [FieldAssignmentDto],
+    description: 'Fields to send to LLM with their role (primary = extraction focus, context = supplementary, excluded = omit)',
+  })
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
-  fieldsToExtract?: string[];
+  @ValidateNested({ each: true })
+  @Type(() => FieldAssignmentDto)
+  fieldsToExtract?: FieldAssignmentDto[];
+
+  @ApiPropertyOptional({ type: [SkipConditionDto], description: 'Skip rules evaluated before LLM call' })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SkipConditionDto)
+  conditions?: SkipConditionDto[];
 }

@@ -14,25 +14,23 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/cn';
 
+type OptionItem = string | { value: string; label: string; badge?: string };
+
 interface MultiSelectComboboxProps {
-  /** All available options from the upstream source (e.g. Jira API) */
-  options: string[];
-  /** Currently selected values */
+  options: OptionItem[];
   selected: string[];
-  /** Called whenever the selection changes */
   onChange: (values: string[]) => void;
   placeholder?: string;
   emptyText?: string;
   isLoading?: boolean;
-  /** Allow user to add custom values not in `options` */
   allowCustom?: boolean;
   className?: string;
 }
 
-/**
- * A multi-select combobox with searchable dropdown and badge chips.
- * Supports custom value creation (press Enter inside the search input).
- */
+function normalize(opt: OptionItem): { value: string; label: string; badge?: string } {
+  return typeof opt === 'string' ? { value: opt, label: opt } : opt;
+}
+
 export function MultiSelectCombobox({
   options,
   selected,
@@ -47,6 +45,16 @@ export function MultiSelectCombobox({
   const [search, setSearch] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const normalizedOptions = options.map(normalize);
+  const optionValues = new Set(normalizedOptions.map((o) => o.value));
+  // Keep selected values that aren't in the options list (e.g. previously saved custom values)
+  const extraSelected = selected
+    .filter((v) => !optionValues.has(v))
+    .map((v) => ({ value: v, label: v }));
+  const allOptions = [...normalizedOptions, ...extraSelected];
+
+  const labelFor = (value: string) => allOptions.find((o) => o.value === value)?.label ?? value;
+
   const toggle = (value: string) => {
     if (!value.trim()) return;
     const next = selected.includes(value)
@@ -60,7 +68,6 @@ export function MultiSelectCombobox({
     if (e.key === 'Enter' && search.trim()) {
       e.preventDefault();
       const trimmed = search.trim();
-      // Avoid duplicates
       if (!selected.includes(trimmed)) {
         onChange([...selected, trimmed]);
       }
@@ -68,11 +75,10 @@ export function MultiSelectCombobox({
     }
   };
 
-  // Merge API options with any custom selections
-  const allOptions = Array.from(new Set([...options, ...selected]));
-
-  const filtered = allOptions.filter((opt) =>
-    opt.toLowerCase().includes(search.toLowerCase()),
+  const filtered = allOptions.filter(
+    (opt) =>
+      opt.label.toLowerCase().includes(search.toLowerCase()) ||
+      opt.value.toLowerCase().includes(search.toLowerCase()),
   );
 
   return (
@@ -89,9 +95,7 @@ export function MultiSelectCombobox({
             )}
           >
             <span className="truncate">
-              {selected.length === 0
-                ? placeholder
-                : `${selected.length} selected`}
+              {selected.length === 0 ? placeholder : `${selected.length} selected`}
             </span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>
@@ -113,9 +117,7 @@ export function MultiSelectCombobox({
             />
             <CommandList>
               {isLoading ? (
-                <div className="py-6 text-center text-sm text-muted-foreground">
-                  Loading…
-                </div>
+                <div className="py-6 text-center text-sm text-muted-foreground">Loading…</div>
               ) : (
                 <>
                   {filtered.length === 0 && !allowCustom && (
@@ -144,32 +146,34 @@ export function MultiSelectCombobox({
                   {filtered.length > 0 && (
                     <CommandGroup>
                       {filtered.map((opt) => {
-                        const isSelected = selected.includes(opt);
+                        const isSelected = selected.includes(opt.value);
                         return (
                           <CommandItem
-                            key={opt}
-                            value={opt}
-                            onSelect={() => toggle(opt)}
+                            key={opt.value}
+                            value={opt.value}
+                            onSelect={() => toggle(opt.value)}
                           >
                             <div
                               className={cn(
-                                'mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary',
-                                isSelected
-                                  ? 'bg-primary text-primary-foreground'
-                                  : 'opacity-50',
+                                'mr-2 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-primary',
+                                isSelected ? 'bg-primary text-primary-foreground' : 'opacity-50',
                               )}
                             >
                               {isSelected && <CheckIcon className="h-3 w-3" />}
                             </div>
-                            {opt}
+                            <span className="flex-1 truncate">{opt.label}</span>
+                            {opt.badge && (
+                              <span className="ml-2 text-[10px] uppercase tracking-wider text-muted-foreground">
+                                {opt.badge}
+                              </span>
+                            )}
                           </CommandItem>
                         );
                       })}
                     </CommandGroup>
                   )}
 
-                  {/* "Add custom" hint at the bottom when there are results */}
-                  {filtered.length > 0 && allowCustom && search.trim() && !filtered.includes(search.trim()) && (
+                  {filtered.length > 0 && allowCustom && search.trim() && !filtered.some((o) => o.value === search.trim()) && (
                     <>
                       <CommandSeparator />
                       <CommandGroup>
@@ -193,19 +197,14 @@ export function MultiSelectCombobox({
         </PopoverContent>
       </Popover>
 
-      {/* Selected badge chips */}
       {selected.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {selected.map((val) => (
-            <Badge
-              key={val}
-              variant="secondary"
-              className="gap-1 pr-1 pl-2 text-xs font-medium"
-            >
-              {val}
+            <Badge key={val} variant="secondary" className="gap-1 pr-1 pl-2 text-xs font-medium">
+              {labelFor(val)}
               <button
                 type="button"
-                aria-label={`Remove ${val}`}
+                aria-label={`Remove ${labelFor(val)}`}
                 onClick={() => toggle(val)}
                 className="ml-0.5 rounded-full p-0.5 hover:bg-muted-foreground/20 transition-colors"
               >

@@ -23,11 +23,24 @@ export class JiraProject {
   @Column({ type: 'varchar', length: 255, name: 'project_name' })
   projectName!: string;
 
-  @Column({ type: 'varchar', length: 500, name: 'jira_url' })
-  jiraUrl!: string;
 
   @Column({ type: 'boolean', default: true, name: 'polling_enabled' })
   pollingEnabled!: boolean;
+
+  @Column({ type: 'jsonb', default: '[]', name: 'allowed_issue_types' })
+  allowedIssueTypes!: string[];
+
+  @Column({ type: 'jsonb', default: '[]', name: 'trigger_statuses' })
+  triggerStatuses!: string[];
+
+  @Column({ type: 'varchar', default: 'manual', name: 'sync_mode' })
+  syncMode!: 'auto' | 'manual';
+
+  @Column({ type: 'jsonb', default: '[]', name: 'fields_to_extract' })
+  fieldsToExtract!: any[];
+
+  @Column({ type: 'jsonb', default: '[]', name: 'conditions' })
+  conditions!: any[];
 
   @Column({ type: 'uuid', name: 'created_by' })
   createdBy!: string;
