@@ -13,11 +13,11 @@ ENV NPM_CONFIG_FETCH_RETRIES=5 \
 	NPM_CONFIG_FUND=false
 
 # Copy package files
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json* ./
 
 # Install dependencies
 RUN --mount=type=cache,target=/root/.npm \
-	/bin/sh -c 'for i in 1 2 3; do npm ci --no-audit --prefer-online && exit 0; echo "npm ci failed (attempt $i), retrying..."; done; exit 1'
+	/bin/sh -c 'rm -f package-lock.json && for i in 1 2 3; do npm install --no-audit --prefer-online && exit 0; echo "npm install failed (attempt $i), retrying..."; done; exit 1'
 
 # Copy source code
 COPY . .

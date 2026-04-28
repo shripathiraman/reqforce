@@ -39,6 +39,7 @@ import {
   ChevronUp,
   ChevronDown,
 } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { TestCasePriority, TestStep } from '@/types/test-case.types';
 
 interface TestCaseDrawerProps {
@@ -491,15 +492,16 @@ export function TestCaseDrawer({
                           <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                             Priority
                           </label>
-                          <select
-                            value={editPriority}
-                            onChange={(e) => setEditPriority(e.target.value as TestCasePriority)}
-                            className="mt-1 h-8 w-full rounded-md border bg-background px-2 text-sm"
-                          >
-                            <option value="high">High</option>
-                            <option value="medium">Medium</option>
-                            <option value="low">Low</option>
-                          </select>
+                          <Select value={editPriority} onValueChange={(v) => setEditPriority(v as TestCasePriority)}>
+                            <SelectTrigger className="mt-1 h-8 text-sm">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="high">High</SelectItem>
+                              <SelectItem value="medium">Medium</SelectItem>
+                              <SelectItem value="low">Low</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </div>
                         <div className="col-span-2">
                           <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -605,7 +607,7 @@ export function TestCaseDrawer({
                 <>
                   <Button
                     size="sm"
-                    className="bg-blue-600 hover:bg-blue-700"
+                    variant="default"
                     disabled={isMutating}
                     onClick={handleSave}
                   >
@@ -629,7 +631,7 @@ export function TestCaseDrawer({
                     <>
                       <Button
                         size="sm"
-                        className="bg-emerald-600 hover:bg-emerald-700"
+                        variant="default"
                         disabled={isMutating}
                         onClick={handleApprove}
                       >

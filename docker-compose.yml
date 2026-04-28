@@ -46,11 +46,11 @@ services:
       # LLM Providers
       PRIMARY_PROVIDER: openai
       FALLBACK_PROVIDER: groq
-      PRIMARY_API_KEY: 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
-      FALLBACK_API_KEY: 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
+      PRIMARY_API_KEY: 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
+      FALLBACK_API_KEY: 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
       # Model Tiers
-      PRIMARY_MODEL_SIMPLE: gemini-2.0-flash
-      PRIMARY_MODEL_LARGE: gemini-2.0-flash-lite
+      PRIMARY_MODEL_SIMPLE: gpt-4o-mini
+      PRIMARY_MODEL_LARGE: gpt-4o-mini
       FALLBACK_MODEL_SIMPLE: llama-3.1-8b-instant
       FALLBACK_MODEL_LARGE: llama-3.3-70b-versatile
       # Task-Specific Tuning
@@ -61,6 +61,7 @@ services:
       LLM_GENERATION_MAX_TOKENS: 4096
       LLM_GENERATION_TIMEOUT_MS: 60000
       EVAL_SERVICE_URL: http://eval-service:8100
+      DB_QUERY_LOGGING: "true"
     depends_on:
       redis:
         condition: service_healthy

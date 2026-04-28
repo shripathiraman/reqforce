@@ -126,7 +126,7 @@ export class RequirementScoringService {
       ticket.requirementScorePct = evaluation.totalPct;
       ticket.requirementScoredAt = new Date();
       ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
-      ticket.requirementScoreVersion = ticket.requirementScoreVersion ?? 1;
+      ticket.requirementScoreVersion = (ticket.requirementScoreVersion ?? 0) + 1;
       await this.ticketRepository.save(ticket);
 
       try {
@@ -158,7 +158,7 @@ export class RequirementScoringService {
       ticket.requirementScorePct = evaluation.totalPct;
       ticket.requirementScoredAt = new Date();
       ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
-      ticket.requirementScoreVersion = ticket.requirementScoreVersion ?? 1;
+      ticket.requirementScoreVersion = (ticket.requirementScoreVersion ?? 0) + 1;
       await this.ticketRepository.save(ticket);
 
       await this.notificationsService.send(
@@ -184,7 +184,7 @@ export class RequirementScoringService {
       ticket.requirementScorePct = evaluation.totalPct;
       ticket.requirementScoredAt = new Date();
       ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
-      ticket.requirementScoreVersion = ticket.requirementScoreVersion ?? 1;
+      ticket.requirementScoreVersion = (ticket.requirementScoreVersion ?? 0) + 1;
       await this.ticketRepository.save(ticket);
 
       await this.notificationsService.send(

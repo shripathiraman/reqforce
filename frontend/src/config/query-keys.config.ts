@@ -79,6 +79,8 @@ export const queryKeys = {
         status: filters?.status,
         search: filters?.search,
         projectKey: filters?.projectKey,
+        issueType: filters?.issueType,
+        reqScoreLabel: filters?.reqScoreLabel,
         priority: filters?.priority,
         startDate: filters?.startDate,
         endDate: filters?.endDate,

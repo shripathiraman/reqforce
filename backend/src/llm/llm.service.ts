@@ -395,11 +395,25 @@ export class LlmService {
 
   /**
    * Get health status for all registered providers.
+   * Only performs real health checks on providers currently active as primary or fallback.
    */
   async getProvidersHealth(): Promise<Record<string, boolean>> {
     const health: Record<string, boolean> = {};
+    const routing = await this.getProviderRouting();
+    const activeProviders = new Set([
+      routing.primary.provider,
+      routing.fallback.provider,
+      this.providerAliases[routing.primary.provider] || routing.primary.provider,
+      this.providerAliases[routing.fallback.provider] || routing.fallback.provider,
+    ]);
+
     for (const [name, provider] of this.providers) {
-      health[name] = await provider.healthCheck();
+      if (activeProviders.has(name)) {
+        health[name] = await provider.healthCheck();
+      } else {
+        // Provider is registered but not active in routing; skip health check to avoid log noise
+        health[name] = true;
+      }
     }
     return health;
   }

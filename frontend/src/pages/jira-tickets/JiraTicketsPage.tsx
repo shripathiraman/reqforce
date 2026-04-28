@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 import type { ColumnDef, VisibilityState } from '@tanstack/react-table';
 import { format, formatDistanceToNow } from 'date-fns';
@@ -16,7 +16,6 @@ import {
   SearchX,
   Sparkles,
   Ticket,
-  X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { PageContainer } from '@/components/shared/PageContainer';
@@ -26,6 +25,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { PriorityBadge } from '@/components/shared/PriorityBadge';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { FilterSelect } from '@/components/shared/FilterSelect';
 import { SyncTicketsButton } from '@/components/shared/SyncTicketsButton';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -34,6 +34,7 @@ import { cn } from '@/utils/cn';
 import { useJiraTickets, useJiraTicket, useJiraTicketStats, useJiraProjects } from '@/hooks/useJira';
 import { useSyncJiraTickets } from '@/hooks/useJiraMutations';
 import { useGenerationQueueStats, useQueueBatchGeneration, useQueueGeneration } from '@/hooks/useGenerationQueue';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { jiraService } from '@/services';
 import { toast } from 'sonner';
 import type { JiraTicket, TicketFilters } from '@/types/jira.types';
@@ -146,19 +147,6 @@ function IssueTypePill({ issueType }: { issueType: string | undefined }) {
   );
 }
 
-function useMediaQuery(query: string) {
-  const [matches, setMatches] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia(query).matches : false,
-  );
-  useEffect(() => {
-    const mql = window.matchMedia(query);
-    const handler = (e: MediaQueryListEvent) => setMatches(e.matches);
-    mql.addEventListener('change', handler);
-    return () => mql.removeEventListener('change', handler);
-  }, [query]);
-  return matches;
-}
-
 export function JiraTicketsPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -173,6 +161,30 @@ export function JiraTicketsPage() {
   const [showGenerateAllConfirm, setShowGenerateAllConfirm] = useState(false);
   const [isPreparingReadyBatch, setIsPreparingReadyBatch] = useState(false);
   const [insightDismissed, setInsightDismissed] = useState(() => localStorage.getItem(INSIGHTS_DISMISS_KEY) === '1');
+  
+  const handleProjectChange = useCallback((val: string) => {
+    setProjectKey(val || undefined);
+    setCurrentPage(1);
+    setSelectedTickets([]);
+  }, []);
+
+  const handleIssueTypeChange = useCallback((val: string) => {
+    setIssueType(val || undefined);
+    setCurrentPage(1);
+    setSelectedTickets([]);
+  }, []);
+
+  const handleStatusChange = useCallback((val: string) => {
+    setStatus((val || undefined) as TicketFilters['status']);
+    setCurrentPage(1);
+    setSelectedTickets([]);
+  }, []);
+
+  const handleReqScoreChange = useCallback((val: string) => {
+    setReqScoreFilter(val as RequirementScoreLabel | '');
+    setCurrentPage(1);
+    setSelectedTickets([]);
+  }, []);
   const ticketFilters = useMemo<TicketFilters>(() => ({
     page: currentPage,
     pageSize: Math.min(100, Math.max(1, pageSize)),
@@ -180,8 +192,11 @@ export function JiraTicketsPage() {
     ...(status ? { status } : {}),
     ...(issueType ? { issueType } : {}),
     ...(projectKey ? { projectKey } : {}),
-  }), [currentPage, pageSize, search, status, issueType, projectKey]);
+    ...(reqScoreFilter ? { reqScoreLabel: reqScoreFilter } : {}),
+  }), [currentPage, pageSize, search, status, issueType, projectKey, reqScoreFilter]);
   const { data, isLoading, isError, refetch } = useJiraTickets(ticketFilters);
+  
+
   const { data: stats } = useJiraTicketStats();
   const { data: projectsData } = useJiraProjects();
   const { data: detailedTicket } = useJiraTicket(selectedTicketId ?? '', !!selectedTicketId);
@@ -194,15 +209,8 @@ export function JiraTicketsPage() {
   const bulkOpsEnabled = useFeatureFlag('bulk_operations');
   const aiSuggestionsEnabled = useFeatureFlag('ai_suggestions');
 
-  const allTickets = getPaginatedItems(data);
-  const tickets = reqScoreFilter
-    ? allTickets.filter((t) => {
-        const label = t.requirementScoreLabel ?? (t.requirementScore === null || t.requirementScore === undefined ? 'Unscored' : t.requirementScorePct! >= 89 ? 'Auto-Generate Ready' : t.requirementScorePct! >= 60 ? 'Needs Improvement' : 'Poor');
-        return label === reqScoreFilter;
-      })
-    : allTickets;
-  const totalCount = stats?.total
-    ?? data?.pagination?.total
+  const tickets = getPaginatedItems(data);
+  const totalCount = data?.pagination?.total
     ?? data?.total
     ?? tickets.length;
   const totalPages = data?.pagination?.totalPages
@@ -212,7 +220,7 @@ export function JiraTicketsPage() {
   const hasActiveFilters = !!(search || status || issueType || projectKey || reqScoreFilter);
   const readyCount = stats?.ready ?? 0;
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     setSearch('');
     setStatus(undefined);
     setIssueType(undefined);
@@ -220,7 +228,7 @@ export function JiraTicketsPage() {
     setReqScoreFilter('');
     setCurrentPage(1);
     setSelectedTickets([]);
-  };
+  }, []);
 
   const fetchAllReadyTicketIds = useCallback(async (): Promise<string[]> => {
     const readyIds: string[] = [];
@@ -550,11 +558,11 @@ export function JiraTicketsPage() {
     },
   ], [queueGeneration.isPending, queueTickets]);
 
-  const handleSearch = (search: string) => {
+  const handleSearch = useCallback((search: string) => {
     setSearch(search);
     setCurrentPage(1);
     setSelectedTickets([]);
-  };
+  }, []);
 
   return (
     <PageContainer
@@ -618,9 +626,9 @@ export function JiraTicketsPage() {
               value={stats?.generated ?? 0}
               context="test cases generated"
               accent="teal"
-              isSelected={status === 'completed'}
+              isSelected={status === 'generated'}
               onClick={() => {
-                setStatus('completed');
+                setStatus('generated');
                 setCurrentPage(1);
                 setSelectedTickets([]);
               }}
@@ -643,7 +651,8 @@ export function JiraTicketsPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             <div className="lg:col-span-2 rounded-xl border bg-card px-4 py-4 shadow-sm">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
+              <div className="overflow-x-auto">
+              <div className="flex flex-nowrap min-w-max items-center gap-2 text-sm">
                 {[
                   { label: 'New', count: stats?.new ?? 0, tone: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950 dark:text-sky-400 dark:border-sky-800' },
                   { label: 'Ready', count: stats?.ready ?? 0, tone: 'bg-lime-50 text-lime-700 border-lime-200 dark:bg-lime-950 dark:text-lime-400 dark:border-lime-800' },
@@ -668,6 +677,7 @@ export function JiraTicketsPage() {
                   );
                 })}
               </div>
+              </div>
               <div className="mt-3">
                 <div className="flex justify-between items-end mb-2">
                   <p className="text-xs font-medium text-muted-foreground">
@@ -686,9 +696,9 @@ export function JiraTicketsPage() {
               </div>
             </div>
 
-            {aiSuggestionsEnabled && (
-              <AiInsightCard 
-                insight={activeInsight} 
+            {aiSuggestionsEnabled && !insightDismissed && (
+              <AiInsightCard
+                insight={activeInsight}
                 className="lg:col-span-1 h-full shadow-sm"
                 onDismiss={() => {
                   localStorage.setItem(INSIGHTS_DISMISS_KEY, '1');
@@ -698,88 +708,82 @@ export function JiraTicketsPage() {
             )}
           </div>
 
-          {/* Filter Bar — full width and flexible */}
+          {/* Filter Bar */}
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center justify-between w-full">
             <div className="flex-1 min-w-0 max-w-2xl">
               <SearchInput
                 placeholder="Search tickets by key or summary..."
+                value={search}
                 onSearch={handleSearch}
                 className="w-full"
               />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                className="h-9 rounded-md border bg-transparent px-3 text-sm focus:ring-1 focus:ring-ring"
-                onChange={(event) => {
-                  setProjectKey(event.target.value || undefined);
-                  setCurrentPage(1);
-                  setSelectedTickets([]);
-                }}
+              <FilterSelect
                 value={projectKey ?? ''}
-              >
-                <option value="">All Projects</option>
-                {(Array.isArray(projectsData) ? projectsData : []).map((p) => (
-                  <option key={p.id} value={p.projectKey}>{p.projectKey} — {p.projectName}</option>
-                ))}
-              </select>
-              <select
-                className="h-9 rounded-md border bg-transparent px-3 text-sm focus:ring-1 focus:ring-ring"
-                onChange={(event) => {
-                  setIssueType(event.target.value || undefined);
-                  setCurrentPage(1);
-                  setSelectedTickets([]);
-                }}
+                onValueChange={handleProjectChange}
+                placeholder="All Projects"
+                options={[
+                  { value: '', label: 'All Projects' },
+                  ...(Array.isArray(projectsData) ? projectsData : []).map((p) => ({
+                    value: p.projectKey,
+                    label: `${p.projectKey} — ${p.projectName}`,
+                  })),
+                ]}
+              />
+              <FilterSelect
                 value={issueType ?? ''}
-              >
-                <option value="">All Issue Types</option>
-                <option value="Story">Story</option>
-                <option value="Task">Task</option>
-                <option value="Bug">Bug</option>
-                <option value="Epic">Epic</option>
-                <option value="Sub-task">Sub-task</option>
-              </select>
-              <select
-                className="h-9 rounded-md border bg-transparent px-3 text-sm focus:ring-1 focus:ring-ring"
-                onChange={(event) => {
-                  setStatus((event.target.value || undefined) as TicketFilters['status']);
-                  setCurrentPage(1);
-                  setSelectedTickets([]);
-                }}
+                onValueChange={handleIssueTypeChange}
+                placeholder="All Issue Types"
+                options={[
+                  { value: '', label: 'All Issue Types' },
+                  { value: 'Story', label: 'Story' },
+                  { value: 'Task', label: 'Task' },
+                  { value: 'Bug', label: 'Bug' },
+                  { value: 'Epic', label: 'Epic' },
+                  { value: 'Sub-task', label: 'Sub-task' },
+                ]}
+              />
+              <FilterSelect
                 value={status ?? ''}
-              >
-                <option value="">All Statuses</option>
-                <option value="new">New</option>
-                <option value="updated">Updated</option>
-                <option value="parsing">Parsing</option>
-                <option value="ready_for_generation">Ready</option>
-                <option value="generation_queued">Queued</option>
-                <option value="generating">Generating</option>
-                <option value="completed">Generated</option>
-                <option value="skipped">Skipped</option>
-              </select>
-              <select
-                className="h-9 rounded-md border bg-transparent px-3 text-sm focus:ring-1 focus:ring-ring"
-                onChange={(event) => {
-                  setReqScoreFilter(event.target.value as RequirementScoreLabel | '');
-                  setCurrentPage(1);
-                  setSelectedTickets([]);
-                }}
+                onValueChange={handleStatusChange}
+                placeholder="All Statuses"
+                options={[
+                  { value: '', label: 'All Statuses' },
+                  { value: 'ready_for_parsing', label: 'Ready for Parsing' },
+                  { value: 'parsing', label: 'Parsing' },
+                  { value: 'scoring', label: 'Scoring' },
+                  { value: 'review_required', label: 'Review Required' },
+                  { value: 'generation_queued', label: 'Gen Queued' },
+                  { value: 'generating', label: 'Generating' },
+                  { value: 'generated', label: 'Generated' },
+                  { value: 'rejected', label: 'Rejected' },
+                  { value: 'needs_fix', label: 'Needs Fix' },
+                  { value: 'reprocessing_required', label: 'Reprocessing' },
+                  { value: 'cancelled', label: 'Cancelled' },
+                ]}
+              />
+              <FilterSelect
                 value={reqScoreFilter}
-              >
-                <option value="">All Req. Scores</option>
-                <option value="Auto-Generate Ready">Auto-Generate Ready</option>
-                <option value="Needs Improvement">Needs Improvement</option>
-                <option value="Poor">Poor</option>
-                <option value="Unscored">Unscored</option>
-              </select>
+                onValueChange={handleReqScoreChange}
+                placeholder="All Req. Scores"
+                options={[
+                  { value: '', label: 'All Req. Scores' },
+                  { value: 'Auto-Generate Ready', label: 'Auto-Generate Ready' },
+                  { value: 'Needs Improvement', label: 'Needs Improvement' },
+                  { value: 'Poor', label: 'Poor' },
+                  { value: 'Unscored', label: 'Unscored' },
+                ]}
+              />
               {hasActiveFilters && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={clearFilters}
-                  className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 ml-1"
                 >
                   Clear filters
-                </button>
+                </Button>
               )}
             </div>
           </div>

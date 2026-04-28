@@ -214,6 +214,7 @@ export class JiraService {
   // ─── Ticket Queries ────────────────────────────────────────
 
   async getTickets(filters: TicketFilterDto, userId?: string, userRole?: string) {
+    this.logger.debug(`Fetching tickets with filters: ${JSON.stringify(filters)}, userId: ${userId}, userRole: ${userRole}`);
     const qb = this.ticketRepository.createQueryBuilder('t');
 
     // Restrict to projects the user is a member of (non-admin/qa_lead roles)
@@ -242,14 +243,31 @@ export class JiraService {
     }
 
     if (filters.issueType) {
-      qb.andWhere('t.issue_type = :issueType', { issueType: filters.issueType });
+      qb.andWhere('t.issueType ILIKE :issueType', { issueType: filters.issueType });
     }
 
     if (filters.search) {
       qb.andWhere(
-        '(t.summary ILIKE :search OR t.description ILIKE :search)',
+        '(t.summary ILIKE :search OR t.description ILIKE :search OR t.jiraKey ILIKE :search)',
         { search: `%${filters.search}%` },
       );
+    }
+
+    if (filters.reqScoreLabel) {
+      switch (filters.reqScoreLabel) {
+        case 'Auto-Generate Ready':
+          qb.andWhere('t.requirementScore IS NOT NULL AND t.requirementScorePct >= 80');
+          break;
+        case 'Needs Improvement':
+          qb.andWhere('t.requirementScore IS NOT NULL AND t.requirementScorePct >= 60 AND t.requirementScorePct < 80');
+          break;
+        case 'Poor':
+          qb.andWhere('t.requirementScore IS NOT NULL AND t.requirementScorePct < 60');
+          break;
+        case 'Unscored':
+          qb.andWhere('t.requirementScore IS NULL');
+          break;
+      }
     }
 
     const page = filters.page || 1;

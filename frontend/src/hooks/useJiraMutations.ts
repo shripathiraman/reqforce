@@ -22,7 +22,7 @@ import type {
 /**
  * Hook for syncing Jira tickets
  */
-export const useSyncJiraTickets = (): UseMutationResult<{ synced: number; projects: string[]; errors: { projectKey: string; error: string }[] }, Error> => {
+export const useSyncJiraTickets = (): UseMutationResult<{ synced: number; projects: string[]; errors: { projectKey: string; error: string }[] }, Error, void> => {
   const queryClient = useQueryClient();
 
   return useMutation({

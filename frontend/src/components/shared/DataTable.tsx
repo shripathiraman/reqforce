@@ -12,9 +12,12 @@ import {
   type RowSelectionState,
   type VisibilityState,
 } from '@tanstack/react-table';
-import { ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight, Rows3 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/config/constants';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { EmptyState } from '@/components/shared/EmptyState';
 
 interface DataTableProps<TData> {
   columns: ColumnDef<TData, unknown>[];
@@ -207,8 +210,13 @@ export function DataTable<TData>({
               ))
             ) : (
               <tr>
-                <td colSpan={columns.length} className="h-24 text-center text-muted-foreground">
-                  No results.
+                <td colSpan={columns.length} className="p-0">
+                  <EmptyState
+                    icon={Rows3}
+                    title="No results"
+                    description="Try adjusting your filters or search query."
+                    className="min-h-[200px] rounded-none border-0"
+                  />
                 </td>
               </tr>
             )}
@@ -226,11 +234,10 @@ export function DataTable<TData>({
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 text-sm">
             <span className="text-muted-foreground">Rows per page</span>
-            <select
-              className="h-8 rounded-md border bg-transparent px-2 text-sm"
-              value={manualPagination ? pageSize : table.getState().pagination.pageSize}
-              onChange={(e) => {
-                const nextSize = Number(e.target.value);
+            <Select
+              value={String(manualPagination ? pageSize : table.getState().pagination.pageSize)}
+              onValueChange={(val) => {
+                const nextSize = Number(val);
                 if (manualPagination) {
                   onPageSizeChange?.(nextSize);
                   return;
@@ -238,17 +245,24 @@ export function DataTable<TData>({
                 table.setPageSize(nextSize);
               }}
             >
-              {PAGE_SIZE_OPTIONS.map((size) => (
-                <option key={size} value={size}>{size}</option>
-              ))}
-            </select>
+              <SelectTrigger className="h-8 w-[70px] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent side="top">
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <SelectItem key={size} value={String(size)}>{size}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <span className="text-sm text-muted-foreground">
             Page {effectiveCurrentPage} of {effectiveTotalPages}
           </span>
           <div className="flex gap-1">
-            <button
-              className="rounded-md border p-1.5 hover:bg-muted disabled:opacity-50"
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
               onClick={() => {
                 if (manualPagination) {
                   onPageChange?.(Math.max(effectiveCurrentPage - 1, 1));
@@ -259,9 +273,11 @@ export function DataTable<TData>({
               disabled={manualPagination ? effectiveCurrentPage <= 1 : !table.getCanPreviousPage()}
             >
               <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              className="rounded-md border p-1.5 hover:bg-muted disabled:opacity-50"
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-8 w-8"
               onClick={() => {
                 if (manualPagination) {
                   onPageChange?.(Math.min(effectiveCurrentPage + 1, effectiveTotalPages));
@@ -272,7 +288,7 @@ export function DataTable<TData>({
               disabled={manualPagination ? effectiveCurrentPage >= effectiveTotalPages : !table.getCanNextPage()}
             >
               <ChevronRight className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </div>
       </div>

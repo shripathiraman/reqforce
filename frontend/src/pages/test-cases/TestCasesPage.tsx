@@ -9,8 +9,11 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { PriorityBadge } from '@/components/shared/PriorityBadge';
 import { TypeBadge } from '@/components/shared/TypeBadge';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { FilterSelect } from '@/components/shared/FilterSelect';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { TestCaseDrawer } from '@/components/test-cases/TestCaseDrawer';
 import { useTestCases } from '@/hooks/useTestCases';
 import { useLatestEvaluationResult, useTriggerEvaluation } from '@/hooks/useEvaluation';
@@ -20,7 +23,7 @@ import {
   useRegenerateTestCase,
 } from '@/hooks/useTestCaseMutations';
 import { toast } from 'sonner';
-import { ClipboardList, CheckCircle, XCircle } from 'lucide-react';
+import { ClipboardList, CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import type { TestCase, TestCaseFilters, TestCasePriority, TestCaseStatus, TestCaseType } from '@/types/test-case.types';
 import { getErrorMessage, getPaginatedItems } from '@/utils/http';
 import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
@@ -104,16 +107,57 @@ const columns: ColumnDef<TestCase, unknown>[] = [
   },
 ];
 
+interface BulkRejectDialogProps {
+  open: boolean;
+  count: number;
+  isLoading: boolean;
+  onConfirm: (reason: string) => void;
+  onCancel: () => void;
+}
+
+function BulkRejectDialog({ open, count, isLoading, onConfirm, onCancel }: BulkRejectDialogProps) {
+  const [reason, setReason] = useState('');
+  const handleConfirm = () => {
+    if (!reason.trim()) return;
+    onConfirm(reason.trim());
+    setReason('');
+  };
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) onCancel(); }}>
+      <DialogContent className="sm:max-w-[420px]">
+        <DialogHeader>
+          <DialogTitle>Reject {count} test case{count !== 1 ? 's' : ''}</DialogTitle>
+          <DialogDescription>Provide a reason that will be attached to all selected test cases.</DialogDescription>
+        </DialogHeader>
+        <Input
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="Why are these being rejected?"
+          autoFocus
+          onKeyDown={(e) => { if (e.key === 'Enter' && reason.trim()) handleConfirm(); }}
+        />
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel} disabled={isLoading}>Cancel</Button>
+          <Button variant="destructive" onClick={handleConfirm} disabled={!reason.trim() || isLoading}>
+            {isLoading && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+            Confirm Rejection
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function TestCasesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filters, setFilters] = useState<TestCaseFilters>({ page: 1, pageSize: 10 });
   const bulkOpsEnabled = useFeatureFlag('bulk_operations');
-  
+
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('tc'));
   const [selectedRows, setSelectedRows] = useState<TestCase[]>([]);
   const [bulkMetricSet, setBulkMetricSet] = useState<'lite' | 'full'>('lite');
+  const [showBulkRejectDialog, setShowBulkRejectDialog] = useState(false);
 
-  // Sync state with URL params
   useEffect(() => {
     const id = searchParams.get('tc');
     if (id !== selectedId) {
@@ -173,9 +217,7 @@ export function TestCasesPage() {
     setSelectedRows([]);
   };
 
-  const handleBulkReject = () => {
-    const reason = window.prompt('Enter a rejection reason for all selected');
-    if (!reason) return;
+  const handleBulkRejectConfirm = (reason: string) => {
     selectedRows.forEach((tc) => {
       rejectMutation.mutate(
         { id: tc.id, reason },
@@ -186,6 +228,7 @@ export function TestCasesPage() {
     });
     toast.success(`${selectedRows.length} test case${selectedRows.length !== 1 ? 's' : ''} rejected`);
     setSelectedRows([]);
+    setShowBulkRejectDialog(false);
   };
 
   const handleBulkRegenerate = () => {
@@ -200,10 +243,9 @@ export function TestCasesPage() {
 
   const handleBulkEvaluate = () => {
     if (selectedRows.length === 0) return;
-
     triggerEvaluationMutation.mutate(
       {
-        testCaseIds: selectedRows.map((testCase) => testCase.id),
+        testCaseIds: selectedRows.map((tc) => tc.id),
         metricSet: bulkMetricSet,
         priority: 'normal',
       },
@@ -221,18 +263,21 @@ export function TestCasesPage() {
     <PageContainer title="Test Cases" description="Review, approve, and manage generated test cases.">
       <div className="space-y-4">
         {/* Bulk Action Bar */}
-        {selectedRows.length > 0 && (
-          <div className="flex items-center gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
-            <span className="text-sm font-medium">
+        {bulkOpsEnabled && selectedRows.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3 shadow-sm">
+            <span className="text-sm font-medium text-foreground">
               {selectedRows.length} item{selectedRows.length !== 1 ? 's' : ''} selected
             </span>
-            <div className="flex gap-2 ml-auto">
-              <div className="flex bg-white dark:bg-neutral-800 rounded-md border p-0.5">
+            <div className="flex flex-wrap gap-2 ml-auto items-center">
+              {/* Metric set toggle */}
+              <div className="flex rounded-md border bg-muted p-0.5">
                 <button
                   onClick={() => setBulkMetricSet('lite')}
                   className={cn(
-                    "px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all",
-                    bulkMetricSet === 'lite' ? "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300" : "text-muted-foreground"
+                    'px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all',
+                    bulkMetricSet === 'lite'
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
                   Lite
@@ -240,8 +285,10 @@ export function TestCasesPage() {
                 <button
                   onClick={() => setBulkMetricSet('full')}
                   className={cn(
-                    "px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all",
-                    bulkMetricSet === 'full' ? "bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300" : "text-muted-foreground"
+                    'px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all',
+                    bulkMetricSet === 'full'
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
                   Full
@@ -261,31 +308,31 @@ export function TestCasesPage() {
                 disabled={isMutating}
                 onClick={handleBulkRegenerate}
               >
-                <ClipboardList className="mr-1.5 h-4 w-4" /> Regenerate Selected ({selectedRows.length})
+                <ClipboardList className="mr-1.5 h-4 w-4" /> Regenerate ({selectedRows.length})
               </Button>
               <Button
                 size="sm"
-                className="bg-emerald-600 hover:bg-emerald-700"
+                variant="default"
                 disabled={isMutating}
                 onClick={handleBulkApprove}
               >
-                <CheckCircle className="mr-1.5 h-4 w-4" /> Approve Selected ({selectedRows.length})
+                <CheckCircle className="mr-1.5 h-4 w-4" /> Approve ({selectedRows.length})
               </Button>
               <Button
                 size="sm"
                 variant="destructive"
                 disabled={isMutating}
-                onClick={handleBulkReject}
+                onClick={() => setShowBulkRejectDialog(true)}
               >
-                <XCircle className="mr-1.5 h-4 w-4" /> Reject Selected ({selectedRows.length})
+                <XCircle className="mr-1.5 h-4 w-4" /> Reject ({selectedRows.length})
               </Button>
               <Button
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 disabled={isMutating}
                 onClick={() => setSelectedRows([])}
               >
-                Clear Selection
+                Clear
               </Button>
             </div>
           </div>
@@ -298,49 +345,52 @@ export function TestCasesPage() {
             onSearch={handleSearch}
             className="max-w-sm"
           />
-          <select
-            className="h-9 rounded-md border bg-transparent px-3 text-sm"
-            onChange={(e) => setFilters((p) => ({
+          <FilterSelect
+            value={filters.type ?? ''}
+            onValueChange={(val) => setFilters((p) => ({
               ...p,
-              type: (e.target.value || undefined) as TestCaseType | undefined,
+              type: (val || undefined) as TestCaseType | undefined,
               page: 1,
             }))}
-            defaultValue=""
-          >
-            <option value="">All Types</option>
-            <option value="positive">Positive</option>
-            <option value="negative">Negative</option>
-            <option value="boundary">Boundary</option>
-            <option value="edge_case">Edge Case</option>
-          </select>
-          <select
-            className="h-9 rounded-md border bg-transparent px-3 text-sm"
-            onChange={(e) => setFilters((p) => ({
+            placeholder="All Types"
+            options={[
+              { value: '', label: 'All Types' },
+              { value: 'positive', label: 'Positive' },
+              { value: 'negative', label: 'Negative' },
+              { value: 'boundary', label: 'Boundary' },
+              { value: 'edge_case', label: 'Edge Case' },
+            ]}
+          />
+          <FilterSelect
+            value={filters.status ?? ''}
+            onValueChange={(val) => setFilters((p) => ({
               ...p,
-              status: (e.target.value || undefined) as TestCaseStatus | undefined,
+              status: (val || undefined) as TestCaseStatus | undefined,
               page: 1,
             }))}
-            defaultValue=""
-          >
-            <option value="">All Statuses</option>
-            <option value="pending_review">Pending Review</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-          </select>
-          <select
-            className="h-9 rounded-md border bg-transparent px-3 text-sm"
-            onChange={(e) => setFilters((p) => ({
+            placeholder="All Statuses"
+            options={[
+              { value: '', label: 'All Statuses' },
+              { value: 'pending_review', label: 'Pending Review' },
+              { value: 'approved', label: 'Approved' },
+              { value: 'rejected', label: 'Rejected' },
+            ]}
+          />
+          <FilterSelect
+            value={filters.priority ?? ''}
+            onValueChange={(val) => setFilters((p) => ({
               ...p,
-              priority: (e.target.value || undefined) as TestCasePriority | undefined,
+              priority: (val || undefined) as TestCasePriority | undefined,
               page: 1,
             }))}
-            defaultValue=""
-          >
-            <option value="">All Priorities</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
+            placeholder="All Priorities"
+            options={[
+              { value: '', label: 'All Priorities' },
+              { value: 'high', label: 'High' },
+              { value: 'medium', label: 'Medium' },
+              { value: 'low', label: 'Low' },
+            ]}
+          />
         </div>
 
         {/* Table */}
@@ -372,7 +422,6 @@ export function TestCasesPage() {
               setSelectedRows([]);
             }}
             onRowClick={(row: TestCase) => {
-              console.log('Row clicked:', row.id);
               handleSelectRow(row.id === selectedId ? null : row.id);
             }}
           />
@@ -386,6 +435,15 @@ export function TestCasesPage() {
         onNavigate={handleNavigate}
         hasPrev={hasPrev}
         hasNext={hasNext}
+      />
+
+      {/* Bulk Reject Dialog */}
+      <BulkRejectDialog
+        open={showBulkRejectDialog}
+        count={selectedRows.length}
+        isLoading={rejectMutation.isPending}
+        onConfirm={handleBulkRejectConfirm}
+        onCancel={() => setShowBulkRejectDialog(false)}
       />
     </PageContainer>
   );

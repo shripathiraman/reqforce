@@ -10,6 +10,8 @@ import { PriorityBadge } from '@/components/shared/PriorityBadge';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { TestStepList } from './TestStepList';
 import { ApprovalButtons } from './ApprovalButtons';
+import { Badge } from '@/components/ui/badge';
+import { IconButton } from '@/components/shared/IconButton';
 import type { TestCase } from '@/types/test-case.types';
 
 interface TestCaseDetailPanelProps {
@@ -39,9 +41,9 @@ export function TestCaseDetailPanel({
           <Button size="sm" variant="outline" onClick={onEdit} disabled={isMutating}>
             <Edit className="mr-1.5 h-4 w-4" /> Edit
           </Button>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
+          <IconButton label="Close" onClick={onClose}>
             <X className="h-5 w-5" />
-          </button>
+          </IconButton>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -64,9 +66,13 @@ export function TestCaseDetailPanel({
         </div>
 
         {(testCase.tags ?? []).length > 0 && (
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-muted-foreground">Tags: </span>
-            <span className="text-sm">{(testCase.tags ?? []).join(', ')}</span>
+            {(testCase.tags ?? []).map((tag) => (
+              <Badge key={tag} variant="secondary" className="text-[10px] py-0">
+                {tag}
+              </Badge>
+            ))}
           </div>
         )}
 

@@ -8,7 +8,6 @@ import {
   Copy,
   Play,
   RefreshCw,
-  User,
   Tag,
   ChevronDown,
   ChevronRight,
@@ -31,14 +30,16 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { PriorityBadge } from '@/components/shared/PriorityBadge';
+import { IconButton } from '@/components/shared/IconButton';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { JiraTicket } from '@/types/jira.types';
 import { useTestCases } from '@/hooks/useTestCases';
 import { parseADFToText } from '@/utils/parse-adf';
 import { toast } from 'sonner';
+import { formatDistanceToNow } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/query-keys.config';
-import { RequirementScoreBadge } from '@/components/jira/RequirementScoreBadge';
+import { cn } from '@/utils/cn';
 import { RequirementTab } from '@/components/jira/RequirementTab';
 
 interface TicketDetailDrawerProps {
@@ -88,6 +89,17 @@ function EmptyValue() {
   return <span className="text-sm text-muted-foreground/60">—</span>;
 }
 
+function InitialsAvatar({ name }: { name?: string | null }) {
+  const initials = name
+    ? name.split(' ').map((n) => n[0]).slice(0, 2).join('').toUpperCase()
+    : '?';
+  return (
+    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary shrink-0">
+      {initials}
+    </div>
+  );
+}
+
 function CollapsibleSection({
   title,
   icon: Icon,
@@ -123,7 +135,6 @@ function CollapsibleSection({
 function DrawerSkeleton() {
   return (
     <div className="flex h-full flex-col">
-      {/* Header skeleton */}
       <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
         <div className="flex items-center gap-2 px-5 pt-4 pb-2">
           <div className="flex items-center gap-0.5">
@@ -141,7 +152,6 @@ function DrawerSkeleton() {
           </div>
         </div>
       </div>
-      {/* Body skeleton */}
       <div className="flex-1 space-y-5 px-5 py-5">
         <div>
           <Skeleton className="mb-3 h-3 w-32" />
@@ -155,7 +165,6 @@ function DrawerSkeleton() {
         <div>
           <Skeleton className="mb-3 h-3 w-24" />
           <div className="grid grid-cols-2 gap-4">
-            <div><Skeleton className="mb-1 h-3 w-12" /><Skeleton className="h-5 w-20" /></div>
             <div><Skeleton className="mb-1 h-3 w-12" /><Skeleton className="h-5 w-20" /></div>
             <div><Skeleton className="mb-1 h-3 w-12" /><Skeleton className="h-5 w-20" /></div>
           </div>
@@ -178,7 +187,6 @@ function DrawerSkeleton() {
           <Skeleton className="h-24 w-full rounded-md" />
         </div>
       </div>
-      {/* Footer skeleton */}
       <div className="border-t px-5 py-3">
         <div className="flex gap-2">
           <Skeleton className="h-8 w-28" />
@@ -308,6 +316,7 @@ export function TicketDetailDrawer({
     | undefined;
 
   const parsedDescription = ticket?.description ? parseADFToText(ticket.description) : '';
+  const acceptanceCriteria = ticket?.parsedFields?.acceptanceCriteria ?? ticket?.acceptanceCriteria;
 
   const sheetSide = isMobile ? 'bottom' : 'right';
   const sheetClassName = isMobile
@@ -325,113 +334,115 @@ export function TicketDetailDrawer({
         ) : (
           <>
             <Tabs defaultValue="details" className="flex flex-1 flex-col overflow-hidden">
-            {/* ── Sticky Header (3-row zone) ── */}
+            {/* ── Sticky Header ── */}
             <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-              {/* Row 1: Navigation + Centered Heading + Close */}
+              {/* Row 1: Navigation + Title + Close */}
               <div className="flex items-center gap-2 px-5 pt-4 pb-2">
                 <div className="flex items-center gap-0.5">
-                  <button
+                  <IconButton
+                    label="Previous ticket"
                     onClick={() => hasPrev && onNavigate(tickets[currentIndex - 1].id)}
                     disabled={!hasPrev}
-                    className="rounded p-1 hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    title="Previous ticket"
-                    aria-label="Previous ticket"
+                    showTooltip={hasPrev}
                   >
                     <ChevronUp className="h-4 w-4" />
-                  </button>
-                  <button
+                  </IconButton>
+                  <IconButton
+                    label="Next ticket"
                     onClick={() => hasNext && onNavigate(tickets[currentIndex + 1].id)}
                     disabled={!hasNext}
-                    className="rounded p-1 hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-                    title="Next ticket"
-                    aria-label="Next ticket"
+                    showTooltip={hasNext}
                   >
                     <ChevronDown className="h-4 w-4" />
-                  </button>
+                  </IconButton>
                 </div>
 
-                <SheetTitle className="mx-auto text-sm font-bold text-foreground">
-                  Jira Ticket Detail
-                </SheetTitle>
+                {/* Ticket summary as the drawer title */}
+                <p className="mx-auto max-w-[240px] truncate text-sm font-semibold text-foreground text-center" title={ticket.summary}>
+                  {ticket.summary}
+                </p>
 
-                <button
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 shrink-0"
                   onClick={onClose}
-                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
                   aria-label="Close drawer"
                 >
                   <X className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
 
-              {/* Row 2: Key + Status */}
+              {/* Row 2: Key + Status badges */}
               <div className="flex items-center justify-between px-5 pb-3">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-sm font-semibold bg-muted px-2 py-0.5 rounded">
                     {ticket.jiraKey}
                   </span>
-                  <button
+                  <IconButton
+                    label="Copy ticket key"
                     onClick={handleCopyKey}
-                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                    aria-label="Copy ticket key"
+                    className="h-7 w-7"
                   >
                     <Copy className="h-3.5 w-3.5" />
-                  </button>
+                  </IconButton>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <StatusBadge status={ticket.status} />
-                  {ticket.priority && <PriorityBadge priority={ticket.priority} />}
                 </div>
               </div>
 
-              {/* Row 3: Tabs (bottom-border style) */}
+              {/* Row 3: Tabs */}
               <TabsList className="mx-5 mb-0 h-auto gap-4 rounded-none border-b-0 bg-transparent p-0">
                 <TabsTrigger
                   value="details"
-                  className="rounded-none border-b-2 border-transparent px-0 pb-2 pt-0 text-xs font-medium data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                  className="rounded-none border-b-2 border-transparent px-0 pb-2 pt-0 text-sm font-medium data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
                 >
                   Details
                 </TabsTrigger>
                 <TabsTrigger
                   value="requirement"
-                  className="rounded-none border-b-2 border-transparent px-0 pb-2 pt-0 text-xs font-medium data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                  className="rounded-none border-b-2 border-transparent px-0 pb-2 pt-0 text-sm font-medium data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
                 >
                   <span className="flex items-center gap-1.5">
                     Requirement
                     {ticket.requirementScorePct != null && (
-                      <RequirementScoreBadge
-                        pct={ticket.requirementScorePct}
-                        label={ticket.requirementScoreLabel}
-                        className="text-[10px] px-1.5 py-0"
-                      />
+                      <span className={cn(
+                        'rounded-full px-1.5 py-0 text-[10px] font-semibold leading-4',
+                        ticket.requirementScoreLabel === 'Auto-Generate Ready'
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'
+                          : ticket.requirementScoreLabel === 'Needs Improvement'
+                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400'
+                            : 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400',
+                      )}>
+                        {ticket.requirementScorePct}%
+                      </span>
                     )}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger
                   value="testcases"
-                  className="rounded-none border-b-2 border-transparent px-0 pb-2 pt-0 text-xs font-medium data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                  className="rounded-none border-b-2 border-transparent px-0 pb-2 pt-0 text-sm font-medium data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none"
                 >
                   Test Cases
                 </TabsTrigger>
               </TabsList>
+
             </div>
 
             {/* ── Scrollable Body ── */}
-            {/* Details tab */}
             <TabsContent value="details" className="flex-1 overflow-y-auto px-5 py-5 space-y-6 mt-0">
-              {/* Section: Status & Classification */}
+              {/* Status & Classification */}
               <div>
                 <SectionHeading>Status &amp; Classification</SectionHeading>
-                <div className="grid grid-cols-2 gap-4 rounded-md border p-3">
+                <div className="grid grid-cols-3 gap-4 rounded-md border p-3">
                   <MetaItem label="Jira Status">
                     {ticket.jiraStatus ? (
                       <Badge variant="outline" className="text-xs font-medium">{ticket.jiraStatus}</Badge>
                     ) : (
                       <EmptyValue />
                     )}
-                  </MetaItem>
-                  <MetaItem label="ReqForge Status">
-                    <StatusBadge status={ticket.status} />
                   </MetaItem>
                   <MetaItem label="Issue Type">
                     {ticket.issueType ? <p className="text-sm capitalize">{ticket.issueType}</p> : <EmptyValue />}
@@ -442,7 +453,7 @@ export function TicketDetailDrawer({
                 </div>
               </div>
 
-              {/* Section: Project Info */}
+              {/* Project Info */}
               <div>
                 <SectionHeading>Project Info</SectionHeading>
                 <div className="grid grid-cols-3 gap-4">
@@ -468,14 +479,12 @@ export function TicketDetailDrawer({
                 </div>
               </div>
 
-              {/* Section: People */}
+              {/* People */}
               <div>
                 <SectionHeading>People</SectionHeading>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="flex items-center gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted">
-                      <User className="h-4 w-4 text-muted-foreground" />
-                    </div>
+                    <InitialsAvatar name={ticket.assignee} />
                     <div>
                       <p className="text-xs text-muted-foreground">Assignee</p>
                       {ticket.assignee ? (
@@ -486,9 +495,7 @@ export function TicketDetailDrawer({
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-muted">
-                      <User className="h-4 w-4 text-muted-foreground" />
-                    </div>
+                    <InitialsAvatar name={ticket.reporter} />
                     <div>
                       <p className="text-xs text-muted-foreground">Reporter</p>
                       {ticket.reporter ? (
@@ -501,11 +508,10 @@ export function TicketDetailDrawer({
                 </div>
               </div>
 
-              {/* Section: Content */}
+              {/* Content */}
               <div className="space-y-4">
                 <SectionHeading>Content</SectionHeading>
 
-                {/* Description */}
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-muted-foreground">Description</p>
                   {parsedDescription ? (
@@ -517,12 +523,11 @@ export function TicketDetailDrawer({
                   )}
                 </div>
 
-                {/* Acceptance Criteria */}
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-muted-foreground">Acceptance Criteria</p>
-                  {ticket.acceptanceCriteria && ticket.acceptanceCriteria.length > 0 ? (
+                  {acceptanceCriteria && acceptanceCriteria.length > 0 ? (
                     <ul className="space-y-2">
-                      {ticket.acceptanceCriteria.map((criteria, index) => (
+                      {acceptanceCriteria.map((criteria, index) => (
                         <li key={index} className="flex gap-2 text-sm">
                           <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-medium text-primary">
                             {index + 1}
@@ -536,7 +541,6 @@ export function TicketDetailDrawer({
                   )}
                 </div>
 
-                {/* Labels */}
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-muted-foreground">Labels</p>
                   {ticket.labels && ticket.labels.length > 0 ? (
@@ -554,22 +558,20 @@ export function TicketDetailDrawer({
                 </div>
               </div>
 
-              {/* Comments — collapsible */}
+              {/* Comments */}
               {comments && comments.length > 0 && (
                 <CollapsibleSection title="Comments" icon={MessageSquare} count={comments.length}>
                   <div className="space-y-3">
                     {comments.slice(0, 10).map((comment, idx) => (
                       <div key={idx} className="rounded-md border p-3">
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <div className="flex h-5 w-5 items-center justify-center rounded-full bg-muted">
-                            <User className="h-3 w-3" />
-                          </div>
+                          <InitialsAvatar name={comment.author?.displayName} />
                           <span className="font-medium text-foreground">
                             {comment.author?.displayName ?? 'Unknown'}
                           </span>
                           {comment.created && (
                             <span className="ml-auto">
-                              {new Date(comment.created).toLocaleDateString()}
+                              {formatDistanceToNow(new Date(comment.created), { addSuffix: true })}
                             </span>
                           )}
                         </div>
@@ -584,7 +586,7 @@ export function TicketDetailDrawer({
                 </CollapsibleSection>
               )}
 
-              {/* Attachments — collapsible */}
+              {/* Attachments */}
               {attachments && attachments.length > 0 && (
                 <CollapsibleSection title="Attachments" icon={Paperclip} count={attachments.length}>
                   <div className="space-y-2">
@@ -613,37 +615,23 @@ export function TicketDetailDrawer({
                 </CollapsibleSection>
               )}
 
-              {/* Custom Fields */}
-              {ticket.customFields && Object.keys(ticket.customFields).length > 0 && (
-                <CollapsibleSection title="Custom Fields" icon={Tag}>
-                  <div className="space-y-2 rounded-md bg-muted p-3 text-xs">
-                    {Object.entries(ticket.customFields).map(([key, value]) => (
-                      <div key={key} className="flex justify-between gap-2">
-                        <span className="font-semibold">{key}:</span>
-                        <span className="text-right">{String(value)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </CollapsibleSection>
-              )}
 
-              {/* Section: Metadata */}
+              {/* Metadata */}
               <div>
                 <SectionHeading>Metadata</SectionHeading>
                 <div className="space-y-2 text-xs text-muted-foreground">
                   <div className="flex items-center justify-between">
                     <span>Fetched:</span>
-                    <span>{new Date(ticket.fetchedAt).toLocaleString()}</span>
+                    <span>{formatDistanceToNow(new Date(ticket.fetchedAt), { addSuffix: true })}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span>Updated:</span>
-                    <span>{new Date(ticket.updatedAt).toLocaleString()}</span>
+                    <span>{formatDistanceToNow(new Date(ticket.updatedAt), { addSuffix: true })}</span>
                   </div>
                 </div>
               </div>
             </TabsContent>
 
-            {/* Requirement tab */}
             <TabsContent value="requirement" className="flex-1 overflow-y-auto px-5 py-4 mt-0">
               <RequirementTab
                 ticket={ticket}
@@ -653,7 +641,6 @@ export function TicketDetailDrawer({
               />
             </TabsContent>
 
-            {/* Test Cases tab */}
             <TabsContent value="testcases" className="flex-1 overflow-y-auto px-5 py-4 mt-0">
               <TestCasesTab ticketKey={ticket.jiraKey} />
             </TabsContent>
@@ -714,7 +701,7 @@ export function TicketDetailDrawer({
                     ? 'Refreshing...'
                     : refreshState === 'success'
                       ? 'Refreshed!'
-                      : 'Refresh Ticket'}
+                      : 'Refresh'}
                 </Button>
               </div>
             </div>

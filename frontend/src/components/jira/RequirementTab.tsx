@@ -16,7 +16,6 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
 import { requirementScoringService } from '@/services/requirement-scoring.service';
-import { RequirementScoreBadge, RequirementScoreBar } from './RequirementScoreBadge';
 import type { JiraTicket, RequirementEvaluation, RequirementScoreLabel } from '@/types/jira.types';
 
 interface RequirementTabProps {
@@ -31,23 +30,54 @@ const DIMENSION_META = [
   { key: 'clarityConstraints' as const, label: 'Clarity & Constraints', max: 3 },
 ];
 
+function ScoreRing({ pct, label }: { pct: number; label: RequirementScoreLabel }) {
+  const r = 26;
+  const circ = 2 * Math.PI * r;
+  const offset = circ - (Math.min(pct, 100) / 100) * circ;
+  const strokeColor =
+    label === 'Auto-Generate Ready' ? '#10b981'
+    : label === 'Needs Improvement' ? '#f59e0b'
+    : label === 'Poor' ? '#ef4444'
+    : '#94a3b8';
+
+  return (
+    <svg width="72" height="72" viewBox="0 0 72 72" className="shrink-0" style={{ transform: 'rotate(-90deg)' }}>
+      <circle cx="36" cy="36" r={r} fill="none" strokeWidth="6" stroke="currentColor" className="text-muted" />
+      <circle
+        cx="36" cy="36" r={r}
+        fill="none"
+        strokeWidth="6"
+        stroke={strokeColor}
+        strokeLinecap="round"
+        strokeDasharray={circ}
+        strokeDashoffset={offset}
+        style={{ transition: 'stroke-dashoffset 0.6s ease' }}
+      />
+    </svg>
+  );
+}
+
 function ScoreSkeletonCard() {
   return (
-    <div className="rounded-xl border p-4 space-y-3">
+    <div className="rounded-xl border p-4 space-y-4">
       <div className="flex items-center justify-between">
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-5 w-24 rounded-full" />
+        <Skeleton className="h-3 w-32" />
+        <Skeleton className="h-7 w-7 rounded-md" />
       </div>
-      <Skeleton className="h-2 w-full rounded-full" />
-      <div className="flex gap-2">
-        <Skeleton className="h-7 w-24" />
-        <Skeleton className="h-7 w-36" />
+      <div className="flex items-center gap-4">
+        <Skeleton className="h-[72px] w-[72px] rounded-full shrink-0" />
+        <div className="space-y-2 flex-1">
+          <Skeleton className="h-9 w-20" />
+          <Skeleton className="h-4 w-36" />
+          <Skeleton className="h-3 w-28" />
+        </div>
       </div>
+      <Skeleton className="h-9 w-full rounded-lg" />
     </div>
   );
 }
 
-function DimensionRow({
+function DimensionCard({
   label,
   score,
   max,
@@ -58,24 +88,43 @@ function DimensionRow({
   max: number;
   notes: string;
 }) {
-  const pct = Math.round((score / max) * 100);
-  const dotColor = pct === 100 ? 'bg-emerald-500' : pct >= 50 ? 'bg-amber-500' : 'bg-red-500';
-  const barColor = pct === 100 ? 'bg-emerald-500' : pct >= 50 ? 'bg-amber-500' : 'bg-red-500';
+  const pct = max > 0 ? Math.round((score / max) * 100) : 0;
+  const variant =
+    pct === 100
+      ? {
+          strip: 'bg-emerald-500',
+          bar: 'bg-emerald-500',
+          pill: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800',
+        }
+      : pct >= 50
+        ? {
+            strip: 'bg-amber-500',
+            bar: 'bg-amber-500',
+            pill: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-400 dark:border-amber-800',
+          }
+        : {
+            strip: 'bg-red-500',
+            bar: 'bg-red-500',
+            pill: 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800',
+          };
 
   return (
-    <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 py-2 border-b last:border-b-0">
-      <div className="flex items-center gap-2">
-        <span className={cn('h-2 w-2 rounded-full flex-shrink-0', dotColor)} />
-        <span className="text-xs font-medium text-foreground">{label}</span>
-      </div>
-      <span className="text-xs font-semibold text-foreground text-right">
-        {score}/{max}
-      </span>
-      <div className="col-span-2 pl-4">
-        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden mb-1">
-          <div className={cn('h-full rounded-full transition-all duration-500', barColor)} style={{ width: `${pct}%` }} />
+    <div className="flex border-b last:border-b-0">
+      <div className={cn('w-1 shrink-0 self-stretch', variant.strip)} />
+      <div className="flex-1 min-w-0 px-3 py-3">
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <span className="text-xs font-semibold text-foreground">{label}</span>
+          <span className={cn('shrink-0 inline-flex items-center rounded-full border px-1.5 py-0 text-[11px] font-bold leading-4', variant.pill)}>
+            {score}/{max}
+          </span>
         </div>
-        {notes && <p className="text-[11px] text-muted-foreground leading-snug">{notes}</p>}
+        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden mb-1.5">
+          <div
+            className={cn('h-full rounded-full transition-all duration-500', variant.bar)}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+        {notes && <p className="text-[11px] leading-relaxed text-muted-foreground">{notes}</p>}
       </div>
     </div>
   );
@@ -99,7 +148,6 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
 
   const descRef = useRef<HTMLTextAreaElement>(null);
 
-  // Sync from prop when ticket changes
   useEffect(() => {
     setEvaluation((ticket.requirementEvaluation as RequirementEvaluation) ?? null);
     setScore(ticket.requirementScore ?? null);
@@ -144,7 +192,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
       setScoredAt(result.requirementScoredAt);
       setEvaluation(result.requirementEvaluation);
       setIsSimulated(true);
-      toast.success(`Simulated score: ${result.requirementScorePct}% — this is a preview only, not saved.`);
+      toast.success(`Simulated score: ${result.requirementScorePct}% — preview only, not saved.`);
     } catch {
       toast.error('Simulation failed. Please try again.');
     } finally {
@@ -158,21 +206,28 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
       setIsDirty(true);
       setProposalOpen(false);
       descRef.current?.focus();
-      toast.info('AI proposal loaded — review and click Simulate & Re-score to preview the new score.');
+      toast.info('AI proposal loaded — review and click Simulate & Re-score to preview.');
     }
   };
 
   const handleCopyAll = () => {
     if (!evaluation || evaluation.improvements.length === 0) return;
-    const text = evaluation.improvements
-      .map((item, idx) => `${idx + 1}. ${item}`)
-      .join('\n');
+    const text = evaluation.improvements.map((item, idx) => `${idx + 1}. ${item}`).join('\n');
     navigator.clipboard.writeText(text);
-    toast.success('All suggestions copied to clipboard');
+    toast.success('All suggestions copied');
   };
 
   const isBusy = isScoring || isSimulating;
-  const isAutoReady = (scorePct ?? 0) >= 89;
+  const isAutoReady = (scorePct ?? 0) >= 80;
+
+  const labelColorClass =
+    scoreLabel === 'Auto-Generate Ready'
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : scoreLabel === 'Needs Improvement'
+        ? 'text-amber-600 dark:text-amber-400'
+        : scoreLabel === 'Poor'
+          ? 'text-red-600 dark:text-red-400'
+          : 'text-muted-foreground';
 
   if (isScoring && !evaluation) {
     return (
@@ -188,9 +243,10 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
 
   return (
     <div className="space-y-5 py-2">
-      {/* ── Section 1: Score Overview ── */}
-      <div className={cn('rounded-xl border p-4 space-y-3 transition-all', isBusy && 'opacity-60 pointer-events-none')}>
-        <div className="flex items-center justify-between gap-2 flex-wrap">
+      {/* ── Section 1: Score Card ── */}
+      <div className={cn('rounded-xl border p-4 space-y-4 transition-all', isBusy && 'opacity-60 pointer-events-none')}>
+        {/* Header row */}
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground/70">Requirement Score</p>
             {isSimulated && (
@@ -200,60 +256,83 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
               </span>
             )}
           </div>
-          <RequirementScoreBadge score={score} pct={scorePct} label={scoreLabel} />
-        </div>
-
-        <RequirementScoreBar
-          score={score ?? 0}
-          pct={scorePct ?? 0}
-          label={scoreLabel}
-        />
-
-        <div className="flex flex-wrap items-center gap-2">
           <Button
-            size="sm"
-            variant="outline"
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground"
             onClick={handleRescore}
             disabled={isBusy}
-            className="h-7 text-xs px-3"
+            title={score === null ? 'Score' : 'Re-score'}
           >
-            {isScoring ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-            {score === null ? 'Score' : 'Re-score'}
+            {isScoring
+              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              : <RefreshCw className="h-3.5 w-3.5" />
+            }
           </Button>
-
-          <div className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
-            isAutoReady && !isSimulated
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
-              : 'bg-muted text-muted-foreground border-border',
-          )}>
-            {isAutoReady && !isSimulated ? <Zap className="h-3 w-3" /> : <Sparkles className="h-3 w-3 opacity-50" />}
-            {isAutoReady && !isSimulated ? 'Auto-Generate: ON' : 'Auto-Generate: OFF (need ≥89%)'}
-          </div>
-
-          {scoredAt && !isSimulated && (
-            <span className="text-[10px] text-muted-foreground ml-auto">
-              Scored {new Date(scoredAt).toLocaleString()}
-            </span>
-          )}
         </div>
 
-        {score === null && !isBusy && (
-          <p className="text-xs text-muted-foreground/70 italic">
-            This ticket has not been scored yet. Click Score to evaluate.
-          </p>
-        )}
+        {/* Ring + score text */}
+        <div className="flex items-center gap-4">
+          <div className="relative flex shrink-0 items-center justify-center">
+            <ScoreRing pct={scorePct ?? 0} label={scoreLabel} />
+            <span className="absolute text-sm font-bold text-foreground" style={{ transform: 'rotate(0deg)' }}>
+              {scorePct != null ? `${scorePct}%` : '—'}
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1">
+            {score !== null ? (
+              <>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-4xl font-bold leading-none text-foreground">{score}</span>
+                  <span className="text-base font-medium text-muted-foreground">/ 9</span>
+                </div>
+                <p className={cn('mt-1 text-sm font-semibold', labelColorClass)}>{scoreLabel}</p>
+                {scoredAt && !isSimulated && (
+                  <p className="mt-1 text-[10px] text-muted-foreground/60">
+                    Scored {new Date(scoredAt).toLocaleString()}
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-muted-foreground">Not yet scored</p>
+                <p className="text-xs text-muted-foreground/60">
+                  Click the refresh icon above to evaluate this ticket.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Auto-generate status banner */}
+        <div className={cn(
+          'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium',
+          isAutoReady && !isSimulated
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
+            : 'bg-muted/50 text-muted-foreground border-border',
+        )}>
+          {isAutoReady && !isSimulated
+            ? <Zap className="h-3.5 w-3.5 shrink-0" />
+            : <Sparkles className="h-3.5 w-3.5 shrink-0 opacity-40" />
+          }
+          <span>
+            {isAutoReady && !isSimulated
+              ? 'Auto-Generate: ON — test cases are queued automatically on score'
+              : 'Auto-Generate: OFF — reach 80% to enable automatic generation'}
+          </span>
+        </div>
       </div>
 
-      {/* ── Section 2: Dimension Breakdown ── */}
+      {/* ── Section 2: Score Breakdown ── */}
       {evaluation && (
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70 mb-2">Score Breakdown</p>
-          <div className="rounded-lg border divide-y overflow-hidden">
+          <div className="rounded-lg border overflow-hidden">
             {DIMENSION_META.map(({ key, label }) => {
               const dim = evaluation.breakdown[key];
               return (
-                <DimensionRow
+                <DimensionCard
                   key={key}
                   label={label}
                   score={dim?.score ?? 0}
@@ -268,37 +347,52 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
 
       {/* ── Section 3: Improvement Suggestions ── */}
       {evaluation && evaluation.improvements.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">Improvement Suggestions</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">
+              Improvement Suggestions
+            </p>
             <Button
               size="sm"
               variant="ghost"
-              className="h-6 text-[10px] px-2 text-muted-foreground hover:text-foreground hover:bg-muted"
+              className="h-6 text-[10px] px-2 text-muted-foreground hover:text-foreground"
               onClick={handleCopyAll}
             >
               <ClipboardCopy className="mr-1 h-3 w-3" />
               Copy all
             </Button>
           </div>
-          <ul className="space-y-2.5 pl-1">
+          <ul className="space-y-1.5">
             {evaluation.improvements.map((item, idx) => (
-              <li key={idx} className="flex gap-3 text-xs leading-relaxed text-muted-foreground/90">
-                <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-amber-500/60 flex-shrink-0" />
-                <span>{item}</span>
+              <li
+                key={idx}
+                className="group flex items-start gap-2.5 rounded-md border px-3 py-2.5 text-xs leading-relaxed text-muted-foreground hover:bg-muted/40 transition-colors"
+              >
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-100 text-[9px] font-bold text-amber-700 dark:bg-amber-950 dark:text-amber-400">
+                  {idx + 1}
+                </span>
+                <span className="flex-1">{item}</span>
+                <button
+                  type="button"
+                  onClick={() => { navigator.clipboard.writeText(item); toast.success('Copied'); }}
+                  className="shrink-0 rounded p-1 opacity-0 transition-opacity hover:bg-muted group-hover:opacity-100"
+                  title="Copy suggestion"
+                >
+                  <ClipboardCopy className="h-3 w-3" />
+                </button>
               </li>
             ))}
           </ul>
         </div>
       )}
 
-      {/* ── Section 4: Revised Story Proposal ── */}
+      {/* ── Section 4: AI Story Proposal ── */}
       {evaluation?.revisedStoryProposal && (
         <div className="rounded-lg border overflow-hidden">
           <button
             type="button"
             onClick={() => setProposalOpen(!proposalOpen)}
-            className="flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2.5 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
           >
             {proposalOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
             <Sparkles className="h-3.5 w-3.5 text-violet-500" />
@@ -307,9 +401,9 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
           </button>
           {proposalOpen && (
             <div className="border-t">
-              <pre className="px-3 py-3 text-xs text-muted-foreground whitespace-pre-wrap font-mono leading-relaxed bg-muted/30">
+              <div className="max-h-48 overflow-y-auto px-3 py-3 bg-muted/20 text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed font-mono">
                 {evaluation.revisedStoryProposal}
-              </pre>
+              </div>
               <div className="flex items-center gap-2 px-3 py-2 border-t bg-background">
                 <Button
                   size="sm"
@@ -324,11 +418,11 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="default"
                   className="h-7 text-xs"
                   onClick={handleUseProposal}
                 >
-                  <CheckCircle2 className="mr-1.5 h-3 w-3 text-emerald-500" /> Use this version
+                  <CheckCircle2 className="mr-1.5 h-3 w-3" /> Use this version
                 </Button>
               </div>
             </div>
@@ -366,11 +460,10 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
             disabled={isBusy || !isDirty}
             className="h-8 text-xs"
           >
-            {isSimulating ? (
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <FlaskConical className="mr-1.5 h-3.5 w-3.5" />
-            )}
+            {isSimulating
+              ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              : <FlaskConical className="mr-1.5 h-3.5 w-3.5" />
+            }
             Simulate & Re-score
           </Button>
           {isDirty && (

@@ -6,8 +6,10 @@ import { ChevronDown, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { FilterSelect } from '@/components/shared/FilterSelect';
 import { cn } from '@/utils/cn';
 import type { ExportFilters } from '@/types/export.types';
+import { Input } from '@/components/ui/input';
 
 interface AdvancedExportFiltersProps {
   filters: ExportFilters;
@@ -17,6 +19,7 @@ interface AdvancedExportFiltersProps {
 }
 
 const STATUS_OPTIONS = [
+  { value: '', label: 'All Statuses' },
   { value: 'pending_review', label: 'Pending Review' },
   { value: 'approved', label: 'Approved' },
   { value: 'rejected', label: 'Rejected' },
@@ -24,6 +27,7 @@ const STATUS_OPTIONS = [
 ];
 
 const PRIORITY_OPTIONS = [
+  { value: '', label: 'All Priorities' },
   { value: 'critical', label: 'Critical' },
   { value: 'high', label: 'High' },
   { value: 'medium', label: 'Medium' },
@@ -31,6 +35,7 @@ const PRIORITY_OPTIONS = [
 ];
 
 const TEST_CASE_TYPES = [
+  { value: '', label: 'All Types' },
   { value: 'positive', label: 'Positive' },
   { value: 'negative', label: 'Negative' },
   { value: 'boundary', label: 'Boundary' },
@@ -61,13 +66,15 @@ export function AdvancedExportFilters({
           <div className="flex items-center gap-3">
             <CardTitle className="text-base">Advanced Filters</CardTitle>
             {activeFilters > 0 && (
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={onReset}
-                className="text-xs text-primary hover:underline"
+                className="h-auto p-0 text-xs text-primary hover:text-primary hover:bg-transparent"
                 type="button"
               >
                 Clear All Filters
-              </button>
+              </Button>
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -76,12 +83,16 @@ export function AdvancedExportFilters({
                 {activeFilters} active
               </span>
             )}
-            <button
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="p-1 hover:bg-muted rounded"
+              type="button"
+              aria-label={isExpanded ? 'Collapse filters' : 'Expand filters'}
             >
               <ChevronDown className={cn("h-4 w-4 transition-transform", isExpanded && "rotate-180")} />
-            </button>
+            </Button>
           </div>
         </div>
       </CardHeader>
@@ -94,18 +105,12 @@ export function AdvancedExportFilters({
               <label className="block text-xs font-medium text-muted-foreground mb-2">
                 Status
               </label>
-              <select
+              <FilterSelect
                 value={filters.status || ''}
-                onChange={(e) => handleFilterChange('status', e.target.value)}
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-              >
-                <option value="">All Statuses</option>
-                {STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(val) => handleFilterChange('status', val)}
+                options={STATUS_OPTIONS}
+                placeholder="All Statuses"
+              />
             </div>
 
             {/* Priority Filter */}
@@ -113,18 +118,12 @@ export function AdvancedExportFilters({
               <label className="block text-xs font-medium text-muted-foreground mb-2">
                 Priority
               </label>
-              <select
+              <FilterSelect
                 value={filters.priority || ''}
-                onChange={(e) => handleFilterChange('priority', e.target.value)}
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-              >
-                <option value="">All Priorities</option>
-                {PRIORITY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(val) => handleFilterChange('priority', val)}
+                options={PRIORITY_OPTIONS}
+                placeholder="All Priorities"
+              />
             </div>
 
             {/* Test Case Type Filter */}
@@ -132,18 +131,12 @@ export function AdvancedExportFilters({
               <label className="block text-xs font-medium text-muted-foreground mb-2">
                 Test Case Type
               </label>
-              <select
+              <FilterSelect
                 value={filters.testCaseType || ''}
-                onChange={(e) => handleFilterChange('testCaseType', e.target.value)}
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-              >
-                <option value="">All Types</option>
-                {TEST_CASE_TYPES.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(val) => handleFilterChange('testCaseType', val)}
+                options={TEST_CASE_TYPES}
+                placeholder="All Types"
+              />
             </div>
 
             {/* Module Filter - Dropdown populated from API */}
@@ -151,18 +144,15 @@ export function AdvancedExportFilters({
               <label className="block text-xs font-medium text-muted-foreground mb-2">
                 Module
               </label>
-              <select
+              <FilterSelect
                 value={filters.module || ''}
-                onChange={(e) => handleFilterChange('module', e.target.value)}
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
-              >
-                <option value="">All Modules</option>
-                {modules.map((mod) => (
-                  <option key={mod} value={mod}>
-                    {mod}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(val) => handleFilterChange('module', val)}
+                options={[
+                  { value: '', label: 'All Modules' },
+                  ...modules.map((mod) => ({ value: mod, label: mod })),
+                ]}
+                placeholder="All Modules"
+              />
             </div>
 
             {/* Jira Ticket Key Filter */}
@@ -170,12 +160,12 @@ export function AdvancedExportFilters({
               <label className="block text-xs font-medium text-muted-foreground mb-2">
                 Jira Ticket
               </label>
-              <input
+              <Input
                 type="text"
                 value={filters.ticketKey || ''}
                 onChange={(e) => handleFilterChange('ticketKey', e.target.value)}
                 placeholder="e.g. TES-1, TES-5"
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm placeholder:text-muted-foreground"
+                className="h-9 text-sm"
               />
             </div>
 
@@ -184,11 +174,11 @@ export function AdvancedExportFilters({
               <label className="block text-xs font-medium text-muted-foreground mb-2">
                 From Date
               </label>
-              <input
+              <Input
                 type="date"
                 value={filters.startDate || ''}
                 onChange={(e) => handleFilterChange('startDate', e.target.value)}
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+                className="h-9 text-sm"
               />
             </div>
 
@@ -197,11 +187,11 @@ export function AdvancedExportFilters({
               <label className="block text-xs font-medium text-muted-foreground mb-2">
                 To Date
               </label>
-              <input
+              <Input
                 type="date"
                 value={filters.endDate || ''}
                 onChange={(e) => handleFilterChange('endDate', e.target.value)}
-                className="h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+                className="h-9 text-sm"
               />
             </div>
           </div>

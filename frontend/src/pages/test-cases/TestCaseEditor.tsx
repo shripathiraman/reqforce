@@ -8,6 +8,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { X, Save, Plus, Trash2, GripVertical } from 'lucide-react';
 import type { TestCase, TestStep, TestCasePriority, TestCaseType } from '@/types/test-case.types';
 
@@ -24,9 +25,7 @@ export function TestCaseEditor({ testCase, onSave, onCancel, isMutating }: TestC
   const [priority, setPriority] = useState<TestCasePriority>(testCase.priority);
   const [tags, setTags] = useState((testCase.tags ?? []).join(', '));
   const [steps, setSteps] = useState<TestStep[]>(testCase.steps ?? []);
-  const [newTag, setNewTag] = useState('');
 
-  // Create editor for rich text (future use — currently single-line for title)
   const editor = useEditor({
     extensions: [StarterKit],
     content: '',
@@ -65,12 +64,12 @@ export function TestCaseEditor({ testCase, onSave, onCancel, isMutating }: TestC
   };
 
   return (
-    <Card className="border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950">
+    <Card className="border-border bg-card">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <CardTitle className="text-lg">Edit Test Case</CardTitle>
-        <button onClick={onCancel} className="text-muted-foreground hover:text-foreground">
-          <X className="h-5 w-5" />
-        </button>
+        <Button variant="ghost" size="icon" onClick={onCancel} aria-label="Close editor">
+          <X className="h-4 w-4" />
+        </Button>
       </CardHeader>
       <CardContent className="space-y-4">
         {/* Title */}
@@ -97,15 +96,16 @@ export function TestCaseEditor({ testCase, onSave, onCancel, isMutating }: TestC
           </div>
           <div>
             <label className="text-sm font-medium">Priority</label>
-            <select
-              value={priority}
-              onChange={(e) => setPriority(e.target.value as TestCasePriority)}
-              className="mt-1 h-9 w-full rounded-md border bg-background px-3 text-sm"
-            >
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-            </select>
+            <Select value={priority} onValueChange={(v) => setPriority(v as TestCasePriority)}>
+              <SelectTrigger className="mt-1 h-9">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="high">High</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="low">Low</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
@@ -141,9 +141,10 @@ export function TestCaseEditor({ testCase, onSave, onCancel, isMutating }: TestC
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="ml-auto h-8 w-8 p-0"
+                      className="ml-auto h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                       onClick={() => handleDeleteStep(step.stepNumber)}
                       disabled={isMutating}
+                      aria-label="Delete step"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -197,7 +198,7 @@ export function TestCaseEditor({ testCase, onSave, onCancel, isMutating }: TestC
         {/* Save/Cancel */}
         <div className="flex gap-2 border-t pt-4">
           <Button
-            className="bg-blue-600 hover:bg-blue-700"
+            variant="default"
             disabled={isMutating}
             onClick={handleSave}
           >

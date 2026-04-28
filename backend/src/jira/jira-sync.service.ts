@@ -1,9 +1,9 @@
 import { Injectable, Logger, NotFoundException, BadRequestException, Inject, forwardRef, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, IsNull } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { JiraProject } from './entities/jira-project.entity';
-import { JiraTicket } from './entities/jira-ticket.entity';
+import { JiraTicket, JiraTicketStatus } from './entities/jira-ticket.entity';
 import { UpdateJiraSyncConfigDto } from './dto/update-jira-sync-config.dto';
 import { JiraDedupService } from './jira-dedup.service';
 import { UsersService } from '../users/users.service';
@@ -168,7 +168,21 @@ export class JiraSyncService {
 
         // Step 4: Trigger AI Parsing (which leads to Scoring)
         if (this.parserService) {
-          const toParse = [...result.newTickets, ...result.updatedTickets].map((t) => t.id);
+          const changedTicketIds = [...result.newTickets, ...result.updatedTickets].map((t) => t.id);
+          
+          // Sweep for any tickets in READY_FOR_PARSING status for this project that might have been missed/stuck
+          const stuckTickets = await this.ticketRepository.find({
+            where: {
+              projectId: project.id,
+              status: JiraTicketStatus.READY_FOR_PARSING,
+              parsedFields: IsNull(),
+            },
+            select: ['id'],
+          });
+          const stuckTicketIds = stuckTickets.map(t => t.id);
+          
+          const toParse = [...new Set([...changedTicketIds, ...stuckTicketIds])];
+          
           if (toParse.length > 0) {
             this.parserService
               .enqueueParseForTickets(toParse, userId, userRole)
@@ -386,9 +400,7 @@ export class JiraSyncService {
     const acRole = getRole('acceptanceCriteria');
     if (acRole !== 'excluded' && acRole !== 'unconfigured') {
       const assignment = assignments.find(a => a.mapTo === 'acceptanceCriteria');
-      const mappedAcField = assignment?.id || 'customfield_10074';
-      // Try mapped field, then common defaults
-      const acRaw = rawFields[mappedAcField] || rawFields.customfield_10074 || rawFields.customfield_10109 || rawFields.customfield_10072;
+      const acRaw = assignment ? rawFields[assignment.id] : null;
       const acText = acRaw ? extractText(acRaw) : null;
       const target = acRole === 'primary' ? primaryFields : contextFields;
       

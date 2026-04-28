@@ -3,6 +3,9 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { JiraTicketStatus } from '../entities/jira-ticket.entity';
 
+export const REQ_SCORE_LABELS = ['Auto-Generate Ready', 'Needs Improvement', 'Poor', 'Unscored'] as const;
+export type ReqScoreLabel = typeof REQ_SCORE_LABELS[number];
+
 /**
  * Ticket Filter DTO
  *
@@ -33,6 +36,14 @@ export class TicketFilterDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @ApiPropertyOptional({
+    enum: REQ_SCORE_LABELS,
+    description: 'Filter by requirement score label (Auto-Generate Ready, Needs Improvement, Poor, Unscored)',
+  })
+  @IsOptional()
+  @IsEnum(REQ_SCORE_LABELS)
+  reqScoreLabel?: ReqScoreLabel;
 
   @ApiPropertyOptional({ example: 1, default: 1 })
   @IsOptional()

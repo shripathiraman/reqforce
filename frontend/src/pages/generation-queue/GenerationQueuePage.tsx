@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/shared/StatusBadge';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import { FilterSelect } from '@/components/shared/FilterSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -297,21 +298,22 @@ export function GenerationQueuePage() {
                 </button>
               )}
             </div>
-            <select
-              className="h-9 rounded-md border bg-transparent px-3 text-sm"
+            <FilterSelect
               value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value as GenerationStatus | '');
+              onValueChange={(val) => {
+                setStatusFilter(val as GenerationStatus | '');
                 setPage(1);
               }}
-            >
-              <option value="">All Statuses</option>
-              <option value="queued">Queued</option>
-              <option value="processing">Processing</option>
-              <option value="completed">Completed</option>
-              <option value="failed">Failed</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
+              placeholder="All Statuses"
+              options={[
+                { value: '', label: 'All Statuses' },
+                { value: 'queued', label: 'Queued' },
+                { value: 'processing', label: 'Processing' },
+                { value: 'completed', label: 'Completed' },
+                { value: 'failed', label: 'Failed' },
+                { value: 'cancelled', label: 'Cancelled' },
+              ]}
+            />
             {lastUpdatedText && hasActiveJobs && (
               <span className="text-xs text-muted-foreground ml-auto">
                 Last updated {lastUpdatedText}

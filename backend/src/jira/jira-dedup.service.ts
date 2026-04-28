@@ -161,7 +161,7 @@ export class JiraDedupService {
     };
 
     // Acceptance Criteria
-    const acRaw = getFieldByMapping('acceptanceCriteria') || fields.customfield_10074 || fields.customfield_10109 || fields.customfield_10072;
+    const acRaw = getFieldByMapping('acceptanceCriteria');
     let acceptanceCriteria: string[] | null = null;
     if (acRaw != null) {
       if (Array.isArray(acRaw)) {
@@ -222,11 +222,15 @@ export class JiraDedupService {
     const newDescription = typeof rawDesc === 'object' && rawDesc !== null
       ? JSON.stringify(rawDesc)
       : rawDesc || '';
-    const acRaw = this.getACRaw(rawIssue, project);
-    const newAC = JSON.stringify(
-      Array.isArray(acRaw) ? acRaw : acRaw ? [acRaw] : [],
-    );
-    const existingAC = JSON.stringify(existing.acceptanceCriteria || []);
+
+    // Compare raw Jira AC vs raw Jira AC (from stored rawContent) — never compare against
+    // ticket.acceptanceCriteria which gets overwritten by LLM-parsed values after parse.
+    const newAcRaw = this.getACRaw(rawIssue, project);
+    const existingRawIssue = existing.rawContent ? { fields: (existing.rawContent as any).fields } : null;
+    const existingAcRaw = existingRawIssue ? this.getACRaw(existingRawIssue, project) : null;
+    const newAC = JSON.stringify(Array.isArray(newAcRaw) ? newAcRaw : newAcRaw ? [newAcRaw] : []);
+    const existingAC = JSON.stringify(Array.isArray(existingAcRaw) ? existingAcRaw : existingAcRaw ? [existingAcRaw] : []);
+
     return (
       existing.summary !== newSummary ||
       existing.description !== newDescription ||
@@ -259,14 +263,8 @@ export class JiraDedupService {
       mapTo?: string;
     }>;
     const assignment = assignments.find((a) => a.mapTo === 'acceptanceCriteria');
-    if (assignment) {
-      if (fields[assignment.id] !== undefined) return fields[assignment.id];
-      // Synthetic ID fallback
-      if (assignment.id === 'acceptanceCriteria') {
-        return fields.customfield_10074 || fields.customfield_10109 || fields.customfield_10072;
-      }
-    }
-    return fields.customfield_10074 || fields.customfield_10109 || fields.customfield_10072;
+    if (assignment && fields[assignment.id] !== undefined) return fields[assignment.id];
+    return null;
   }
 
   /** Extract a usable text value from a Jira field that may be a string, ADF object, or option object */

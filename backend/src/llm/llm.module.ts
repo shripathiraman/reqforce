@@ -31,11 +31,15 @@ import { User } from '../users/entities/user.entity';
     {
       provide: 'OPENAI_API_KEY',
       useFactory: (configService: ConfigService) => {
-        const primaryProvider = configService.get<string>('llm.primary.provider', 'groq');
+        const primaryProvider = configService.get<string>('llm.primary.provider');
+        const fallbackProvider = configService.get<string>('llm.fallback.provider');
         if (primaryProvider === 'openai') {
           return configService.get<string>('llm.primary.apiKey', '');
         }
-        return configService.get<string>('llm.fallback.apiKey', '');
+        if (fallbackProvider === 'openai') {
+          return configService.get<string>('llm.fallback.apiKey', '');
+        }
+        return '';
       },
       inject: [ConfigService],
     },
@@ -43,11 +47,15 @@ import { User } from '../users/entities/user.entity';
     {
       provide: 'GROQ_API_KEY',
       useFactory: (configService: ConfigService) => {
-        const primaryProvider = configService.get<string>('llm.primary.provider', 'groq');
+        const primaryProvider = configService.get<string>('llm.primary.provider');
+        const fallbackProvider = configService.get<string>('llm.fallback.provider');
         if (primaryProvider === 'groq') {
           return configService.get<string>('llm.primary.apiKey', '');
         }
-        return configService.get<string>('llm.fallback.apiKey', '');
+        if (fallbackProvider === 'groq') {
+          return configService.get<string>('llm.fallback.apiKey', '');
+        }
+        return '';
       },
       inject: [ConfigService],
     },
@@ -55,11 +63,15 @@ import { User } from '../users/entities/user.entity';
     {
       provide: 'GOOGLE_API_KEY',
       useFactory: (configService: ConfigService) => {
-        const primaryProvider = configService.get<string>('llm.primary.provider', 'groq');
+        const primaryProvider = configService.get<string>('llm.primary.provider');
+        const fallbackProvider = configService.get<string>('llm.fallback.provider');
         if (primaryProvider === 'google' || primaryProvider === 'gemini') {
           return configService.get<string>('llm.primary.apiKey', '');
         }
-        return configService.get<string>('llm.fallback.apiKey', '');
+        if (fallbackProvider === 'google' || fallbackProvider === 'gemini') {
+          return configService.get<string>('llm.fallback.apiKey', '');
+        }
+        return '';
       },
       inject: [ConfigService],
     },

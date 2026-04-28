@@ -123,9 +123,11 @@ export interface TicketFilters {
   search?: string;
   projectKey?: string;
   status?: JiraTicketStatus;
+  issueType?: string;
   priority?: string;
   startDate?: string;
   endDate?: string;
+  reqScoreLabel?: RequirementScoreLabel;
   page?: number;
   limit?: number;
   pageSize?: number;

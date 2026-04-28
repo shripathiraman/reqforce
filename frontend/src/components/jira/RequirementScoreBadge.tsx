@@ -1,5 +1,6 @@
 import { cn } from '@/utils/cn';
 import type { RequirementScoreLabel } from '@/types/jira.types';
+import { getRequirementScoreLabel } from '@/utils/requirementScore';
 
 interface RequirementScoreBadgeProps {
   score?: number | null;
@@ -9,8 +10,8 @@ interface RequirementScoreBadgeProps {
   className?: string;
 }
 
-function getVariant(pct: number | null | undefined, label: RequirementScoreLabel | undefined) {
-  const resolvedLabel = label ?? (pct == null ? 'Unscored' : pct >= 89 ? 'Auto-Generate Ready' : pct >= 60 ? 'Needs Improvement' : 'Poor');
+function getVariant(score: number | null | undefined, pct: number | null | undefined, label: RequirementScoreLabel | undefined) {
+  const resolvedLabel = label ?? getRequirementScoreLabel(score, pct);
   switch (resolvedLabel) {
     case 'Auto-Generate Ready':
       return {
@@ -44,7 +45,7 @@ function getVariant(pct: number | null | undefined, label: RequirementScoreLabel
 }
 
 export function RequirementScoreBadge({ score, pct, label, onClick, className }: RequirementScoreBadgeProps) {
-  const variant = getVariant(pct, label);
+  const variant = getVariant(score, pct, label);
   const displayPct = pct ?? 0;
 
   const content = (
@@ -80,7 +81,7 @@ interface RequirementScoreBarProps {
 }
 
 export function RequirementScoreBar({ score, maxScore = 9, label, pct, className }: RequirementScoreBarProps) {
-  const variant = getVariant(pct, label);
+  const variant = getVariant(score, pct, label);
 
   return (
     <div className={cn('space-y-1', className)}>

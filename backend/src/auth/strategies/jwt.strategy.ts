@@ -35,7 +35,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    * Called after JWT signature verification succeeds.
    * Returns the payload which gets attached to `request.user`.
    */
-  async validate(payload: JwtPayload): Promise<JwtPayload> {
-    return payload;
+  async validate(payload: JwtPayload): Promise<JwtPayload & { id: string }> {
+    return { ...payload, id: payload.sub };
   }
 }

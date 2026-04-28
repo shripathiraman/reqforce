@@ -15,7 +15,7 @@ export function AppShell() {
 
   return (
     <TooltipProvider>
-      <div className="flex h-screen w-full overflow-hidden bg-slate-50 dark:bg-slate-950">
+      <div className="flex h-screen w-full overflow-hidden bg-background">
         <Sidebar />
         {isMobileNavEnabled && <MobileNav />}
 
