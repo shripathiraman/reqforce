@@ -17,7 +17,7 @@ export interface TestStep {
 
 export interface TestCase {
   id: string;
-  testCaseId?: string;
+  testCaseId?: number;
   ticketId: string;
   ticketKey: string;
   title: string;

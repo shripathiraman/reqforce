@@ -25,8 +25,8 @@ export class TestCaseResponseDto {
   @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
   id!: string;
 
-  @ApiProperty({ example: 'TC-PROJ-123-001' })
-  testCaseId!: string;
+  @ApiProperty({ example: 101, description: 'Incremental Test Case ID' })
+  testCaseId!: number;
 
   @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440001' })
   ticketId!: string;

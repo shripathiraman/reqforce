@@ -68,7 +68,7 @@ const columns: ColumnDef<TestCase, unknown>[] = [
     size: 40,
     enableSorting: false,
   },
-  { accessorKey: 'testCaseId', header: 'TC ID', size: 120, cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() as string}</span> },
+  { accessorKey: 'testCaseId', header: 'TC ID', size: 100, cell: ({ getValue }) => <span className="font-mono text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">TC-{String(getValue() ?? '')}</span> },
   { accessorKey: 'title', header: 'Title', size: 280 },
   { accessorKey: 'module', header: 'Module', size: 120 },
   {

@@ -19,7 +19,7 @@ class TestStepPayload(BaseModel):
 
 
 class TestCasePayload(BaseModel):
-    test_case_id: str
+    test_case_id: int | str
     title: str
     steps: list[TestStepPayload] = Field(default_factory=list)
     expected_result: str | None = None
@@ -54,7 +54,7 @@ class MetricEvaluationResult(BaseModel):
 
 
 class EvaluationResult(BaseModel):
-    test_case_id: str
+    test_case_id: int | str
     metrics: dict[str, MetricEvaluationResult]
     overall_score: float = Field(ge=0.0, le=1.0)
     passed: bool

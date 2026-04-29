@@ -52,7 +52,7 @@ interface TestCaseDrawerProps {
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">
+    <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70 mb-0.5">
       {children}
     </p>
   );
@@ -60,9 +60,13 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 function MetaItem({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <SectionLabel>{label}</SectionLabel>
-      <div className="text-sm">{children}</div>
+    <div className="flex flex-col gap-0.5">
+      <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
+        {label}
+      </p>
+      <div className="text-[13px] font-bold text-slate-700 leading-tight">
+        {children}
+      </div>
     </div>
   );
 }
@@ -384,73 +388,65 @@ export function TestCaseDrawer({
         ) : (
           <div className="flex flex-col h-full">
             {/* Standard Header Row 1 */}
-            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-              <div className="flex items-center gap-2 px-6 pt-4 pb-2">
-                <div className="flex items-center gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={!hasPrev || !onNavigate}
-                    onClick={() => hasPrev && onNavigate && onNavigate('prev')}
-                    title="Previous record"
-                  >
-                    <ChevronUp className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={!hasNext || !onNavigate}
-                    onClick={() => hasNext && onNavigate && onNavigate('next')}
-                    title="Next record"
-                  >
-                    <ChevronDown className="h-4 w-4" />
-                  </Button>
-                </div>
-
-                <div className="mx-auto text-sm font-bold text-foreground">
-                  Test Case Detail
-                </div>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 w-8 p-0"
-                  onClick={handleClose}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-
-              {/* Standard Header Row 2 */}
-              <div className="flex items-center justify-between px-6 pb-3">
-                <div className="flex items-center gap-2 overflow-hidden">
+            <div className="sticky top-0 z-10 shrink-0 border-b bg-background shadow-sm">
+              <div className="flex items-center justify-between px-6 py-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center bg-muted/50 rounded-md p-0.5 border">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 p-0 hover:bg-background"
+                      disabled={!hasPrev || !onNavigate}
+                      onClick={() => hasPrev && onNavigate && onNavigate('prev')}
+                    >
+                      <ChevronUp className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 p-0 hover:bg-background"
+                      disabled={!hasNext || !onNavigate}
+                      onClick={() => hasNext && onNavigate && onNavigate('next')}
+                    >
+                      <ChevronDown className="h-4 w-4" />
+                    </Button>
+                  </div>
                   {testCase.testCaseId && (
-                    <code className="rounded bg-muted px-2 py-0.5 text-xs font-mono font-semibold truncate max-w-[200px]">
-                      {testCase.testCaseId}
+                    <code className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-600 border border-slate-200">
+                      TC-{testCase.testCaseId}
                     </code>
                   )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <StatusBadge status={testCase.status} />
-                  <PriorityBadge priority={testCase.priority} />
+
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1.5 mr-2">
+                    <StatusBadge status={testCase.status} />
+                    <PriorityBadge priority={testCase.priority} />
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 w-8 p-0 rounded-full hover:bg-muted"
+                    onClick={handleClose}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
 
               {/* Title display */}
               {!isEditing ? (
-                <div className="px-6 pb-4">
-                  <p className="text-sm font-semibold leading-snug text-center text-foreground">
+                <div className="px-6 pb-3">
+                  <h2 className="text-base font-bold leading-tight text-slate-800">
                     {testCase.title}
-                  </p>
+                  </h2>
                 </div>
               ) : (
-                <div className="px-6 pb-4">
+                <div className="px-6 pb-3">
                   <Input
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
-                    className="font-semibold"
+                    className="h-9 font-bold text-base"
                   />
                 </div>
               )}
@@ -480,11 +476,11 @@ export function TestCaseDrawer({
                   </TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="overview" className="flex-1 overflow-y-auto px-6 py-5 mt-0 space-y-5">
+                <TabsContent value="overview" className="flex-1 overflow-hidden px-6 py-2 mt-0 space-y-2">
                   <EvalScoreCard testCaseId={testCase.id} />
 
                   {/* Metadata */}
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-2 gap-x-8 gap-y-1.5 p-3 rounded-xl bg-slate-50/50 border border-slate-100 shadow-inner">
                     {isEditing ? (
                       <>
                         <div>

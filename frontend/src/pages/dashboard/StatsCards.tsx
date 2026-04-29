@@ -62,8 +62,8 @@ function StatsCard({ title, value, subtitle, icon, iconBg, trend, trendValue, to
                   )}
                 >
                   {trend === 'up' ? <TrendingUp className="mr-0.5 h-3 w-3" /> :
-                   trend === 'down' ? <TrendingDown className="mr-0.5 h-3 w-3" /> :
-                   <Minus className="mr-0.5 h-3 w-3" />}
+                    trend === 'down' ? <TrendingDown className="mr-0.5 h-3 w-3" /> :
+                      <Minus className="mr-0.5 h-3 w-3" />}
                   {trendValue}
                 </span>
               )}
@@ -157,7 +157,7 @@ export function StatsCards({ summary, isLoading }: StatsCardsProps) {
   return (
     <div className="grid gap-3 grid-cols-1 md:grid-cols-3 xl:grid-cols-6">
       <StatsCard
-        title="Tickets"
+        title="Requirements"
         value={summary.ticketsFetched.total}
         icon={<Ticket className="h-4 w-4" />}
         iconBg="bg-sky-500/10 text-sky-500"

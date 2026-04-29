@@ -116,11 +116,11 @@ export class EvaluationWorkerProcessor extends WorkerHost {
       const sidecarResponse = await this.evaluationSidecarClient.evaluateBatch(items, metricNames);
 
       const newResults = sidecarResponse.results.map((result) => {
-        const matchingTestCase = testCases.find((candidate) => candidate.testCaseId === result.test_case_id);
+        const matchingTestCase = testCases.find((candidate) => String(candidate.testCaseId) === String(result.test_case_id));
         return this.evaluationResultRepository.create({
           runId,
           testCaseId: matchingTestCase?.id ?? '',
-          testCaseRef: result.test_case_id,
+          testCaseRef: String(result.test_case_id),
           title: matchingTestCase?.title ?? null,
           metrics: result.metrics,
           overallScore: result.overall_score.toFixed(4),

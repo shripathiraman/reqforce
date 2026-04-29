@@ -8,6 +8,7 @@ import {
   OneToMany,
   JoinColumn,
   Index,
+  Generated,
 } from 'typeorm';
 
 /**
@@ -41,8 +42,9 @@ export class TestCase {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ type: 'varchar', length: 100, unique: true, name: 'test_case_id' })
-  testCaseId!: string;
+  @Column({ type: 'int', unique: true, name: 'test_case_id' })
+  @Generated('increment')
+  testCaseId!: number;
 
   @Index()
   @Column({ type: 'uuid', name: 'ticket_id' })

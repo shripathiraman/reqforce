@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 export interface SidecarBatchItem {
   test_case: {
-    test_case_id: string;
+    test_case_id: number | string;
     title: string;
     expected_result?: string | null;
     module?: string | null;
@@ -29,7 +29,7 @@ export interface SidecarMetricResult {
 }
 
 export interface SidecarEvaluationResult {
-  test_case_id: string;
+  test_case_id: number | string;
   metrics: Record<string, SidecarMetricResult>;
   overall_score: number;
   passed: boolean;

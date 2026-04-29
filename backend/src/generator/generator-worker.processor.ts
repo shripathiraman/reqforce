@@ -307,17 +307,13 @@ export class GeneratorWorkerProcessor extends WorkerHost {
     llmResponse: any,
   ): Promise<TestCase[]> {
     const savedTestCases: TestCase[] = [];
-    let caseIndex = 1;
 
     const costPerCase = (llmResponse.costEuro || 0) / output.testCases.length;
     const tokensInputPerCase = Math.floor((llmResponse.usage?.inputTokens || 0) / output.testCases.length);
     const tokensOutputPerCase = Math.floor((llmResponse.usage?.outputTokens || 0) / output.testCases.length);
 
     for (const tc of output.testCases) {
-      const testCaseId = `TC-${ticketKey}-${String(caseIndex).padStart(3, '0')}`;
-
       const testCase = this.testCaseRepository.create({
-        testCaseId,
         ticketId,
         title: tc.title,
         module: tc.module,
@@ -352,7 +348,6 @@ export class GeneratorWorkerProcessor extends WorkerHost {
       }
 
       savedTestCases.push(savedCase);
-      caseIndex++;
     }
 
     return savedTestCases;
