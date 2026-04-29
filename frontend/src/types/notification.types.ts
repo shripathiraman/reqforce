@@ -10,7 +10,11 @@ export type NotificationType =
   | 'test_case_approved'
   | 'test_case_rejected'
   | 'budget_alert'
-  | 'export_ready';
+  | 'export_ready'
+  | 'parsing_failed'
+  | 'scoring_failed'
+  | 'review_required'
+  | 'ticket_rejected';
 
 export interface Notification {
   id: string;

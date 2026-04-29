@@ -35,6 +35,10 @@ const typeConfig: Record<NotificationType, { icon: typeof Bell; color: string; l
   test_case_rejected: { icon: XCircle, color: 'text-red-500', label: 'Test Case Rejected' },
   budget_alert: { icon: AlertTriangle, color: 'text-amber-500', label: 'Budget Alert' },
   export_ready: { icon: Download, color: 'text-sky-500', label: 'Export Ready' },
+  parsing_failed: { icon: XCircle, color: 'text-red-500', label: 'Parsing Failed' },
+  scoring_failed: { icon: XCircle, color: 'text-red-500', label: 'Scoring Failed' },
+  review_required: { icon: AlertTriangle, color: 'text-amber-500', label: 'Review Required' },
+  ticket_rejected: { icon: XCircle, color: 'text-red-500', label: 'Ticket Rejected' },
 };
 
 const getSeverity = (notification: Notification): 'info' | 'warning' | 'critical' => {
@@ -42,11 +46,11 @@ const getSeverity = (notification: Notification): 'info' | 'warning' | 'critical
     return notification.severity;
   }
 
-  if (notification.type === 'generation_failed') {
+  if (['generation_failed', 'parsing_failed', 'scoring_failed', 'ticket_rejected'].includes(notification.type)) {
     return 'critical';
   }
 
-  if (notification.type === 'budget_alert') {
+  if (['budget_alert', 'review_required', 'approval_needed'].includes(notification.type)) {
     return 'warning';
   }
 

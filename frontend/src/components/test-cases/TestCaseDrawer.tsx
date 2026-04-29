@@ -307,6 +307,16 @@ export function TestCaseDrawer({
 
   const handleSave = () => {
     if (!testCase) return;
+
+    // Clean up steps to remove DB-specific fields that fail backend validation
+    const cleanedSteps = editSteps.map((step) => ({
+      stepNumber: step.stepNumber,
+      action: step.action,
+      expectedResult: step.expectedResult,
+      ...(step.inputData !== undefined && { inputData: step.inputData }),
+      ...(step.precondition !== undefined && { precondition: step.precondition }),
+    }));
+
     editMutation.mutate(
       {
         id: testCase.id,
@@ -314,7 +324,7 @@ export function TestCaseDrawer({
         module: editModule,
         priority: editPriority,
         tags: editTags.split(',').map((t) => t.trim()).filter(Boolean),
-        steps: editSteps,
+        steps: cleanedSteps,
       },
       {
         onSuccess: () => {
