@@ -36,7 +36,7 @@ export function WorkflowConfigRow({
 }: WorkflowConfigRowProps) {
   const meta = WORKFLOW_META[workflowKey];
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [connectionStatus, setConnectionStatus] = useState<'idle' | 'success' | 'partial' | 'error'>('idle');
   const testWorkflow = useTestWorkflowConnectivity();
 
   const isDeepEval = workflowKey === 'deepevalEvaluation';
@@ -64,9 +64,13 @@ export function WorkflowConfigRow({
       { workflow: workflowKey },
       {
         onSuccess: (res) => {
-          setConnectionStatus(res.success ? 'success' : 'error');
-          if (res.success) toast.success(`${meta.label}: ${res.message}`);
-          else toast.error(`${meta.label}: ${res.message}`);
+          const bothOk = res.primary.success && res.fallback.success;
+          const noneOk = !res.primary.success && !res.fallback.success;
+          setConnectionStatus(bothOk ? 'success' : noneOk ? 'error' : 'partial');
+          if (res.primary.success) toast.success(`${meta.label} primary (${res.primary.model}): ${res.primary.message}`);
+          else toast.error(`${meta.label} primary (${res.primary.model}): ${res.primary.message}`);
+          if (res.fallback.success) toast.success(`${meta.label} fallback (${res.fallback.model}): ${res.fallback.message}`);
+          else toast.error(`${meta.label} fallback (${res.fallback.model}): ${res.fallback.message}`);
         },
         onError: (err) => {
           setConnectionStatus('error');
@@ -96,6 +100,7 @@ export function WorkflowConfigRow({
         <div className="hidden lg:flex items-center justify-center">
           {connectionStatus === 'success' && <CheckCircle2 className="h-4 w-4 text-emerald-500" />}
           {connectionStatus === 'error' && <XCircle className="h-4 w-4 text-red-500" />}
+          {connectionStatus === 'partial' && <XCircle className="h-4 w-4 text-amber-500" />}
           {connectionStatus === 'idle' && <span className="h-2 w-2 rounded-full bg-muted" />}
         </div>
 

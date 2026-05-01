@@ -314,7 +314,8 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
       },
     };
     for (const key of WORKFLOW_KEYS) {
-      payload[key] = workflows[key];
+      const { primaryProvider: _pp, fallbackProvider: _fp, ...tuning } = workflows[key] as any;
+      payload[key] = tuning;
     }
     updateLlm.mutate(payload, {
       onSuccess: () => {

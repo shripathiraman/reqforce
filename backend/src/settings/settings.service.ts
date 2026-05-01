@@ -197,37 +197,41 @@ export class SettingsService {
   }
 
   /**
-   * Test workflow connectivity: validates that the provider+model assigned to a
-   * workflow are reachable using stored credentials (no raw API key needed).
+   * Test workflow connectivity: validates that both primary and fallback
+   * provider+model assigned to a workflow are reachable using stored credentials.
    */
   async testWorkflowConnectivity(
     workflowKey: string,
     userId: string,
-  ): Promise<{ success: boolean; message: string; provider: string; model: string }> {
+  ): Promise<{
+    primary: { success: boolean; message: string; provider: string; model: string };
+    fallback: { success: boolean; message: string; provider: string; model: string };
+  }> {
     const settings = await this.getLlmSettings();
     const workflow = (settings as any)[workflowKey];
 
-    // Determine the effective provider/model for this workflow
-    const effectiveProvider = settings.primary?.provider || 'groq';
-    const effectiveModel = workflow?.primaryModel || settings.primary?.simpleModel || 'llama-3.1-8b-instant';
+    const primaryProvider = settings.primary?.provider || 'groq';
+    const primaryModel = workflow?.primaryModel || settings.primary?.simpleModel || 'llama-3.1-8b-instant';
+    const fallbackProvider = settings.fallback?.provider || 'groq';
+    const fallbackModel = workflow?.fallbackModel || settings.fallback?.simpleModel || 'llama-3.1-8b-instant';
 
-    // Get the real API key for the primary provider
-    const apiKey = await this.getResolvedApiKey('primary');
+    const [primaryApiKey, fallbackApiKey] = await Promise.all([
+      this.getResolvedApiKey('primary'),
+      this.getResolvedApiKey('fallback'),
+    ]);
 
-    if (!apiKey) {
-      return {
-        success: false,
-        message: `No API key configured for primary provider (${effectiveProvider})`,
-        provider: effectiveProvider,
-        model: effectiveModel,
-      };
-    }
+    const [primaryResult, fallbackResult] = await Promise.all([
+      primaryApiKey
+        ? this.testLlmConnection(primaryProvider, primaryApiKey)
+        : Promise.resolve({ success: false, message: `No API key configured for primary provider (${primaryProvider})` }),
+      fallbackApiKey
+        ? this.testLlmConnection(fallbackProvider, fallbackApiKey)
+        : Promise.resolve({ success: false, message: `No API key configured for fallback provider (${fallbackProvider})` }),
+    ]);
 
-    const result = await this.testLlmConnection(effectiveProvider, apiKey);
     return {
-      ...result,
-      provider: effectiveProvider,
-      model: effectiveModel,
+      primary: { ...primaryResult, provider: primaryProvider, model: primaryModel },
+      fallback: { ...fallbackResult, provider: fallbackProvider, model: fallbackModel },
     };
   }
 

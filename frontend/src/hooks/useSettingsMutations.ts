@@ -117,14 +117,26 @@ export const useTestLlmConnection = (): UseMutationResult<
 /**
  * Hook for testing workflow connectivity (new — uses stored credentials)
  */
+interface WorkflowTestResult {
+  success: boolean;
+  message: string;
+  provider: string;
+  model: string;
+}
+
+export interface WorkflowConnectivityResult {
+  primary: WorkflowTestResult;
+  fallback: WorkflowTestResult;
+}
+
 export const useTestWorkflowConnectivity = (): UseMutationResult<
-  { success: boolean; message: string; provider: string; model: string },
+  WorkflowConnectivityResult,
   Error,
   { workflow: string }
 > => {
   return useMutation({
     mutationFn: async (payload: { workflow: string }) => {
-      const response = await apiClient.post<{ success: boolean; message: string; provider: string; model: string }>(
+      const response = await apiClient.post<WorkflowConnectivityResult>(
         endpoints.settings.llmTestWorkflow,
         payload,
       );
