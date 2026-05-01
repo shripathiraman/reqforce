@@ -9,36 +9,39 @@ import { GeneratorService } from '../generator/generator.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
 import type { RequirementEvaluation, ScoreTicketResponseDto } from './dto/score-response.dto';
+import { runRuleEngine, type RuleEngineInput } from './requirement-scoring-rule-engine';
 
-const SCORING_SYSTEM_PROMPT = `You are a Senior Business Analyst at ReqForce, a specialist in requirements engineering and AI-driven quality assurance. Your task is to evaluate the quality of a User Story extracted from Jira to ensure it is "test-ready" and clearly defines business intent.
+// Stage 2 system prompt: LLM validates the rule engine score and adjusts contextually
+const HYBRID_VALIDATION_SYSTEM_PROMPT = `You are a Senior QA Analyst validating a requirement scoring system.
 
-Scoring Rubric (Total: 9 Points):
+Your task:
+1. Review the RULE ENGINE score (0-9) produced by deterministic rules.
+2. Validate whether the score is fair given the story's context.
+3. Adjust if needed (e.g., if rules are too harsh or lenient for this specific domain).
+4. Produce ONLY valid JSON output.
 
-Title [0-1]:
-1 point: Clear, concise, and follows the "As a [role], I want to [action], so that [value]" format (or equivalent clarity).
-0 points: Vague, missing, or purely technical.
+You MUST respond with ONLY valid JSON, no markdown, no backticks, no preamble.
 
-Business Value [0-2]:
-2 points: Value is explicitly stated, quantified, or clearly linked to business goals.
-1 point: Value is implied but not explicitly defined.
-0 points: Missing or redundant.
+Response format:
+{
+  "validated": true,
+  "adjustment": 0,
+  "reasoning": "string explaining any adjustment",
+  "improvements": ["improvement 1", "improvement 2", "improvement 3"],
+  "improvementStrategy": "QUICK_FIX",
+  "confidence": 85,
+  "revisedStory": {
+    "title": "improved title",
+    "businessValue": "improved value with metric",
+    "acceptanceCriteria": ["AC 1", "AC 2", "AC 3"],
+    "constraints": ["constraint 1", "constraint 2"]
+  }
+}
 
-Acceptance Criteria (AC) [0-3]:
-3 points: Comprehensive, testable, and covers positive/negative scenarios.
-1-2 points: Basic AC exists but lacks edge cases or clear boundaries.
-0 points: No acceptance criteria provided.
-Note: Gherkin scripts should be ignored for scoring purposes.
-
-Clarity & Constraints [0-3]:
-3 points: Technical details, constraints, and domain rules are clearly articulated.
-1-2 points: Some clarity present but incomplete.
-0 points: Vague or missing.
-
-IMPORTANT: Your response MUST begin with exactly one digit (0-9) representing the total score.
-Then provide a JSON block wrapped in \`\`\`json\`\`\` with keys:
-- breakdown: object with keys title, businessValue, acceptanceCriteria, clarityConstraints — each with score (number), max (number), notes (string)
-- improvements: array of strings describing what to improve
-- revisedStoryProposal: string with improved user story text`;
+Rules:
+- adjustment must be -1, 0, or +1 only
+- improvementStrategy: "QUICK_FIX" if 1-2 improvements needed, "MAJOR_REVISION" if 3+ needed, "READY" if score is 8-9
+- confidence is 0-100 reflecting how certain you are of the final score`;
 
 @Injectable()
 export class RequirementScoringService {
@@ -68,8 +71,19 @@ export class RequirementScoringService {
 
     const MAX_RETRIES = this.configService.get<number>('scoring.maxRetries', 3);
     const RETRY_DELAY_MS = this.configService.get<number>('scoring.retryDelayMs', 2000);
-    const { systemPrompt, userPrompt } = this.buildPrompt(ticket);
 
+    // ── Stage 1: Rule Engine (deterministic, ~1ms) ──────────────
+    const ruleInput: RuleEngineInput = {
+      title: ticket.summary ?? '',
+      businessValue: ticket.description ?? '',
+      acceptanceCriteria: ticket.acceptanceCriteria ?? [],
+      constraints: [],
+    };
+    const ruleResult = runRuleEngine(ruleInput);
+    this.logger.log(`[Hybrid] Rule engine score for ${ticket.jiraKey}: ${ruleResult.score}/9`);
+
+    // ── Stage 2: LLM validation (contextual adjustment) ─────────
+    const userPrompt = this.buildHybridValidationPrompt(ticket, ruleResult);
     let rawResponse: string | undefined;
 
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -77,9 +91,9 @@ export class RequirementScoringService {
         const response = await this.llmService.generate(
           userPrompt,
           {
-            maxTokens: this.configService.get<number>('llm.requirementScoring.maxTokens', 1200),
+            maxTokens: this.configService.get<number>('llm.requirementScoring.maxTokens', 1500),
             temperature: this.configService.get<number>('llm.requirementScoring.temperature', 0.1),
-            systemPrompt,
+            systemPrompt: HYBRID_VALIDATION_SYSTEM_PROMPT,
             timeoutMs: this.configService.get<number>('llm.requirementScoring.timeoutMs', 20000),
           },
           {
@@ -116,7 +130,7 @@ export class RequirementScoringService {
       }
     }
 
-    const evaluation = this.parseScoreResponse(rawResponse!);
+    const evaluation = this.parseHybridResponse(rawResponse!, ruleResult);
 
     // Route by score band
     if (evaluation.totalPct >= 80) {
@@ -229,22 +243,25 @@ export class RequirementScoringService {
       throw new NotFoundException(`Ticket ${ticketId} not found`);
     }
 
-    const acText = ticket.acceptanceCriteria?.length
-      ? ticket.acceptanceCriteria.map((ac, i) => `${i + 1}. ${ac}`).join('\n')
-      : 'Not provided';
+    // Stage 1: rule engine using the overridden description as businessValue
+    const ruleInput: RuleEngineInput = {
+      title: ticket.summary ?? '',
+      businessValue: descriptionOverride,
+      acceptanceCriteria: ticket.acceptanceCriteria ?? [],
+      constraints: [],
+    };
+    const ruleResult = runRuleEngine(ruleInput);
 
-    const userPrompt = `Score this Jira ticket:
-Title: ${ticket.summary ?? 'Not provided'}
-Description: ${descriptionOverride}
-Acceptance Criteria:
-${acText}`;
+    // Stage 2: LLM validation
+    const simulatedTicket = { ...ticket, description: descriptionOverride };
+    const userPrompt = this.buildHybridValidationPrompt(simulatedTicket as JiraTicket, ruleResult);
 
     const response = await this.llmService.generate(
       userPrompt,
       {
-        maxTokens: this.configService.get<number>('llm.requirementScoring.maxTokens', 1200),
+        maxTokens: this.configService.get<number>('llm.requirementScoring.maxTokens', 1500),
         temperature: this.configService.get<number>('llm.requirementScoring.temperature', 0.1),
-        systemPrompt: SCORING_SYSTEM_PROMPT,
+        systemPrompt: HYBRID_VALIDATION_SYSTEM_PROMPT,
         timeoutMs: this.configService.get<number>('llm.requirementScoring.timeoutMs', 20000),
       },
       {
@@ -257,7 +274,7 @@ ${acText}`;
       'simple',
     );
 
-    const evaluation = this.parseScoreResponse(response.content);
+    const evaluation = this.parseHybridResponse(response.content, ruleResult);
     const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: false };
 
     return {
@@ -286,53 +303,113 @@ ${acText}`;
     };
   }
 
-  private buildPrompt(ticket: JiraTicket): { systemPrompt: string; userPrompt: string } {
+  private buildHybridValidationPrompt(ticket: JiraTicket, ruleResult: ReturnType<typeof runRuleEngine>): string {
     const acText = ticket.acceptanceCriteria?.length
       ? ticket.acceptanceCriteria.map((ac, i) => `${i + 1}. ${ac}`).join('\n')
       : 'Not provided';
 
-    const userPrompt = `Score this Jira ticket:
-Title: ${ticket.summary ?? 'Not provided'}
-Description: ${ticket.description ?? 'Not provided'}
-Acceptance Criteria:
-${acText}`;
+    return `Rule Engine Score: ${ruleResult.score}/9
 
-    return { systemPrompt: SCORING_SYSTEM_PROMPT, userPrompt };
+Story:
+- Title: "${ticket.summary ?? 'Not provided'}"
+- Business Value: "${ticket.description ?? 'Not provided'}"
+- AC Count: ${ticket.acceptanceCriteria?.length ?? 0}
+- Constraints Count: 0
+
+Acceptance Criteria:
+${acText}
+
+Breakdown:
+${JSON.stringify(ruleResult.breakdown, null, 2)}
+
+Rule Engine Improvements:
+${ruleResult.improvements.map((imp, i) => `${i + 1}. ${imp}`).join('\n') || 'None'}
+
+Question: Is this score fair? Should it be adjusted? What are the top 3 improvements needed?
+
+Respond ONLY with valid JSON (no markdown, no code blocks).`;
   }
 
-  private parseScoreResponse(raw: string): Omit<RequirementEvaluation, 'autoGenerateTriggered'> & { totalScore: number; totalPct: number } {
-    const firstChar = raw.trim().charAt(0);
-    const totalScore = parseInt(firstChar, 10);
+  private parseHybridResponse(
+    raw: string,
+    ruleResult: ReturnType<typeof runRuleEngine>,
+  ): Omit<RequirementEvaluation, 'autoGenerateTriggered'> & { totalScore: number; totalPct: number } {
+    // Strip markdown fences if present
+    let jsonStr = raw.trim();
+    if (jsonStr.startsWith('```json')) jsonStr = jsonStr.slice(7);
+    if (jsonStr.startsWith('```')) jsonStr = jsonStr.slice(3);
+    if (jsonStr.endsWith('```')) jsonStr = jsonStr.slice(0, -3);
+    jsonStr = jsonStr.trim();
 
-    if (isNaN(totalScore) || totalScore < 0 || totalScore > 9) {
-      this.logger.warn(`LLM returned unparseable score: "${firstChar}" — defaulting to 0`);
-      return this.emptyEvaluation();
+    let llmResponse: any;
+    try {
+      llmResponse = JSON.parse(jsonStr);
+    } catch {
+      this.logger.warn('Hybrid LLM response unparseable — falling back to rule engine score');
+      llmResponse = this.buildFallbackLlmResponse(ruleResult);
     }
 
+    const adjustment: number = typeof llmResponse.adjustment === 'number'
+      ? Math.max(-1, Math.min(1, Math.round(llmResponse.adjustment)))
+      : 0;
+
+    const totalScore = Math.max(0, Math.min(9, ruleResult.score + adjustment));
     const totalPct = Math.round((totalScore / 9) * 100);
 
-    let breakdown = {
-      title: { score: 0, max: 1, notes: '' },
-      businessValue: { score: 0, max: 2, notes: '' },
-      acceptanceCriteria: { score: 0, max: 3, notes: '' },
-      clarityConstraints: { score: 0, max: 3, notes: '' },
-    };
-    let improvements: string[] = [];
+    // Build revised story proposal from LLM revisedStory if provided
     let revisedStoryProposal = '';
-
-    const jsonMatch = raw.match(/```json\s*([\s\S]*?)```/i);
-    if (jsonMatch) {
-      try {
-        const parsed = JSON.parse(jsonMatch[1]);
-        if (parsed.breakdown) breakdown = { ...breakdown, ...parsed.breakdown };
-        if (Array.isArray(parsed.improvements)) improvements = parsed.improvements;
-        if (parsed.revisedStoryProposal) revisedStoryProposal = parsed.revisedStoryProposal;
-      } catch {
-        this.logger.warn('Failed to parse LLM JSON block — using defaults');
+    if (llmResponse.revisedStory) {
+      const rs = llmResponse.revisedStory;
+      const parts: string[] = [];
+      if (rs.title) parts.push(`Title: ${rs.title}`);
+      if (rs.businessValue) parts.push(`Business Value: ${rs.businessValue}`);
+      if (Array.isArray(rs.acceptanceCriteria) && rs.acceptanceCriteria.length) {
+        parts.push(`Acceptance Criteria:\n${rs.acceptanceCriteria.map((ac: string, i: number) => `${i + 1}. ${ac}`).join('\n')}`);
       }
+      if (Array.isArray(rs.constraints) && rs.constraints.length) {
+        parts.push(`Constraints:\n${rs.constraints.map((c: string) => `- ${c}`).join('\n')}`);
+      }
+      revisedStoryProposal = parts.join('\n\n');
     }
 
-    return { totalScore, totalPct, breakdown, improvements, revisedStoryProposal };
+    const improvements: string[] = Array.isArray(llmResponse.improvements) && llmResponse.improvements.length
+      ? llmResponse.improvements
+      : ruleResult.improvements;
+
+    const improvementStrategy: 'QUICK_FIX' | 'MAJOR_REVISION' | 'READY' =
+      ['QUICK_FIX', 'MAJOR_REVISION', 'READY'].includes(llmResponse.improvementStrategy)
+        ? llmResponse.improvementStrategy
+        : totalScore >= 8 ? 'READY' : totalScore >= 5 ? 'QUICK_FIX' : 'MAJOR_REVISION';
+
+    this.logger.log(
+      `[Hybrid] rulesScore=${ruleResult.score} adjustment=${adjustment} finalScore=${totalScore} confidence=${llmResponse.confidence ?? 70}`,
+    );
+
+    return {
+      totalScore,
+      totalPct,
+      breakdown: ruleResult.breakdown,
+      improvements,
+      revisedStoryProposal,
+      rulesScore: ruleResult.score,
+      llmAdjustment: adjustment,
+      confidence: typeof llmResponse.confidence === 'number' ? llmResponse.confidence : 70,
+      improvementStrategy,
+      llmAnalysis: typeof llmResponse.reasoning === 'string' ? llmResponse.reasoning : '',
+    };
+  }
+
+  private buildFallbackLlmResponse(ruleResult: ReturnType<typeof runRuleEngine>): any {
+    const score = ruleResult.score;
+    return {
+      validated: true,
+      adjustment: 0,
+      reasoning: 'LLM validation skipped due to parse error; trusting rule engine.',
+      improvements: ruleResult.improvements,
+      improvementStrategy: score <= 4 ? 'MAJOR_REVISION' : score <= 7 ? 'QUICK_FIX' : 'READY',
+      confidence: 60,
+      revisedStory: null,
+    };
   }
 
   private emptyEvaluation(): Omit<RequirementEvaluation, 'autoGenerateTriggered'> & { totalScore: number; totalPct: number } {

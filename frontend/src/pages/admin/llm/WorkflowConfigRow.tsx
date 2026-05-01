@@ -8,7 +8,7 @@ import { cn } from '@/utils/cn';
 import { useTestWorkflowConnectivity } from '@/hooks/useSettingsMutations';
 import type { WorkflowTuning } from '@/hooks/useSettings';
 import type { WorkflowKey } from './WorkflowConfigTable';
-import { WORKFLOW_META, PROVIDERS, MODEL_MAP } from './WorkflowConfigTable';
+import { WORKFLOW_META, MODEL_MAP } from './WorkflowConfigTable';
 import { ExecutionProfileBadge } from './ExecutionProfileBadge';
 import { WorkflowAdvancedDrawer } from './WorkflowAdvancedDrawer';
 import { getErrorMessage } from '@/utils/http';
@@ -27,10 +27,6 @@ function getModelsForProvider(provider: string): string[] {
   return [...map.simple, ...map.large];
 }
 
-function providerLabel(value: string): string {
-  return PROVIDERS.find((p) => p.value === value)?.label ?? value;
-}
-
 export function WorkflowConfigRow({
   workflowKey,
   tuning,
@@ -44,17 +40,12 @@ export function WorkflowConfigRow({
   const testWorkflow = useTestWorkflowConnectivity();
 
   const isDeepEval = workflowKey === 'deepevalEvaluation';
-  const hasOverride = !!(tuning.primaryProvider || tuning.fallbackProvider);
-
-  const effectivePrimaryProvider = tuning.primaryProvider || globalPrimary.provider;
-  const effectiveFallbackProvider = tuning.fallbackProvider || globalFallback.provider;
+  const hasOverride = !!(tuning.primaryModel || tuning.fallbackModel);
 
   const enableOverride = () => {
     onTuningChange({
       ...tuning,
-      primaryProvider: globalPrimary.provider,
       primaryModel: globalPrimary.simpleModel,
-      fallbackProvider: globalFallback.provider,
       fallbackModel: globalFallback.simpleModel,
     });
   };
@@ -62,9 +53,7 @@ export function WorkflowConfigRow({
   const clearOverride = () => {
     onTuningChange({
       ...tuning,
-      primaryProvider: null,
       primaryModel: null,
-      fallbackProvider: null,
       fallbackModel: null,
     });
   };
@@ -119,78 +108,44 @@ export function WorkflowConfigRow({
             </div>
           ) : hasOverride ? (
             <div className="space-y-2">
-              {/* Primary override row */}
+              {/* Primary model override */}
               <div>
                 <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1">
-                  Primary override
+                  Primary model
                 </p>
-                <div className="flex gap-1.5">
-                  <Select
-                    value={tuning.primaryProvider || ''}
-                    onValueChange={(v) =>
-                      onTuningChange({ ...tuning, primaryProvider: v || null, primaryModel: null })
-                    }
-                  >
-                    <SelectTrigger className="h-7 text-xs flex-1 min-w-0">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PROVIDERS.map((p) => (
-                        <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={tuning.primaryModel || ''}
-                    onValueChange={(v) => onTuningChange({ ...tuning, primaryModel: v || null })}
-                  >
-                    <SelectTrigger className="h-7 text-xs flex-1 min-w-0">
-                      <SelectValue placeholder={globalPrimary.simpleModel} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {getModelsForProvider(effectivePrimaryProvider).map((m) => (
-                        <SelectItem key={m} value={m}>{m}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <Select
+                  value={tuning.primaryModel || ''}
+                  onValueChange={(v) => onTuningChange({ ...tuning, primaryModel: v || null })}
+                >
+                  <SelectTrigger className="h-7 text-xs w-full">
+                    <SelectValue placeholder={globalPrimary.simpleModel} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {getModelsForProvider(globalPrimary.provider).map((m) => (
+                      <SelectItem key={m} value={m}>{m}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
-              {/* Fallback override row */}
+              {/* Fallback model override */}
               <div>
                 <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1">
-                  Fallback override
+                  Fallback model
                 </p>
-                <div className="flex gap-1.5">
-                  <Select
-                    value={tuning.fallbackProvider || ''}
-                    onValueChange={(v) =>
-                      onTuningChange({ ...tuning, fallbackProvider: v || null, fallbackModel: null })
-                    }
-                  >
-                    <SelectTrigger className="h-7 text-xs flex-1 min-w-0">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PROVIDERS.map((p) => (
-                        <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={tuning.fallbackModel || ''}
-                    onValueChange={(v) => onTuningChange({ ...tuning, fallbackModel: v || null })}
-                  >
-                    <SelectTrigger className="h-7 text-xs flex-1 min-w-0">
-                      <SelectValue placeholder={globalFallback.simpleModel} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {getModelsForProvider(effectiveFallbackProvider).map((m) => (
-                        <SelectItem key={m} value={m}>{m}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <Select
+                  value={tuning.fallbackModel || ''}
+                  onValueChange={(v) => onTuningChange({ ...tuning, fallbackModel: v || null })}
+                >
+                  <SelectTrigger className="h-7 text-xs w-full">
+                    <SelectValue placeholder={globalFallback.simpleModel} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {getModelsForProvider(globalFallback.provider).map((m) => (
+                      <SelectItem key={m} value={m}>{m}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <button
@@ -205,7 +160,7 @@ export function WorkflowConfigRow({
             <div className="flex items-center gap-2 flex-wrap pt-1">
               <Badge variant="secondary" className="gap-1.5 text-[11px] font-normal">
                 <ArrowDownToLine className="h-3 w-3" />
-                {providerLabel(globalPrimary.provider)} → {providerLabel(globalFallback.provider)}
+                {globalPrimary.simpleModel} → {globalFallback.simpleModel}
               </Badge>
               <Button
                 variant="ghost"

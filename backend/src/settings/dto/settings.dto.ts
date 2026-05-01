@@ -134,20 +134,10 @@ export class WorkflowTuningDto {
   @IsBoolean()
   loggingEnabled?: boolean;
 
-  @ApiPropertyOptional({ description: 'Per-workflow primary provider override (null = use global)', enum: VALID_PROVIDERS })
-  @IsOptional()
-  @IsIn(VALID_PROVIDERS)
-  primaryProvider?: string | null;
-
   @ApiPropertyOptional({ description: 'Per-workflow primary model override (null = use global)' })
   @IsOptional()
   @IsString()
   primaryModel?: string | null;
-
-  @ApiPropertyOptional({ description: 'Per-workflow fallback provider override (null = use global)', enum: VALID_PROVIDERS })
-  @IsOptional()
-  @IsIn(VALID_PROVIDERS)
-  fallbackProvider?: string | null;
 
   @ApiPropertyOptional({ description: 'Per-workflow fallback model override (null = use global)' })
   @IsOptional()

@@ -43,6 +43,22 @@ export class RequirementEvaluation {
 
   @ApiProperty({ example: true })
   autoGenerateTriggered!: boolean;
+
+  // Hybrid scoring fields (optional — populated when hybrid engine is active)
+  @ApiProperty({ example: 7, required: false })
+  rulesScore?: number;
+
+  @ApiProperty({ example: 1, required: false })
+  llmAdjustment?: number;
+
+  @ApiProperty({ example: 85, required: false })
+  confidence?: number;
+
+  @ApiProperty({ enum: ['QUICK_FIX', 'MAJOR_REVISION', 'READY'], required: false })
+  improvementStrategy?: 'QUICK_FIX' | 'MAJOR_REVISION' | 'READY';
+
+  @ApiProperty({ example: 'Score adjusted upward as constraints are well-defined', required: false })
+  llmAnalysis?: string;
 }
 
 export class ScoreTicketResponseDto {

@@ -25,9 +25,7 @@ export interface WorkflowTuning {
   retryCount: number;
   budgetCeilingUsd: number;
   loggingEnabled: boolean;
-  primaryProvider: string | null;
   primaryModel: string | null;
-  fallbackProvider: string | null;
   fallbackModel: string | null;
 }
 

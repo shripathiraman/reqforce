@@ -97,32 +97,32 @@ export const WORKFLOW_DEFAULTS: Record<WorkflowKey, WorkflowTuning> = {
   requirementParsing: {
     temperature: 0.1, maxTokens: 1024, timeoutMs: 15000, topP: 1.0, frequencyPenalty: 0, presencePenalty: 0,
     responseMode: 'schema', streaming: false, retryCount: 2, budgetCeilingUsd: 0.05, loggingEnabled: true,
-    primaryProvider: null, primaryModel: null, fallbackProvider: null, fallbackModel: null,
+    primaryModel: null, fallbackModel: null,
   },
   requirementScoring: {
     temperature: 0.1, maxTokens: 1200, timeoutMs: 20000, topP: 1.0, frequencyPenalty: 0, presencePenalty: 0,
     responseMode: 'schema', streaming: false, retryCount: 2, budgetCeilingUsd: 0.05, loggingEnabled: true,
-    primaryProvider: null, primaryModel: null, fallbackProvider: null, fallbackModel: null,
+    primaryModel: null, fallbackModel: null,
   },
   testCaseGeneration: {
     temperature: 0.3, maxTokens: 4096, timeoutMs: 60000, topP: 1.0, frequencyPenalty: 0, presencePenalty: 0,
     responseMode: 'json', streaming: false, retryCount: 2, budgetCeilingUsd: 0.10, loggingEnabled: true,
-    primaryProvider: null, primaryModel: null, fallbackProvider: null, fallbackModel: null,
+    primaryModel: null, fallbackModel: null,
   },
   deepevalEvaluation: {
     temperature: 0.0, maxTokens: 1024, timeoutMs: 30000, topP: 1.0, frequencyPenalty: 0, presencePenalty: 0,
     responseMode: 'schema', streaming: false, retryCount: 1, budgetCeilingUsd: 0.05, loggingEnabled: true,
-    primaryProvider: null, primaryModel: null, fallbackProvider: null, fallbackModel: null,
+    primaryModel: null, fallbackModel: null,
   },
   smartHelper: {
     temperature: 0.5, maxTokens: 2048, timeoutMs: 30000, topP: 1.0, frequencyPenalty: 0, presencePenalty: 0,
     responseMode: 'text', streaming: true, retryCount: 2, budgetCeilingUsd: 0.08, loggingEnabled: true,
-    primaryProvider: null, primaryModel: null, fallbackProvider: null, fallbackModel: null,
+    primaryModel: null, fallbackModel: null,
   },
   intentClassification: {
     temperature: 0.2, maxTokens: 256, timeoutMs: 10000, topP: 1.0, frequencyPenalty: 0, presencePenalty: 0,
     responseMode: 'json', streaming: false, retryCount: 1, budgetCeilingUsd: 0.01, loggingEnabled: true,
-    primaryProvider: null, primaryModel: null, fallbackProvider: null, fallbackModel: null,
+    primaryModel: null, fallbackModel: null,
   },
 };
 

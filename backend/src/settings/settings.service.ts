@@ -208,7 +208,7 @@ export class SettingsService {
     const workflow = (settings as any)[workflowKey];
 
     // Determine the effective provider/model for this workflow
-    const effectiveProvider = workflow?.primaryProvider || settings.primary?.provider || 'groq';
+    const effectiveProvider = settings.primary?.provider || 'groq';
     const effectiveModel = workflow?.primaryModel || settings.primary?.simpleModel || 'llama-3.1-8b-instant';
 
     // Get the real API key for the primary provider

@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TypeBadge } from '@/components/shared/TypeBadge';
-import { PriorityBadge } from '@/components/shared/PriorityBadge';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useTestCase } from '@/hooks/useTestCases';
 import {
@@ -23,6 +22,7 @@ import {
 import { useAuth } from '@/providers/AuthProvider';
 import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
 import { EvalScoreCard } from './EvalScoreCard';
+import { IconButton } from '@/components/shared/IconButton';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/utils/http';
 import {
@@ -34,7 +34,6 @@ import {
   CheckCircle,
   XCircle,
   RotateCcw,
-  MessageSquare,
   Loader2,
   ChevronUp,
   ChevronDown,
@@ -224,6 +223,7 @@ export function TestCaseDrawer({
 }: TestCaseDrawerProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [showRejectPanel, setShowRejectPanel] = useState(false);
+  const [activeTab, setActiveTab] = useState('overview');
   const [editTitle, setEditTitle] = useState('');
   const [editModule, setEditModule] = useState('');
   const [editPriority, setEditPriority] = useState<TestCasePriority>('medium');
@@ -263,6 +263,7 @@ export function TestCaseDrawer({
     if (!testCaseId) {
       setIsEditing(false);
       setShowRejectPanel(false);
+      setActiveTab('overview');
     }
   }, [testCaseId]);
 
@@ -344,7 +345,7 @@ export function TestCaseDrawer({
     <Sheet open={!!testCaseId} onOpenChange={(open) => { if (!open) handleClose(); }}>
       <SheetContent
         side="right"
-        className="w-full sm:max-w-[640px] flex flex-col p-0 gap-0"
+        className="w-full sm:max-w-[640px] flex flex-col p-0 gap-0 overflow-hidden"
         hideCloseButton
       >
         <SheetHeader className="sr-only">
@@ -353,7 +354,7 @@ export function TestCaseDrawer({
         </SheetHeader>
 
         {isLoading ? (
-          <div className="flex flex-col h-full">
+          <div className="flex flex-col flex-1 min-h-0">
             <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
               <div className="flex items-center gap-2 px-6 pt-5 pb-2">
                 <div className="flex items-center gap-0.5">
@@ -379,37 +380,35 @@ export function TestCaseDrawer({
           </div>
         ) :
  error || !testCase ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3 px-6 text-center">
+          <div className="flex flex-col items-center justify-center flex-1 gap-3 px-6 text-center">
             <p className="text-muted-foreground text-sm">Failed to load test case.</p>
             <Button variant="outline" size="sm" onClick={handleClose}>
               Close
             </Button>
           </div>
         ) : (
-          <div className="flex flex-col h-full">
+          <div className="flex flex-col flex-1 min-h-0">
             {/* Standard Header Row 1 */}
             <div className="sticky top-0 z-10 shrink-0 border-b bg-background shadow-sm">
               <div className="flex items-center justify-between px-6 py-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center bg-muted/50 rounded-md p-0.5 border">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 w-7 p-0 hover:bg-background"
-                      disabled={!hasPrev || !onNavigate}
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-0.5">
+                    <IconButton
+                      label="Previous test case"
                       onClick={() => hasPrev && onNavigate && onNavigate('prev')}
+                      disabled={!hasPrev || !onNavigate}
+                      showTooltip={hasPrev}
                     >
                       <ChevronUp className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 w-7 p-0 hover:bg-background"
-                      disabled={!hasNext || !onNavigate}
+                    </IconButton>
+                    <IconButton
+                      label="Next test case"
                       onClick={() => hasNext && onNavigate && onNavigate('next')}
+                      disabled={!hasNext || !onNavigate}
+                      showTooltip={hasNext}
                     >
                       <ChevronDown className="h-4 w-4" />
-                    </Button>
+                    </IconButton>
                   </div>
                   {testCase.testCaseId && (
                     <code className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-600 border border-slate-200">
@@ -418,16 +417,14 @@ export function TestCaseDrawer({
                   )}
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-1.5 mr-2">
-                    <StatusBadge status={testCase.status} />
-                    <PriorityBadge priority={testCase.priority} />
-                  </div>
+                <div className="flex items-center gap-2">
+                  <StatusBadge status={testCase.status} />
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0 rounded-full hover:bg-muted"
+                    size="icon"
+                    className="h-7 w-7 shrink-0"
                     onClick={handleClose}
+                    aria-label="Close drawer"
                   >
                     <X className="h-4 w-4" />
                   </Button>
@@ -453,8 +450,8 @@ export function TestCaseDrawer({
             </div>
 
             {/* Tabs body */}
-            <div className="flex-1 overflow-hidden flex flex-col">
-              <Tabs defaultValue="overview" className="flex flex-col h-full">
+            <div className="flex-1 overflow-hidden flex flex-col min-h-0">
+              <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
                 <TabsList className="px-6 justify-start rounded-none border-b bg-transparent h-auto py-0 shrink-0 gap-0">
                   <TabsTrigger
                     value="overview"
@@ -468,16 +465,13 @@ export function TestCaseDrawer({
                   >
                     Steps ({(testCase.steps ?? []).length})
                   </TabsTrigger>
-                  <TabsTrigger
-                    value="comments"
-                    className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-2.5 text-sm"
-                  >
-                    Comments
-                  </TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="overview" className="flex-1 overflow-hidden px-6 py-2 mt-0 space-y-2">
-                  <EvalScoreCard testCaseId={testCase.id} />
+                <TabsContent value="overview" className="flex-1 min-h-0 overflow-y-auto px-6 py-4 mt-0 space-y-4">
+                  <EvalScoreCard
+                    testCaseId={testCase.id}
+                    readonly={testCase.status === 'approved' || testCase.status === 'rejected'}
+                  />
 
                   {/* Metadata */}
                   <div className="grid grid-cols-2 gap-x-8 gap-y-1.5 p-3 rounded-xl bg-slate-50/50 border border-slate-100 shadow-inner">
@@ -586,7 +580,7 @@ export function TestCaseDrawer({
                   )}
                 </TabsContent>
 
-                <TabsContent value="steps" className="flex-1 overflow-y-auto px-6 py-5 mt-0">
+                <TabsContent value="steps" className="flex-1 min-h-0 overflow-y-auto px-6 py-5 mt-0">
                   <StepsEditor
                     steps={isEditing ? editSteps : (testCase.steps ?? [])}
                     editing={isEditing}
@@ -594,96 +588,90 @@ export function TestCaseDrawer({
                   />
                 </TabsContent>
 
-                <TabsContent
-                  value="comments"
-                  className="flex-1 overflow-y-auto px-6 py-5 mt-0 flex flex-col items-center justify-center gap-3 text-center"
-                >
-                  <MessageSquare className="h-8 w-8 text-muted-foreground/40" />
-                  <p className="text-sm font-medium text-muted-foreground">Comments coming soon</p>
-                  <p className="text-xs text-muted-foreground max-w-xs">
-                    Reviewer comments and audit history will be available in an upcoming release.
-                  </p>
-                </TabsContent>
               </Tabs>
             </div>
 
-            {/* Footer */}
-            <div className="border-t px-6 py-4 shrink-0 flex items-center gap-2 flex-wrap">
-              {isEditing ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="default"
-                    disabled={isMutating}
-                    onClick={handleSave}
-                  >
-                    {editMutation.isPending && (
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                    )}
-                    <Save className="mr-1.5 h-3.5 w-3.5" /> Save Changes
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={isMutating}
-                    onClick={() => setIsEditing(false)}
-                  >
-                    Cancel
-                  </Button>
-                </>
-              ) : (
-                <>
-                  {canApproveReject && testCase.status === 'pending_review' && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="default"
-                        disabled={isMutating}
-                        onClick={handleApprove}
-                      >
-                        {approveMutation.isPending && (
-                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                        )}
-                        <CheckCircle className="mr-1.5 h-3.5 w-3.5" /> Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        disabled={isMutating}
-                        onClick={() => setShowRejectPanel(true)}
-                      >
-                        <XCircle className="mr-1.5 h-3.5 w-3.5" /> Reject
-                      </Button>
-                    </>
-                  )}
-                  {canEdit && (
+            {/* Footer — Save/Cancel always visible when editing; action buttons only on Steps tab */}
+            {(isEditing || activeTab === 'steps') && (
+              <div className="border-t px-6 py-4 shrink-0 flex items-center gap-2 flex-wrap">
+                {isEditing ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="default"
+                      disabled={isMutating}
+                      onClick={handleSave}
+                    >
+                      {editMutation.isPending && (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      )}
+                      <Save className="mr-1.5 h-3.5 w-3.5" /> Save Changes
+                    </Button>
                     <Button
                       size="sm"
                       variant="outline"
                       disabled={isMutating}
-                      onClick={() => {
-                        setIsEditing(true);
-                        setShowRejectPanel(false);
-                      }}
+                      onClick={() => setIsEditing(false)}
                     >
-                      <Edit className="mr-1.5 h-3.5 w-3.5" /> Edit
+                      Cancel
                     </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={isMutating}
-                    onClick={handleRegenerate}
-                    className="text-muted-foreground ml-auto"
-                  >
-                    {regenerateMutation.isPending && (
-                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  </>
+                ) : (
+                  <>
+                    {canApproveReject && testCase.status === 'pending_review' && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="default"
+                          disabled={isMutating}
+                          onClick={handleApprove}
+                        >
+                          {approveMutation.isPending && (
+                            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                          )}
+                          <CheckCircle className="mr-1.5 h-3.5 w-3.5" /> Approve
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          disabled={isMutating}
+                          onClick={() => setShowRejectPanel(true)}
+                        >
+                          <XCircle className="mr-1.5 h-3.5 w-3.5" /> Reject
+                        </Button>
+                      </>
                     )}
-                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Regenerate
-                  </Button>
-                </>
-              )}
-            </div>
+                    {canEdit && testCase.status !== 'approved' && testCase.status !== 'rejected' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isMutating}
+                        onClick={() => {
+                          setIsEditing(true);
+                          setShowRejectPanel(false);
+                        }}
+                      >
+                        <Edit className="mr-1.5 h-3.5 w-3.5" /> Edit
+                      </Button>
+                    )}
+                    {testCase.status !== 'approved' && testCase.status !== 'rejected' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isMutating}
+                        onClick={handleRegenerate}
+                        className="text-muted-foreground ml-auto"
+                      >
+                        {regenerateMutation.isPending && (
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        )}
+                        <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Regenerate
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
       </SheetContent>
