@@ -8,6 +8,8 @@ import { TicketCoverage } from './entities/ticket-coverage.entity';
 import { ModuleCoverage } from './entities/module-coverage.entity';
 import { LlmService } from '../llm/llm.service';
 import { LlmActionType } from '../llm/entities/token-usage.entity';
+import { SettingsService } from '../settings/settings.service';
+import type { LlmConfig } from '../config/llm.config';
 import { z } from 'zod';
 
 const GapAnalysisSchema = z.object({
@@ -32,6 +34,7 @@ export class CoverageService {
     private readonly moduleCoverageRepository: Repository<ModuleCoverage>,
     private readonly llmService: LlmService,
     private readonly configService: ConfigService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   async getSummary(sprintId?: string) {
@@ -179,14 +182,17 @@ export class CoverageService {
       }
     `;
 
+    const llmSettings = await this.settingsService.getLlmSettings();
+    const wf = (llmSettings as unknown as LlmConfig).smartHelper;
+
     const result = await this.llmService.generateStructured(
       prompt,
       GapAnalysisSchema,
-      { 
-        maxTokens: this.configService.get<number>('llm.smartHelper.maxTokens', 1000), 
-        temperature: this.configService.get<number>('llm.smartHelper.temperature', 0.1),
+      {
+        maxTokens: wf?.maxTokens ?? 1000,
+        temperature: wf?.temperature ?? 0.1,
         systemPrompt: 'You are a senior QA engineer specialized in requirement coverage analysis. You output precise JSON gap reports.',
-        timeoutMs: this.configService.get<number>('llm.smartHelper.timeoutMs', 30000),
+        timeoutMs: wf?.timeoutMs ?? 30000,
       },
       { userId, userRole, actionType: LlmActionType.COVERAGE_ANALYSIS }
     );

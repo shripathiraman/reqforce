@@ -1,0 +1,55 @@
+export const LLM_FACTORY_DEFAULTS = {
+  primary: {
+    provider: 'groq',
+    apiKey: '',
+    simpleModel: 'llama-3.1-8b-instant',
+    largeModel: 'llama-3.3-70b-versatile',
+  },
+  fallback: {
+    provider: 'openai',
+    apiKey: '',
+    simpleModel: 'gpt-4o-mini',
+    largeModel: 'gpt-4o',
+  },
+  maxConcurrency: 5,
+  retryCount: 2,
+  retryBackoffBaseMs: 1000,
+  cacheEnabled: false,
+  cacheTtlMs: 86400000,
+  requirementParsing: {
+    temperature: 0.1, maxTokens: 1024, timeoutMs: 15000, topP: 1.0,
+    frequencyPenalty: 0, presencePenalty: 0, responseMode: 'schema',
+    streaming: false, retryCount: 2, budgetCeilingUsd: 0.05, loggingEnabled: true,
+    primaryModel: null, fallbackModel: null,
+  },
+  requirementScoring: {
+    temperature: 0.1, maxTokens: 1200, timeoutMs: 20000, topP: 1.0,
+    frequencyPenalty: 0, presencePenalty: 0, responseMode: 'schema',
+    streaming: false, retryCount: 2, budgetCeilingUsd: 0.05, loggingEnabled: true,
+    primaryModel: null, fallbackModel: null,
+  },
+  testCaseGeneration: {
+    temperature: 0.3, maxTokens: 4096, timeoutMs: 60000, topP: 1.0,
+    frequencyPenalty: 0, presencePenalty: 0, responseMode: 'json',
+    streaming: false, retryCount: 2, budgetCeilingUsd: 0.10, loggingEnabled: true,
+    primaryModel: null, fallbackModel: null,
+  },
+  deepevalEvaluation: {
+    temperature: 0.0, maxTokens: 1024, timeoutMs: 30000, topP: 1.0,
+    frequencyPenalty: 0, presencePenalty: 0, responseMode: 'schema',
+    streaming: false, retryCount: 1, budgetCeilingUsd: 0.05, loggingEnabled: true,
+    primaryModel: null, fallbackModel: null,
+  },
+  smartHelper: {
+    temperature: 0.5, maxTokens: 2048, timeoutMs: 30000, topP: 1.0,
+    frequencyPenalty: 0, presencePenalty: 0, responseMode: 'text',
+    streaming: true, retryCount: 2, budgetCeilingUsd: 0.08, loggingEnabled: true,
+    primaryModel: null, fallbackModel: null,
+  },
+  intentClassification: {
+    temperature: 0.2, maxTokens: 256, timeoutMs: 10000, topP: 1.0,
+    frequencyPenalty: 0, presencePenalty: 0, responseMode: 'json',
+    streaming: false, retryCount: 1, budgetCeilingUsd: 0.01, loggingEnabled: true,
+    primaryModel: null, fallbackModel: null,
+  },
+};

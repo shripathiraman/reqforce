@@ -7,6 +7,8 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { LlmService, LlmCallOptions } from '../llm/llm.service';
 import { LlmActionType } from '../llm/entities/token-usage.entity';
+import { SettingsService } from '../settings/settings.service';
+import type { LlmConfig } from '../config/llm.config';
 import { JiraService } from '../jira/jira.service';
 import { JiraSyncService } from '../jira/jira-sync.service';
 import { JiraTicket, JiraTicketStatus } from '../jira/entities/jira-ticket.entity';
@@ -48,6 +50,7 @@ export class ParserService {
     private readonly notificationsService: NotificationsService,
     @InjectQueue('requirement-parsing')
     private readonly parsingQueue: Queue,
+    private readonly settingsService: SettingsService,
   ) {}
 
   private static readonly ALLOWED_SKIP_FIELDS = new Set([
@@ -195,18 +198,18 @@ export class ParserService {
 
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
       try {
+        const llmSettings = await this.settingsService.getLlmSettings();
+        const wf = (llmSettings as unknown as LlmConfig).requirementParsing;
+
         const result = await this.llmService.generateStructured(
           userPrompt,
           ParsedRequirementSchema,
           {
-            maxTokens: this.configService.get<number>('llm.requirementParsing.maxTokens',
-              this.configService.get<number>('llm.parsing.maxTokens', 1024)),
-            temperature: this.configService.get<number>('llm.requirementParsing.temperature',
-              this.configService.get<number>('llm.parsing.temperature', 0.1)),
+            maxTokens: wf?.maxTokens ?? 1024,
+            temperature: wf?.temperature ?? 0.1,
             responseFormat: 'json',
             systemPrompt: PARSER_SYSTEM_PROMPT,
-            timeoutMs: this.configService.get<number>('llm.requirementParsing.timeoutMs',
-              this.configService.get<number>('llm.parsing.timeoutMs', 15000)),
+            timeoutMs: wf?.timeoutMs ?? 15000,
           },
           callOptions,
           'simple',

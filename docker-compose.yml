@@ -43,31 +43,9 @@ services:
       JWT_REFRESH_EXPIRY: 604800
       # Encryption (AES-256 for Jira tokens)
       AES_ENCRYPTION_KEY: 5ff4d3ccb17be16bdb66a4d15f011434357c0897fb869369752c24c1a52deb0b
-      # LLM Providers
-      PRIMARY_PROVIDER: openai
-      FALLBACK_PROVIDER: groq
-      PRIMARY_API_KEY: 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
-      FALLBACK_API_KEY: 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
-      # Model Tiers
-      PRIMARY_MODEL_SIMPLE: gpt-4o-mini
-      PRIMARY_MODEL_LARGE: gpt-4o-mini
-      FALLBACK_MODEL_SIMPLE: llama-3.1-8b-instant
-      FALLBACK_MODEL_LARGE: llama-3.3-70b-versatile
-      # Task-Specific Tuning
-      LLM_PARSING_TEMPERATURE: 0.1
-      LLM_PARSING_MAX_TOKENS: 1024
-      LLM_PARSING_TIMEOUT_MS: 15000
-      LLM_GENERATION_TEMPERATURE: 0.3
-      LLM_GENERATION_MAX_TOKENS: 4096
-      LLM_GENERATION_TIMEOUT_MS: 60000
+      # LLM configuration is managed via Admin UI (Settings → LLM Orchestration)
       EVAL_SERVICE_URL: http://eval-service:8100
       DB_QUERY_LOGGING: "true"
-      LLM_CACHE_ENABLED: "true"
-      LLM_CACHE_TTL_MS: 86400000
-      # Resilience & Concurrency
-      LLM_MAX_CONCURRENCY: 5
-      LLM_RETRY_COUNT: 3
-      LLM_RETRY_BACKOFF_BASE_MS: 1500
     depends_on:
       redis:
         condition: service_healthy

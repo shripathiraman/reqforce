@@ -42,18 +42,17 @@ export type LlmConfig = {
     simpleModel: string;
     largeModel: string;
   };
-  // New workflow configs
   requirementParsing: WorkflowTuning;
   requirementScoring: WorkflowTuning;
   testCaseGeneration: WorkflowTuning;
   deepevalEvaluation: WorkflowTuning;
   smartHelper: WorkflowTuning;
   intentClassification: WorkflowTuning;
-  // Legacy compat
-  parsing: { temperature: number; maxTokens: number; timeoutMs: number };
-  generation: { temperature: number; maxTokens: number; timeoutMs: number };
-  chatbot: { temperature: number; maxTokens: number; timeoutMs: number };
-  intent: { temperature: number; maxTokens: number; timeoutMs: number };
+  // Global resilience settings
+  maxConcurrency?: number;
+  retryBackoffBaseMs?: number;
+  cacheEnabled?: boolean;
+  cacheTtlMs?: number;
 };
 
 export interface ProviderStatus {

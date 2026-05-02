@@ -13,6 +13,8 @@ import { TestStep } from './entities/test-step.entity';
 import { GenerationOutputSchema, GenerationOutput } from './schemas/test-case.schema';
 import { GENERATOR_SYSTEM_PROMPT, buildGeneratorUserPrompt } from './generator-prompt.template';
 import { LlmActionType, RelatedEntityType } from '../llm/entities/token-usage.entity';
+import { SettingsService } from '../settings/settings.service';
+import type { LlmConfig } from '../config/llm.config';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
 import { JiraTicket, JiraTicketStatus } from '../jira/entities/jira-ticket.entity';
@@ -79,6 +81,7 @@ export class GeneratorWorkerProcessor extends WorkerHost {
     private readonly configService: ConfigService,
     private readonly notificationsService: NotificationsService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly settingsService: SettingsService,
   ) {
     super();
   }
@@ -130,17 +133,17 @@ export class GeneratorWorkerProcessor extends WorkerHost {
         relatedEntityId: ticketId,
       };
 
+      const llmSettings = await this.settingsService.getLlmSettings();
+      const wf = (llmSettings as unknown as LlmConfig).testCaseGeneration;
+
       const response = await this.llmService.generate(
         userPrompt,
         {
-          maxTokens: this.configService.get<number>('llm.testCaseGeneration.maxTokens',
-            this.configService.get<number>('llm.generation.maxTokens', 4096)),
-          temperature: this.configService.get<number>('llm.testCaseGeneration.temperature',
-            this.configService.get<number>('llm.generation.temperature', 0.3)),
+          maxTokens: wf?.maxTokens ?? 4096,
+          temperature: wf?.temperature ?? 0.3,
           responseFormat: 'json',
           systemPrompt: GENERATOR_SYSTEM_PROMPT,
-          timeoutMs: this.configService.get<number>('llm.testCaseGeneration.timeoutMs',
-            this.configService.get<number>('llm.generation.timeoutMs', 60000)),
+          timeoutMs: wf?.timeoutMs ?? 60000,
         },
         callOptions,
         'large',
@@ -163,11 +166,11 @@ export class GeneratorWorkerProcessor extends WorkerHost {
         const retryResponse = await this.llmService.generate(
           correctivePrompt,
           {
-            maxTokens: this.configService.get<number>('llm.generation.maxTokens', 4096),
-            temperature: this.configService.get<number>('llm.generation.temperature', 0.3),
+            maxTokens: wf?.maxTokens ?? 4096,
+            temperature: wf?.temperature ?? 0.3,
             responseFormat: 'json',
             systemPrompt: GENERATOR_SYSTEM_PROMPT,
-            timeoutMs: this.configService.get<number>('llm.generation.timeoutMs', 60000),
+            timeoutMs: wf?.timeoutMs ?? 60000,
           },
           callOptions,
           'large',

@@ -34,6 +34,10 @@ class ConcurrencyLimiter {
 
   constructor(private maxConcurrency: number) {}
 
+  updateMaxConcurrency(n: number): void {
+    this.maxConcurrency = n;
+  }
+
   async run<T>(fn: () => Promise<T>): Promise<T> {
     if (this.activeCount >= this.maxConcurrency) {
       await new Promise<void>((resolve) => this.queue.push(resolve));
@@ -122,10 +126,9 @@ export class LlmService {
     this.providers.set('groq', groqProvider);
     this.providers.set('google', googleProvider);
 
-    const maxConcurrency = this.configService.get<number>('llm.maxConcurrency', 5);
-    this.limiter = new ConcurrencyLimiter(maxConcurrency);
+    this.limiter = new ConcurrencyLimiter(5);
 
-    this.logger.log(`LLM service initialized (dynamic routing enabled, concurrency=${maxConcurrency})`);
+    this.logger.log('LLM service initialized (dynamic routing enabled, concurrency from DB settings)');
   }
 
   /**
@@ -161,12 +164,18 @@ export class LlmService {
     callOptions: LlmCallOptions,
     modelTier: ModelTier = 'large',
   ): Promise<LLMResponse> {
+    // Fetch settings once for this call — used for concurrency, cache, retry config
+    const llmSettings = await this.settingsService.getLlmSettings();
+    this.limiter.updateMaxConcurrency((llmSettings as any).maxConcurrency ?? 5);
+    const cacheEnabled: boolean = (llmSettings as any).cacheEnabled ?? false;
+    const cacheTtlMs: number = (llmSettings as any).cacheTtlMs ?? 86400000;
+
     // 1. Resolve model for primary provider (unless caller explicitly provided one)
     const resolvedModel = options.model || (await this.resolveModel(modelTier, 'primary'));
     const resolvedOptions = { ...options, model: resolvedModel };
 
     // 0. Check cache
-    const cachedResponse = await this.llmCache.get(prompt, resolvedOptions);
+    const cachedResponse = await this.llmCache.get(prompt, resolvedOptions, cacheEnabled);
     if (cachedResponse) {
       const response = { ...cachedResponse, isCached: true };
       await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
@@ -258,6 +267,8 @@ export class LlmService {
       preflightOptions,
       callOptions,
       modelTier,
+      cacheEnabled,
+      cacheTtlMs,
     );
   }
 
@@ -271,9 +282,12 @@ export class LlmService {
     options: LLMOptions,
     callOptions: LlmCallOptions,
     modelTier: ModelTier,
+    cacheEnabled: boolean = false,
+    cacheTtlMs: number = 86400000,
   ): Promise<LLMResponse> {
-    const retryCount = this.configService.get<number>('llm.retryCount', 3);
-    const backoffBase = this.configService.get<number>('llm.retryBackoffBaseMs', 1500);
+    const settings = await this.settingsService.getLlmSettings();
+    const retryCount: number = (settings as any).retryCount ?? 2;
+    const backoffBase: number = (settings as any).retryBackoffBaseMs ?? 1000;
 
     let lastError: any = null;
 
@@ -297,7 +311,7 @@ export class LlmService {
         const cost = this.calculateCost(response);
         response.costEuro = cost;
 
-        await this.llmCache.set(prompt, options, response);
+        await this.llmCache.set(prompt, options, response, cacheEnabled, cacheTtlMs);
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
 
         return response;
@@ -361,7 +375,7 @@ export class LlmService {
         );
         const cost = this.calculateCost(response);
         response.costEuro = cost;
-        await this.llmCache.set(prompt, fallbackOptions, response);
+        await this.llmCache.set(prompt, fallbackOptions, response, cacheEnabled, cacheTtlMs);
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
         return response;
       } catch (fallbackError: any) {
@@ -402,12 +416,19 @@ export class LlmService {
     callOptions: LlmCallOptions,
     modelTier: ModelTier = 'large',
   ): Promise<{ data: T; usage: { inputTokens: number; outputTokens: number; cachedInputTokens?: number }; costEuro: number; isCached?: boolean }> {
+    const llmSettings = await this.settingsService.getLlmSettings();
+    this.limiter.updateMaxConcurrency((llmSettings as any).maxConcurrency ?? 5);
+    const cacheEnabled: boolean = (llmSettings as any).cacheEnabled ?? false;
+    const cacheTtlMs: number = (llmSettings as any).cacheTtlMs ?? 86400000;
+    const retryCount: number = (llmSettings as any).retryCount ?? 2;
+    const backoffBase: number = (llmSettings as any).retryBackoffBaseMs ?? 1000;
+
     // Resolve model for primary provider (unless caller explicitly provided one)
     const resolvedModel = options.model || (await this.resolveModel(modelTier, 'primary'));
     const resolvedOptions = { ...options, model: resolvedModel };
 
     // 0. Check cache
-    const cachedResponse = await this.llmCache.get(prompt, resolvedOptions);
+    const cachedResponse = await this.llmCache.get(prompt, resolvedOptions, cacheEnabled);
     if (cachedResponse) {
       // For structured, we need to return the data too.
       // We assume the cache stores the full LLMResponse.
@@ -430,12 +451,6 @@ export class LlmService {
     }
 
     const providerName = await this.resolveProviderName('primary');
-    
-    // Use unified executeWithRetry logic by wrapping provider.parse in a way that looks like generate
-    // but returns the structured data.
-    const retryCount = this.configService.get<number>('llm.retryCount', 3);
-    const backoffBase = this.configService.get<number>('llm.retryBackoffBaseMs', 1500);
-
     let activeProviderName = providerName;
     let activeModel = resolvedModel;
     let lastError: any = null;
@@ -467,7 +482,7 @@ export class LlmService {
           latencyMs: 0,
           provider: activeProviderName,
           costEuro: cost,
-        });
+        }, cacheEnabled, cacheTtlMs);
 
         await this.recordUsage(
           callOptions,

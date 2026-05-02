@@ -145,26 +145,6 @@ export class WorkflowTuningDto {
   fallbackModel?: string | null;
 }
 
-// Legacy compat alias
-export class TaskTuningDto {
-  @ApiPropertyOptional({ example: 0.3 })
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  @Max(2)
-  temperature?: number;
-
-  @ApiPropertyOptional({ example: 4096 })
-  @IsOptional()
-  @IsNumber()
-  maxTokens?: number;
-
-  @ApiPropertyOptional({ example: 15000 })
-  @IsOptional()
-  @IsNumber()
-  timeoutMs?: number;
-}
-
 export class UpdateLlmSettingsDto {
   @ApiPropertyOptional({ type: LlmProviderConfigDto, description: 'Primary LLM provider configuration' })
   @IsOptional()
@@ -187,6 +167,30 @@ export class UpdateLlmSettingsDto {
   @IsOptional()
   @IsNumber()
   maxRetries?: number;
+
+  @ApiPropertyOptional({ example: 5, description: 'Maximum concurrent LLM requests (1-50)', minimum: 1, maximum: 50 })
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(50)
+  maxConcurrency?: number;
+
+  @ApiPropertyOptional({ example: 1000, description: 'Base backoff interval for retries in milliseconds', minimum: 100 })
+  @IsOptional()
+  @IsNumber()
+  @Min(100)
+  retryBackoffBaseMs?: number;
+
+  @ApiPropertyOptional({ example: false, description: 'Enable Redis response caching' })
+  @IsOptional()
+  @IsBoolean()
+  cacheEnabled?: boolean;
+
+  @ApiPropertyOptional({ example: 86400000, description: 'Cache TTL in milliseconds', minimum: 0 })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  cacheTtlMs?: number;
 
   // ── Workflow tuning (new) ──────────────────────────────────
   @ApiPropertyOptional({ type: WorkflowTuningDto })
@@ -225,30 +229,6 @@ export class UpdateLlmSettingsDto {
   @Type(() => WorkflowTuningDto)
   intentClassification?: WorkflowTuningDto;
 
-  // ── Legacy task tuning (backward compat) ────────────────────
-  @ApiPropertyOptional({ type: TaskTuningDto, description: 'Legacy parsing tuning' })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => TaskTuningDto)
-  parsing?: TaskTuningDto;
-
-  @ApiPropertyOptional({ type: TaskTuningDto, description: 'Legacy generation tuning' })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => TaskTuningDto)
-  generation?: TaskTuningDto;
-
-  @ApiPropertyOptional({ type: TaskTuningDto, description: 'Legacy chatbot tuning' })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => TaskTuningDto)
-  chatbot?: TaskTuningDto;
-
-  @ApiPropertyOptional({ type: TaskTuningDto, description: 'Legacy intent tuning' })
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => TaskTuningDto)
-  intent?: TaskTuningDto;
 }
 
 export class LlmSettingsResponseDto extends UpdateLlmSettingsDto {

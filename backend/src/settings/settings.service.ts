@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 import { AppConfig } from '../config/entities/app-config.entity';
 import { TokenTrackerService } from '../llm/token-tracker.service';
+import { LLM_FACTORY_DEFAULTS } from './llm-defaults.constants';
 
 @Injectable()
 export class SettingsService {
@@ -61,7 +62,7 @@ export class SettingsService {
       return dbKey;
     }
 
-    return this.configService.get<string>(`llm.${role}.apiKey`, '');
+    return '';
   }
 
   private maskApiKey(key?: string): string {
@@ -277,14 +278,21 @@ export class SettingsService {
   }
 
   /**
-   * Reset LLM settings to factory defaults by deleting DB overrides
+   * Reset LLM settings to factory defaults — upserts the seed values so API keys are cleared
+   * but the row always exists (avoids falling back to empty hardcoded defaults).
    */
   async resetLlmSettings(userId: string) {
-    const config = await this.configRepository.findOne({ where: { key: 'llm_settings' } });
-    if (config) {
-      await this.configRepository.remove(config);
-      this.logger.log(`LLM settings reset to defaults by user ${userId}`);
+    let config = await this.configRepository.findOne({ where: { key: 'llm_settings' } });
+    if (!config) {
+      config = this.configRepository.create({
+        key: 'llm_settings',
+        description: 'Runtime LLM provider and model overrides',
+      });
     }
+    config.value = { ...LLM_FACTORY_DEFAULTS };
+    config.updatedBy = userId;
+    await this.configRepository.save(config);
+    this.logger.log(`LLM settings reset to factory defaults by user ${userId}`);
     return this.getLlmSettings();
   }
 

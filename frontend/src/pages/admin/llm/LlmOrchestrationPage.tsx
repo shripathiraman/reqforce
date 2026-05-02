@@ -4,6 +4,7 @@ import { PageContainer } from '@/components/shared/PageContainer';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Dialog,
@@ -13,16 +14,21 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Loader2, Save, RotateCcw, Network, RotateCw, Shield, DollarSign } from 'lucide-react';
+import {
+  Loader2, Save, RotateCcw, Network, RotateCw, Shield, DollarSign,
+  Eye, EyeOff, Zap, Settings2, LayoutTemplate
+} from 'lucide-react';
 import { toast } from 'sonner';
+import { cn } from '@/utils/cn';
 import { useLlmConfig } from '@/hooks/useSettings';
 import type { WorkflowTuning, LlmConfig } from '@/hooks/useSettings';
-import { useUpdateLlmConfig, useResetLlmConfig } from '@/hooks/useSettingsMutations';
+import { useUpdateLlmConfig, useResetLlmConfig, useTestLlmConnection } from '@/hooks/useSettingsMutations';
 import { getErrorMessage } from '@/utils/http';
 import { CredentialStatusBanner } from './CredentialStatusBanner';
 import { WorkflowConfigTable, WORKFLOW_KEYS, WORKFLOW_DEFAULTS, PROVIDERS, MODEL_MAP } from './WorkflowConfigTable';
 import type { WorkflowKey } from './WorkflowConfigTable';
 import { GuardrailSidebar } from './GuardrailSidebar';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 // ─── Types ───────────────────────────────────────────────────
 
@@ -30,9 +36,18 @@ interface GlobalRoutingState {
   primaryProvider: string;
   primarySimpleModel: string;
   primaryLargeModel: string;
+  primaryApiKey: string;
   fallbackProvider: string;
   fallbackSimpleModel: string;
   fallbackLargeModel: string;
+  fallbackApiKey: string;
+}
+
+interface ResilienceState {
+  maxConcurrency: number;
+  retryBackoffBaseMs: number;
+  cacheEnabled: boolean;
+  cacheTtlMs: number;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────
@@ -48,19 +63,96 @@ function extractWorkflows(config: LlmConfig | undefined): Record<WorkflowKey, Wo
 
 function extractGlobalRouting(config: LlmConfig | undefined): GlobalRoutingState {
   return {
-    primaryProvider: config?.primary?.provider || 'openai',
-    primarySimpleModel: config?.primary?.simpleModel || 'gpt-5.4-mini',
-    primaryLargeModel: config?.primary?.largeModel || 'gpt-5.4',
-    fallbackProvider: config?.fallback?.provider || 'groq',
-    fallbackSimpleModel: config?.fallback?.simpleModel || 'llama-3.1-8b-instant',
-    fallbackLargeModel: config?.fallback?.largeModel || 'llama-3.3-70b-versatile',
+    primaryProvider: config?.primary?.provider || 'groq',
+    primarySimpleModel: config?.primary?.simpleModel || 'llama-3.1-8b-instant',
+    primaryLargeModel: config?.primary?.largeModel || 'llama-3.3-70b-versatile',
+    primaryApiKey: config?.primary?.apiKey || '',
+    fallbackProvider: config?.fallback?.provider || 'openai',
+    fallbackSimpleModel: config?.fallback?.simpleModel || 'gpt-4o-mini',
+    fallbackLargeModel: config?.fallback?.largeModel || 'gpt-4o',
+    fallbackApiKey: config?.fallback?.apiKey || '',
   };
+}
+
+function extractResilience(config: LlmConfig | undefined): ResilienceState {
+  return {
+    maxConcurrency: config?.maxConcurrency ?? 5,
+    retryBackoffBaseMs: config?.retryBackoffBaseMs ?? 1000,
+    cacheEnabled: config?.cacheEnabled ?? false,
+    cacheTtlMs: config?.cacheTtlMs ?? 86400000,
+  };
+}
+
+function isMaskedKey(value: string): boolean {
+  return /^\*+/.test(value);
 }
 
 function getModels(provider: string): string[] {
   const map = MODEL_MAP[provider];
   if (!map) return [];
   return [...map.simple, ...map.large];
+}
+
+// ─── ApiKeyInput ─────────────────────────────────────────────
+
+function ApiKeyInput({
+  label,
+  provider,
+  value,
+  onChange,
+}: {
+  label: string;
+  provider: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [show, setShow] = useState(false);
+  const testConnection = useTestLlmConnection();
+
+  const handleTest = () => {
+    testConnection.mutate(
+      { provider, apiKey: value },
+      {
+        onSuccess: (r) => r.success ? toast.success(r.message) : toast.error(r.message),
+        onError: (err) => toast.error(getErrorMessage(err, 'Connection test failed')),
+      },
+    );
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {label}
+      </label>
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Input
+            type={show ? 'text' : 'password'}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder="Paste your API key…"
+            className="h-8 text-xs pr-8"
+          />
+          <button
+            type="button"
+            onClick={() => setShow((v) => !v)}
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+          >
+            {show ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 text-xs shrink-0"
+          disabled={testConnection.isPending || !value || isMaskedKey(value)}
+          onClick={handleTest}
+        >
+          {testConnection.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Test'}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 // ─── DefaultRoutingCard ──────────────────────────────────────
@@ -80,8 +172,7 @@ function DefaultRoutingCard({
         <Badge variant="secondary" className="text-xs">Workspace-wide</Badge>
       </div>
       <p className="text-xs text-muted-foreground mb-5">
-        All workflows inherit this routing unless individually overridden. API credentials are managed in{' '}
-        <strong>API Credentials</strong>.
+        All workflows inherit this routing unless individually overridden. Configure provider API keys below.
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -215,6 +306,111 @@ function DefaultRoutingCard({
           </div>
         </div>
       </div>
+
+      {/* Provider Credentials */}
+      <div className="mt-5 pt-4 border-t border-border/50">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+          Provider API Keys
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <ApiKeyInput
+            label={`${PROVIDERS.find((p) => p.value === routing.primaryProvider)?.label ?? 'Primary'} API Key`}
+            provider={routing.primaryProvider}
+            value={routing.primaryApiKey}
+            onChange={(v) => onChange({ ...routing, primaryApiKey: v })}
+          />
+          <ApiKeyInput
+            label={`${PROVIDERS.find((p) => p.value === routing.fallbackProvider)?.label ?? 'Fallback'} API Key`}
+            provider={routing.fallbackProvider}
+            value={routing.fallbackApiKey}
+            onChange={(v) => onChange({ ...routing, fallbackApiKey: v })}
+          />
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+// ─── ResilienceCard ──────────────────────────────────────────
+
+function ResilienceCard({
+  resilience,
+  onChange,
+}: {
+  resilience: ResilienceState;
+  onChange: (r: ResilienceState) => void;
+}) {
+  return (
+    <Card className="p-5">
+      <div className="flex items-center gap-2 mb-1">
+        <Zap className="h-4 w-4 text-muted-foreground" />
+        <h2 className="text-sm font-semibold">Global Resilience</h2>
+      </div>
+      <p className="text-xs text-muted-foreground mb-4">
+        Concurrency, retry backoff, and response caching behaviour applied workspace-wide.
+      </p>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div>
+          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+            Max Concurrency
+          </label>
+          <Input
+            type="number"
+            min={1}
+            max={50}
+            value={resilience.maxConcurrency}
+            onChange={(e) => onChange({ ...resilience, maxConcurrency: Math.max(1, parseInt(e.target.value) || 1) })}
+            className="h-8 text-xs"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+            Retry Backoff (ms)
+          </label>
+          <Input
+            type="number"
+            min={100}
+            value={resilience.retryBackoffBaseMs}
+            onChange={(e) => onChange({ ...resilience, retryBackoffBaseMs: Math.max(100, parseInt(e.target.value) || 100) })}
+            className="h-8 text-xs"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+            Cache TTL (ms)
+          </label>
+          <Input
+            type="number"
+            min={0}
+            value={resilience.cacheTtlMs}
+            onChange={(e) => onChange({ ...resilience, cacheTtlMs: Math.max(0, parseInt(e.target.value) || 0) })}
+            className="h-8 text-xs"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+            Response Cache
+          </label>
+          <button
+            type="button"
+            onClick={() => onChange({ ...resilience, cacheEnabled: !resilience.cacheEnabled })}
+            className={cn(
+              'relative inline-flex h-6 w-11 items-center rounded-full transition-colors mt-1',
+              resilience.cacheEnabled ? 'bg-emerald-500' : 'bg-muted border border-border',
+            )}
+          >
+            <span
+              className={cn(
+                'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform',
+                resilience.cacheEnabled ? 'translate-x-6' : 'translate-x-1',
+              )}
+            />
+          </button>
+          <span className="ml-2 text-xs text-muted-foreground align-middle">
+            {resilience.cacheEnabled ? 'On' : 'Off'}
+          </span>
+        </div>
+      </div>
     </Card>
   );
 }
@@ -263,13 +459,18 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
 
   const [workflows, setWorkflows] = useState<Record<WorkflowKey, WorkflowTuning>>(() => extractWorkflows(config));
   const [globalRouting, setGlobalRouting] = useState<GlobalRoutingState>(() => extractGlobalRouting(config));
+  const [resilience, setResilience] = useState<ResilienceState>(() => extractResilience(config));
 
   const initialWorkflowSnapshot = useRef(JSON.stringify(extractWorkflows(config)));
   const initialRoutingSnapshot = useRef(JSON.stringify(extractGlobalRouting(config)));
+  const initialResilienceSnapshot = useRef(JSON.stringify(extractResilience(config)));
 
-  const isDirty =
-    JSON.stringify(workflows) !== initialWorkflowSnapshot.current ||
-    JSON.stringify(globalRouting) !== initialRoutingSnapshot.current;
+  const isWorkflowDirty = JSON.stringify(workflows) !== initialWorkflowSnapshot.current;
+  const isGlobalDirty =
+    JSON.stringify(globalRouting) !== initialRoutingSnapshot.current ||
+    JSON.stringify(resilience) !== initialResilienceSnapshot.current;
+
+  const isDirty = isWorkflowDirty || isGlobalDirty;
 
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
@@ -298,20 +499,23 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
   };
 
   const handleSave = () => {
-    // Include masked apiKey so the backend's key-preservation check keeps the real stored key
     const payload: any = {
       primary: {
         provider: globalRouting.primaryProvider,
         simpleModel: globalRouting.primarySimpleModel,
         largeModel: globalRouting.primaryLargeModel,
-        apiKey: config?.primary?.apiKey,
+        apiKey: globalRouting.primaryApiKey,
       },
       fallback: {
         provider: globalRouting.fallbackProvider,
         simpleModel: globalRouting.fallbackSimpleModel,
         largeModel: globalRouting.fallbackLargeModel,
-        apiKey: config?.fallback?.apiKey,
+        apiKey: globalRouting.fallbackApiKey,
       },
+      maxConcurrency: resilience.maxConcurrency,
+      retryBackoffBaseMs: resilience.retryBackoffBaseMs,
+      cacheEnabled: resilience.cacheEnabled,
+      cacheTtlMs: resilience.cacheTtlMs,
     };
     for (const key of WORKFLOW_KEYS) {
       const { primaryProvider: _pp, fallbackProvider: _fp, ...tuning } = workflows[key] as any;
@@ -322,6 +526,7 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
         toast.success('Routing policy saved');
         initialWorkflowSnapshot.current = JSON.stringify(workflows);
         initialRoutingSnapshot.current = JSON.stringify(globalRouting);
+        initialResilienceSnapshot.current = JSON.stringify(resilience);
       },
       onError: (error: unknown) => toast.error(getErrorMessage(error, 'Failed to save routing policy')),
     });
@@ -333,10 +538,13 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
         toast.success('Orchestration reset to defaults');
         const defaultWorkflows = { ...WORKFLOW_DEFAULTS };
         const defaultRouting = extractGlobalRouting(undefined);
+        const defaultResilience = extractResilience(undefined);
         setWorkflows(defaultWorkflows);
         setGlobalRouting(defaultRouting);
+        setResilience(defaultResilience);
         initialWorkflowSnapshot.current = JSON.stringify(defaultWorkflows);
         initialRoutingSnapshot.current = JSON.stringify(defaultRouting);
+        initialResilienceSnapshot.current = JSON.stringify(defaultResilience);
         setShowResetDialog(false);
       },
       onError: (error: unknown) => {
@@ -367,46 +575,67 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
   return (
     <PageContainer
       title="LLM Orchestration"
-      description="Configure workspace routing defaults and per-workflow overrides. API credentials are managed separately."
+      description="Configure workspace routing, API credentials, and resilience settings."
       actions={actions}
     >
-      <div className="space-y-6">
-        {/* ── Credential Status Banner ── */}
-        <CredentialStatusBanner />
+      <Tabs defaultValue="global" className="space-y-6">
+        <TabsList className="bg-muted/50 p-1 h-10">
+          <TabsTrigger value="global" className="px-6 relative">
+            <Settings2 className="mr-2 h-4 w-4" />
+            Global Setup
+            {isGlobalDirty && (
+              <span className="absolute top-1 right-1 flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="workflows" className="px-6 relative">
+            <LayoutTemplate className="mr-2 h-4 w-4" />
+            Workflow Tuning
+            {isWorkflowDirty && (
+              <span className="absolute top-1 right-1 flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+              </span>
+            )}
+          </TabsTrigger>
+        </TabsList>
 
-        {/* ── Default Routing Policy Card ── */}
-        <DefaultRoutingCard routing={globalRouting} onChange={setGlobalRouting} />
+        <TabsContent value="global" className="space-y-6 mt-0 animate-in fade-in slide-in-from-left-2 duration-300 focus-visible:outline-none">
+          <CredentialStatusBanner />
+          <DefaultRoutingCard routing={globalRouting} onChange={setGlobalRouting} />
+          <ResilienceCard resilience={resilience} onChange={setResilience} />
+        </TabsContent>
 
-        {/* ── Guardrail Stats Strip ── */}
-        <GuardrailStatsBar workflows={workflows} />
-
-        {/* ── Main Content: Table + Sidebar ── */}
-        <div className="grid gap-6 xl:grid-cols-[1fr_280px]">
-          <section>
-            <h2 className="text-base font-semibold mb-1">Workflow Routing Matrix</h2>
-            <p className="text-sm text-muted-foreground mb-4">
-              Workflows inherit the default routing policy above. Use the override toggle to configure a workflow-specific provider and model.
-            </p>
-            <WorkflowConfigTable
-              workflows={workflows}
-              globalPrimary={globalPrimary}
-              globalFallback={globalFallback}
-              onWorkflowChange={handleWorkflowChange}
-            />
-          </section>
-
-          <aside className="hidden xl:block">
-            <GuardrailSidebar workflows={workflows} />
-          </aside>
-        </div>
-      </div>
+        <TabsContent value="workflows" className="space-y-6 mt-0 animate-in fade-in slide-in-from-right-2 duration-300 focus-visible:outline-none">
+          <GuardrailStatsBar workflows={workflows} />
+          <div className="grid gap-6 xl:grid-cols-[1fr_280px]">
+            <section>
+              <h2 className="text-base font-semibold mb-1">Workflow Routing Matrix</h2>
+              <p className="text-sm text-muted-foreground mb-4">
+                Workflows inherit the default routing policy. Use overrides to configure specific providers and models.
+              </p>
+              <WorkflowConfigTable
+                workflows={workflows}
+                globalPrimary={globalPrimary}
+                globalFallback={globalFallback}
+                onWorkflowChange={handleWorkflowChange}
+              />
+            </section>
+            <aside className="hidden xl:block">
+              <GuardrailSidebar workflows={workflows} />
+            </aside>
+          </div>
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={showResetDialog} onOpenChange={setShowResetDialog}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Reset to Defaults?</DialogTitle>
             <DialogDescription>
-              This will restore all orchestration settings — including the default routing policy — to their factory defaults. Any unsaved changes will be lost.
+              This will restore all orchestration settings — routing, API keys, and resilience — to factory defaults. Any unsaved changes will be lost.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

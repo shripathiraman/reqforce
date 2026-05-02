@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LlmService, LlmCallOptions } from '../llm/llm.service';
 import { LlmActionType } from '../llm/entities/token-usage.entity';
+import { SettingsService } from '../settings/settings.service';
+import type { LlmConfig } from '../config/llm.config';
 import { ChatIntent } from './entities/chat-message.entity';
 
 /**
@@ -37,6 +39,7 @@ Extract relevant entities like ticket keys, module names, status filters, etc.`;
   constructor(
     private readonly llmService: LlmService,
     private readonly configService: ConfigService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   /**
@@ -58,17 +61,17 @@ Extract relevant entities like ticket keys, module names, status filters, etc.`;
         actionType: LlmActionType.CHATBOT_QUERY,
       };
 
+      const llmSettings = await this.settingsService.getLlmSettings();
+      const wf = (llmSettings as unknown as LlmConfig).intentClassification;
+
       const response = await this.llmService.generate(
         message,
         {
-          maxTokens: this.configService.get<number>('llm.intentClassification.maxTokens',
-            this.configService.get<number>('llm.intent.maxTokens', 256)),
-          temperature: this.configService.get<number>('llm.intentClassification.temperature',
-            this.configService.get<number>('llm.intent.temperature', 0.2)),
+          maxTokens: wf?.maxTokens ?? 256,
+          temperature: wf?.temperature ?? 0.2,
           responseFormat: 'json',
           systemPrompt: this.SYSTEM_PROMPT,
-          timeoutMs: this.configService.get<number>('llm.intentClassification.timeoutMs',
-            this.configService.get<number>('llm.intent.timeoutMs', 10000)),
+          timeoutMs: wf?.timeoutMs ?? 10000,
         },
         callOptions,
         'simple',

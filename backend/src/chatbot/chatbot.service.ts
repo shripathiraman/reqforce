@@ -12,6 +12,8 @@ import { IntentClassifierService } from './intent-classifier.service';
 import { JiraMcpAdapter } from './mcp/jira-mcp.adapter';
 import { LlmService, LlmCallOptions } from '../llm/llm.service';
 import { LlmActionType, RelatedEntityType } from '../llm/entities/token-usage.entity';
+import { SettingsService } from '../settings/settings.service';
+import type { LlmConfig } from '../config/llm.config';
 
 /**
  * Chatbot Service
@@ -54,6 +56,7 @@ If you used a tool, summarize the results in a user-friendly way.`;
     private readonly jiraMcpAdapter: JiraMcpAdapter,
     private readonly llmService: LlmService,
     private readonly configService: ConfigService,
+    private readonly settingsService: SettingsService,
   ) {}
 
   // ─── Session Management ────────────────────────────────────
@@ -285,16 +288,16 @@ If you used a tool, summarize the results in a user-friendly way.`;
       relatedEntityId: sessionId,
     };
 
+    const llmSettings = await this.settingsService.getLlmSettings();
+    const wf = (llmSettings as unknown as LlmConfig).smartHelper;
+
     const response = await this.llmService.generate(
       contextPrompt,
       {
-        maxTokens: this.configService.get<number>('llm.smartHelper.maxTokens',
-          this.configService.get<number>('llm.chatbot.maxTokens', 2048)),
-        temperature: this.configService.get<number>('llm.smartHelper.temperature',
-          this.configService.get<number>('llm.chatbot.temperature', 0.5)),
+        maxTokens: wf?.maxTokens ?? 2048,
+        temperature: wf?.temperature ?? 0.5,
         systemPrompt: this.SYSTEM_PROMPT,
-        timeoutMs: this.configService.get<number>('llm.smartHelper.timeoutMs',
-          this.configService.get<number>('llm.chatbot.timeoutMs', 30000)),
+        timeoutMs: wf?.timeoutMs ?? 30000,
       },
       callOptions,
       'large',

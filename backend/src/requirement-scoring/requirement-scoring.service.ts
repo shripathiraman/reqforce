@@ -7,6 +7,8 @@ import { ConfigService } from '@nestjs/config';
 import { JiraTicket, JiraTicketStatus, getRequirementScoreLabel } from '../jira/entities/jira-ticket.entity';
 import { LlmService } from '../llm/llm.service';
 import { LlmActionType, RelatedEntityType } from '../llm/entities/token-usage.entity';
+import { SettingsService } from '../settings/settings.service';
+import type { LlmConfig } from '../config/llm.config';
 import { GeneratorService } from '../generator/generator.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
@@ -66,6 +68,7 @@ export class RequirementScoringService {
     private readonly inheritanceService: TemplateInheritanceService,
     @InjectQueue('requirement-scoring')
     private readonly scoringQueue: Queue,
+    private readonly settingsService: SettingsService,
   ) {}
 
   async scoreTicket(
@@ -108,15 +111,17 @@ export class RequirementScoringService {
 
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
       try {
+        const llmSettings = await this.settingsService.getLlmSettings();
+        const wf = (llmSettings as unknown as LlmConfig).requirementScoring;
+
         const response = await this.llmService.generate(
           userPrompt,
           {
             model: projectConfig?.llmModel,
-            maxTokens: projectConfig?.llmMaxTokens
-              ?? this.configService.get<number>('llm.requirementScoring.maxTokens', 1500),
-            temperature: this.configService.get<number>('llm.requirementScoring.temperature', 0.1),
+            maxTokens: projectConfig?.llmMaxTokens ?? wf?.maxTokens ?? 1500,
+            temperature: wf?.temperature ?? 0.1,
             systemPrompt: llmSystemPrompt,
-            timeoutMs: this.configService.get<number>('llm.requirementScoring.timeoutMs', 20000),
+            timeoutMs: wf?.timeoutMs ?? 20000,
           },
           {
             userId: requestingUserId,
