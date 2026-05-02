@@ -63,6 +63,7 @@ export class OpenAIProvider extends BaseLlmProvider {
 
       const latencyMs = Date.now() - startTime;
       const usage = response.usage;
+      const cachedInputTokens = (usage as any)?.prompt_tokens_details?.cached_tokens || 0;
       const content = response.choices[0]?.message?.content || '';
 
       this.logger.log({
@@ -78,6 +79,7 @@ export class OpenAIProvider extends BaseLlmProvider {
         usage: {
           inputTokens: usage?.prompt_tokens || 0,
           outputTokens: usage?.completion_tokens || 0,
+          cachedInputTokens,
         },
         model: response.model,
         latencyMs,

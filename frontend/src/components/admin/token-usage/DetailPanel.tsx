@@ -154,6 +154,8 @@ export function DetailPanel({
                     <div className="divide-y divide-border/30">
                       <DetailRow label="Input Tokens" value={record.inputTokens.toLocaleString()} />
                       <DetailRow label="Output Tokens" value={record.outputTokens.toLocaleString()} />
+                      <DetailRow label="Saved Cache" value={record.cachedInputTokens.toLocaleString()} />
+                      <DetailRow label="Cache Hit" value={record.isCached ? 'Yes' : 'No'} />
                       <DetailRow
                         label="Total Tokens"
                         value={(record.inputTokens + record.outputTokens).toLocaleString()}

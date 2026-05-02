@@ -81,6 +81,12 @@ export class TokenUsage {
   @Column({ type: 'int', name: 'output_tokens' })
   outputTokens!: number;
 
+  @Column({ type: 'int', name: 'cached_input_tokens', default: 0 })
+  cachedInputTokens!: number;
+
+  @Column({ type: 'boolean', name: 'is_cached', default: false })
+  isCached!: boolean;
+
   @Column({ type: 'decimal', precision: 10, scale: 6, name: 'cost_euro' })
   costEuro!: number;
 

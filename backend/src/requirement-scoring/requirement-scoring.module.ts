@@ -1,24 +1,31 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BullModule } from '@nestjs/bullmq';
 import { RequirementScoringService } from './requirement-scoring.service';
 import { RequirementScoringController } from './requirement-scoring.controller';
+import { ScoringWorkerProcessor } from './requirement-scoring-worker.processor';
 import { ScoringCacheService } from './scoring-cache.service';
 import { JiraTicket } from '../jira/entities/jira-ticket.entity';
 import { LlmModule } from '../llm/llm.module';
 import { GeneratorModule } from '../generator/generator.module';
 import { TemplatesModule } from '../templates/templates.module';
 import { ProjectConfigModule } from '../project-config/project-config.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([JiraTicket]),
+    BullModule.registerQueue({
+      name: 'requirement-scoring',
+    }),
     LlmModule,
     forwardRef(() => GeneratorModule),
     TemplatesModule,
     ProjectConfigModule,
+    NotificationsModule,
   ],
   controllers: [RequirementScoringController],
-  providers: [RequirementScoringService, ScoringCacheService],
+  providers: [RequirementScoringService, ScoringCacheService, ScoringWorkerProcessor],
   exports: [RequirementScoringService, ScoringCacheService],
 })
 export class RequirementScoringModule {}

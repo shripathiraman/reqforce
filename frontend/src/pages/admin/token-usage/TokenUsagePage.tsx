@@ -68,6 +68,24 @@ const TOKEN_USAGE_COLUMNS: ColumnDef<TokenUsageDto>[] = [
     ),
   },
   {
+    accessorKey: 'cachedInputTokens',
+    header: 'Saved (Cache)',
+    cell: ({ row }) => (
+      <span className="text-sm tabular-nums text-green-600 dark:text-green-400 font-medium">
+        {row.original.cachedInputTokens > 0 ? `+${row.original.cachedInputTokens.toLocaleString()}` : '-'}
+      </span>
+    ),
+  },
+  {
+    accessorKey: 'isCached',
+    header: 'Cache Hit',
+    cell: ({ row }) => (
+      <Badge variant={row.original.isCached ? "default" : "outline"} className={row.original.isCached ? "bg-blue-100 text-blue-800 border-blue-200" : "opacity-50"}>
+        {row.original.isCached ? 'HIT' : 'MISS'}
+      </Badge>
+    ),
+  },
+  {
     accessorKey: 'costEuro',
     header: 'Cost',
     cell: ({ row }) => <span className="text-sm tabular-nums">€{row.original.costEuro.toFixed(4)}</span>,

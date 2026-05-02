@@ -23,6 +23,33 @@ import { User } from '../users/entities/user.entity';
 import { ZodSchema } from 'zod';
 import { SettingsService } from '../settings/settings.service';
 import { Inject, forwardRef } from '@nestjs/common';
+import { LlmCacheService } from './llm-cache.service';
+
+/**
+ * Simple concurrency limiter to prevent flooding LLM providers.
+ */
+class ConcurrencyLimiter {
+  private activeCount = 0;
+  private queue: (() => void)[] = [];
+
+  constructor(private maxConcurrency: number) {}
+
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.activeCount >= this.maxConcurrency) {
+      await new Promise<void>((resolve) => this.queue.push(resolve));
+    }
+    this.activeCount++;
+    try {
+      return await fn();
+    } finally {
+      this.activeCount--;
+      if (this.queue.length > 0) {
+        const next = this.queue.shift();
+        next?.();
+      }
+    }
+  }
+}
 
 /**
  * Model tier — determines which model to use from the provider config.
@@ -69,6 +96,7 @@ export class LlmService {
   private readonly healthCache: Map<string, { status: boolean; timestamp: number }> = new Map();
   private readonly HEALTH_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
   private userKeyColumnsEnsured = false;
+  private readonly limiter: ConcurrencyLimiter;
 
   // Accept common aliases used in UI/env settings.
   private readonly providerAliases: Record<string, string> = {
@@ -84,6 +112,7 @@ export class LlmService {
     private readonly googleProvider: GoogleProvider,
     private readonly tokenTracker: TokenTrackerService,
     private readonly budgetManager: BudgetManagerService,
+    private readonly llmCache: LlmCacheService,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     @Inject(forwardRef(() => SettingsService))
@@ -93,7 +122,10 @@ export class LlmService {
     this.providers.set('groq', groqProvider);
     this.providers.set('google', googleProvider);
 
-    this.logger.log('LLM service initialized (dynamic routing enabled)');
+    const maxConcurrency = this.configService.get<number>('llm.maxConcurrency', 5);
+    this.limiter = new ConcurrencyLimiter(maxConcurrency);
+
+    this.logger.log(`LLM service initialized (dynamic routing enabled, concurrency=${maxConcurrency})`);
   }
 
   /**
@@ -132,6 +164,14 @@ export class LlmService {
     // 1. Resolve model for primary provider (unless caller explicitly provided one)
     const resolvedModel = options.model || (await this.resolveModel(modelTier, 'primary'));
     const resolvedOptions = { ...options, model: resolvedModel };
+
+    // 0. Check cache
+    const cachedResponse = await this.llmCache.get(prompt, resolvedOptions);
+    if (cachedResponse) {
+      const response = { ...cachedResponse, isCached: true };
+      await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
+      return response;
+    }
 
     const primaryProviderName = await this.resolveProviderName('primary');
     const provider = this.getProvider(primaryProviderName);
@@ -211,27 +251,53 @@ export class LlmService {
     const preflightOptions = { ...resolvedOptions, model: activeModel };
 
     // 3. Call with retry logic
-    const retryCount = this.configService.get<number>('llm.retryCount', 2);
-    const backoffBase = this.configService.get<number>('llm.retryBackoffBaseMs', 1000);
+    return this.executeWithRetry(
+      activeProviderName,
+      primaryProviderName,
+      prompt,
+      preflightOptions,
+      callOptions,
+      modelTier,
+    );
+  }
 
-    let lastError: Error | null = null;
+  /**
+   * Internal execution engine with retry and fallback logic.
+   */
+  private async executeWithRetry(
+    activeProviderName: string,
+    primaryProviderName: string,
+    prompt: string,
+    options: LLMOptions,
+    callOptions: LlmCallOptions,
+    modelTier: ModelTier,
+  ): Promise<LLMResponse> {
+    const retryCount = this.configService.get<number>('llm.retryCount', 3);
+    const backoffBase = this.configService.get<number>('llm.retryBackoffBaseMs', 1500);
+
+    let lastError: any = null;
 
     for (let attempt = 0; attempt <= retryCount; attempt++) {
       try {
         const currentRole: 'primary' | 'fallback' =
           activeProviderName === primaryProviderName ? 'primary' : 'fallback';
-        const response = await this.callProvider(
-          activeProviderName,
-          prompt,
-          preflightOptions,
-          currentRole,
-          callOptions.userId,
+
+        // Wrap the actual provider call with the concurrency limiter
+        const response = await this.limiter.run(() =>
+          this.callProvider(
+            activeProviderName,
+            prompt,
+            options,
+            currentRole,
+            callOptions.userId,
+          ),
         );
 
         // 4. Record successful usage
         const cost = this.calculateCost(response);
         response.costEuro = cost;
 
+        await this.llmCache.set(prompt, options, response);
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
 
         return response;
@@ -244,7 +310,7 @@ export class LlmService {
           {
             content: '',
             usage: { inputTokens: 0, outputTokens: 0 },
-            model: preflightOptions.model || 'unknown',
+            model: options.model || 'unknown',
             latencyMs: 0,
             provider: activeProviderName,
           },
@@ -252,7 +318,15 @@ export class LlmService {
         );
 
         if (attempt < retryCount) {
-          const backoffMs = backoffBase * Math.pow(2, attempt); // 1s, 2s, 4s
+          // If it's a 429, wait even longer
+          const isRateLimit = error.status === 429 || error.message?.includes('429') || error.message?.toLowerCase().includes('too many requests');
+          let backoffMs = backoffBase * Math.pow(2, attempt); // 1.5s, 3s, 6s
+          
+          if (isRateLimit) {
+            backoffMs *= 2; // Double backoff for rate limits
+            this.logger.warn(`Rate limit hit (429) from ${activeProviderName}. Applying aggressive backoff.`);
+          }
+
           this.logger.warn(
             `LLM call failed (attempt ${attempt + 1}/${retryCount + 1}), retrying in ${backoffMs}ms: ${error.message}`,
           );
@@ -265,20 +339,29 @@ export class LlmService {
     if (activeProviderName === primaryProviderName) {
       const fallbackProviderName = await this.resolveProviderName('fallback');
       const fallbackModel = await this.resolveModel(modelTier, 'fallback');
+
+      if (fallbackProviderName === activeProviderName) {
+        throw new Error(`LLM call failed after all retries: ${lastError?.message}`);
+      }
+
       this.logger.warn(
         `All retries failed on ${primaryProviderName}, trying ${fallbackProviderName} fallback with model ${fallbackModel}`,
       );
+
       try {
-        const fallbackOptions = { ...resolvedOptions, model: fallbackModel };
-        const response = await this.callProvider(
-          fallbackProviderName,
-          prompt,
-          fallbackOptions,
-          'fallback',
-          callOptions.userId,
+        const fallbackOptions = { ...options, model: fallbackModel };
+        const response = await this.limiter.run(() =>
+          this.callProvider(
+            fallbackProviderName,
+            prompt,
+            fallbackOptions,
+            'fallback',
+            callOptions.userId,
+          ),
         );
         const cost = this.calculateCost(response);
         response.costEuro = cost;
+        await this.llmCache.set(prompt, fallbackOptions, response);
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
         return response;
       } catch (fallbackError: any) {
@@ -294,6 +377,7 @@ export class LlmService {
           },
           LlmCallStatus.FAILED,
         );
+        throw fallbackError;
       }
     }
 
@@ -317,80 +401,126 @@ export class LlmService {
     options: LLMOptions,
     callOptions: LlmCallOptions,
     modelTier: ModelTier = 'large',
-  ): Promise<{ data: T; usage: { inputTokens: number; outputTokens: number }; costEuro: number }> {
+  ): Promise<{ data: T; usage: { inputTokens: number; outputTokens: number; cachedInputTokens?: number }; costEuro: number; isCached?: boolean }> {
     // Resolve model for primary provider (unless caller explicitly provided one)
     const resolvedModel = options.model || (await this.resolveModel(modelTier, 'primary'));
     const resolvedOptions = { ...options, model: resolvedModel };
 
-    const providerName = await this.resolveProviderName('primary');
-    await this.syncApiKey(providerName, 'primary', callOptions.userId);
-    const provider = this.getProvider(providerName);
-
-    try {
-      const result = await provider.parse(prompt, schema, resolvedOptions);
-
-      // Record usage
-      const cost = this.calculateCost({
-        content: result.raw,
-        usage: result.usage,
-        model: resolvedOptions.model || 'unknown',
-        latencyMs: 0,
-        provider: providerName,
-      });
-      result.costEuro = cost;
-
-      await this.recordUsage(
-        callOptions,
-        {
-          content: result.raw,
-          usage: result.usage,
-          model: resolvedOptions.model || 'unknown',
-          latencyMs: 0,
-          provider: providerName,
-          costEuro: cost,
-        },
-        LlmCallStatus.SUCCESS,
-      );
-
-      return { data: result.data, usage: result.usage, costEuro: cost };
-    } catch (primaryError: any) {
-      // Try fallback provider
-      const fallbackProviderName = await this.resolveProviderName('fallback');
-      this.logger.warn(
-        `Structured generation failed on ${providerName}, trying ${fallbackProviderName} fallback: ${primaryError.message}`,
-      );
-
-      const fallbackModel = await this.resolveModel(modelTier, 'fallback');
-      const fallbackOptions = { ...options, model: fallbackModel };
-      await this.syncApiKey(fallbackProviderName, 'fallback', callOptions.userId);
-      const fallbackProvider = this.getProvider(fallbackProviderName);
-
-      const result = await fallbackProvider.parse(prompt, schema, fallbackOptions);
-
-      const cost = this.calculateCost({
-        content: result.raw,
-        usage: result.usage,
-        model: fallbackModel,
-        latencyMs: 0,
-        provider: fallbackProviderName,
-      });
-      result.costEuro = cost;
-
-      await this.recordUsage(
-        callOptions,
-        {
-          content: result.raw,
-          usage: result.usage,
-          model: fallbackModel,
-          latencyMs: 0,
-          provider: fallbackProviderName,
-          costEuro: cost,
-        },
-        LlmCallStatus.SUCCESS,
-      );
-
-      return { data: result.data, usage: result.usage, costEuro: cost };
+    // 0. Check cache
+    const cachedResponse = await this.llmCache.get(prompt, resolvedOptions);
+    if (cachedResponse) {
+      // For structured, we need to return the data too.
+      // We assume the cache stores the full LLMResponse.
+      // If the provider used `parse`, it might have returned ParsedResponse.
+      // LlmCacheService should probably store the result of the provider call.
+      
+      try {
+        const data = JSON.parse(cachedResponse.content);
+        const result = { 
+          data, 
+          usage: cachedResponse.usage, 
+          costEuro: cachedResponse.costEuro || 0,
+          isCached: true
+        };
+        await this.recordUsage(callOptions, { ...cachedResponse, isCached: true }, LlmCallStatus.SUCCESS);
+        return result;
+      } catch (e) {
+        this.logger.warn('Failed to parse cached response content as JSON');
+      }
     }
+
+    const providerName = await this.resolveProviderName('primary');
+    
+    // Use unified executeWithRetry logic by wrapping provider.parse in a way that looks like generate
+    // but returns the structured data.
+    const retryCount = this.configService.get<number>('llm.retryCount', 3);
+    const backoffBase = this.configService.get<number>('llm.retryBackoffBaseMs', 1500);
+
+    let activeProviderName = providerName;
+    let activeModel = resolvedModel;
+    let lastError: any = null;
+
+    for (let attempt = 0; attempt <= retryCount; attempt++) {
+      try {
+        const currentRole: 'primary' | 'fallback' = activeProviderName === providerName ? 'primary' : 'fallback';
+        await this.syncApiKey(activeProviderName, currentRole, callOptions.userId);
+        const provider = this.getProvider(activeProviderName);
+
+        const result = await this.limiter.run(() => 
+          provider.parse(prompt, schema, { ...resolvedOptions, model: activeModel })
+        );
+
+        // Record usage
+        const cost = this.calculateCost({
+          content: result.raw,
+          usage: result.usage,
+          model: activeModel || 'unknown',
+          latencyMs: 0,
+          provider: activeProviderName,
+        });
+        result.costEuro = cost;
+
+        await this.llmCache.set(prompt, { ...resolvedOptions, model: activeModel }, {
+          content: result.raw,
+          usage: result.usage,
+          model: activeModel || 'unknown',
+          latencyMs: 0,
+          provider: activeProviderName,
+          costEuro: cost,
+        });
+
+        await this.recordUsage(
+          callOptions,
+          {
+            content: result.raw,
+            usage: result.usage,
+            model: activeModel || 'unknown',
+            latencyMs: 0,
+            provider: activeProviderName,
+            costEuro: cost,
+          },
+          LlmCallStatus.SUCCESS,
+        );
+
+        return { data: result.data, usage: result.usage, costEuro: cost, isCached: false };
+      } catch (error: any) {
+        lastError = error;
+        
+        await this.recordUsage(
+          callOptions,
+          {
+            content: '',
+            usage: { inputTokens: 0, outputTokens: 0 },
+            model: activeModel || 'unknown',
+            latencyMs: 0,
+            provider: activeProviderName,
+          },
+          LlmCallStatus.FAILED,
+        );
+
+        if (attempt < retryCount) {
+          const isRateLimit = error.status === 429 || error.message?.includes('429') || error.message?.toLowerCase().includes('too many requests');
+          let backoffMs = backoffBase * Math.pow(2, attempt);
+          if (isRateLimit) backoffMs *= 2;
+
+          this.logger.warn(
+            `Structured LLM call failed (attempt ${attempt + 1}/${retryCount + 1}), retrying in ${backoffMs}ms: ${error.message}`,
+          );
+          await this.sleep(backoffMs);
+        } else if (activeProviderName === providerName) {
+          // All retries failed on primary, try fallback
+          const fallbackProviderName = await this.resolveProviderName('fallback');
+          if (fallbackProviderName !== providerName) {
+            this.logger.warn(`Structured generation exhausted retries on primary, switching to fallback ${fallbackProviderName}`);
+            activeProviderName = fallbackProviderName;
+            activeModel = await this.resolveModel(modelTier, 'fallback');
+            attempt = -1; // Reset attempt counter for fallback provider
+          }
+        }
+      }
+    }
+
+    throw new Error(`Structured LLM call failed after all retries and fallback: ${lastError?.message}`);
   }
 
   /**
@@ -584,6 +714,8 @@ export class LlmService {
         status,
         relatedEntityType: callOptions.relatedEntityType,
         relatedEntityId: callOptions.relatedEntityId,
+        cachedInputTokens: response.usage.cachedInputTokens || 0,
+        isCached: response.isCached || false,
       });
     } catch (error: any) {
       this.logger.error(`Failed to record token usage [action=${callOptions.actionType}]: ${error.message}`, error.stack);

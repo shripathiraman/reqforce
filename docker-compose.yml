@@ -62,6 +62,12 @@ services:
       LLM_GENERATION_TIMEOUT_MS: 60000
       EVAL_SERVICE_URL: http://eval-service:8100
       DB_QUERY_LOGGING: "true"
+      LLM_CACHE_ENABLED: "true"
+      LLM_CACHE_TTL_MS: 86400000
+      # Resilience & Concurrency
+      LLM_MAX_CONCURRENCY: 5
+      LLM_RETRY_COUNT: 3
+      LLM_RETRY_BACKOFF_BASE_MS: 1500
     depends_on:
       redis:
         condition: service_healthy

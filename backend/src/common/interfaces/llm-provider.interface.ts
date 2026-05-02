@@ -28,7 +28,9 @@ export interface LLMResponse {
   usage: {
     inputTokens: number;
     outputTokens: number;
+    cachedInputTokens?: number;
   };
+  isCached?: boolean;
   model: string;
   latencyMs: number;
   provider: string;
@@ -49,7 +51,9 @@ export interface ParsedResponse<T = any> {
   usage: {
     inputTokens: number;
     outputTokens: number;
+    cachedInputTokens?: number;
   };
+  isCached?: boolean;
   costEuro?: number;
 }
 

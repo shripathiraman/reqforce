@@ -29,6 +29,8 @@ export interface TokenUsageRecord {
   status: LlmCallStatus;
   relatedEntityType?: RelatedEntityType;
   relatedEntityId?: string;
+  cachedInputTokens?: number;
+  isCached?: boolean;
 }
 
 @Injectable()
@@ -83,6 +85,8 @@ export class TokenTrackerService implements OnModuleInit {
       status: record.status,
       relatedEntityType: record.relatedEntityType || null,
       relatedEntityId: record.relatedEntityId || null,
+      cachedInputTokens: record.cachedInputTokens || 0,
+      isCached: record.isCached || false,
     });
 
     const saved = await this.tokenUsageRepository.save(entry);

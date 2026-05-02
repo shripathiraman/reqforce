@@ -18,6 +18,8 @@ export interface TokenUsageDto {
   status: LlmCallStatus;
   relatedEntityType?: RelatedEntityType | null;
   relatedEntityId?: string | null;
+  cachedInputTokens: number;
+  isCached: boolean;
   createdAt: Date | string;
 }
 
@@ -45,6 +47,8 @@ export interface TokenUsageSummaryDto {
   totalTokens: number;
   totalCalls: number;
   avgLatencyMs: number;
+  totalTokensSaved: number;
+  cacheHitRate: number;
   byActionType: Record<string, ActionTypeBreakdownSummary>;
   byProvider: Record<string, ProviderBreakdownSummary>;
   dailyCost: DailyCostEntry[];

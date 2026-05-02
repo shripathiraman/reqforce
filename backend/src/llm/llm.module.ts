@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LlmService } from './llm.service';
+import { LlmCacheService } from './llm-cache.service';
 import { OpenAIProvider } from './providers/openai.provider';
 import { GroqProvider } from './providers/groq.provider';
 import { GoogleProvider } from './providers/google.provider';
@@ -76,6 +77,7 @@ import { User } from '../users/entities/user.entity';
       inject: [ConfigService],
     },
     LlmService,
+    LlmCacheService,
     OpenAIProvider,
     GroqProvider,
     GoogleProvider,
@@ -84,6 +86,7 @@ import { User } from '../users/entities/user.entity';
   ],
   exports: [
     LlmService,
+    LlmCacheService,
     TokenTrackerService,
     BudgetManagerService,
     OpenAIProvider,

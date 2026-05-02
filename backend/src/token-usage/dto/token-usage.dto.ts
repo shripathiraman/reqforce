@@ -39,6 +39,14 @@ export class TokenUsageDto {
   @Min(0)
   outputTokens!: number;
 
+  @ApiProperty({ example: 1000, description: 'Tokens saved by provider caching' })
+  @IsNumber()
+  @Min(0)
+  cachedInputTokens!: number;
+
+  @ApiProperty({ example: false, description: 'Whether served from internal cache' })
+  isCached!: boolean;
+
   @ApiProperty({ example: 0.045, description: 'Cost in EUR' })
   @IsNumber()
   @Min(0)
@@ -106,6 +114,12 @@ export class TokenUsageSummaryDto {
 
   @ApiProperty({ example: 1234.5, description: 'Average latency in milliseconds' })
   avgLatencyMs!: number;
+
+  @ApiProperty({ example: 50000, description: 'Total tokens saved by caching' })
+  totalTokensSaved!: number;
+
+  @ApiProperty({ example: 15.5, description: 'Cache hit rate percentage' })
+  cacheHitRate!: number;
 
   @ApiProperty({
     example: {

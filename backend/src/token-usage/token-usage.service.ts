@@ -105,6 +105,8 @@ export class TokenUsageService {
       .addSelect('COALESCE(SUM(tu.input_tokens + tu.output_tokens), 0)', 'totalTokens')
       .addSelect('COUNT(*)', 'totalCalls')
       .addSelect('COALESCE(AVG(tu.latency_ms), 0)', 'avgLatencyMs')
+      .addSelect('COALESCE(SUM(tu.cached_input_tokens), 0)', 'totalTokensSaved')
+      .addSelect('COUNT(*) FILTER (WHERE tu.is_cached = true)', 'cacheHits')
       .getRawOne();
 
     // Get breakdown by action type
@@ -171,6 +173,8 @@ export class TokenUsageService {
       totalTokens: parseInt(totals?.totalTokens) || 0,
       totalCalls: parseInt(totals?.totalCalls) || 0,
       avgLatencyMs: parseFloat(totals?.avgLatencyMs) || 0,
+      totalTokensSaved: parseInt(totals?.totalTokensSaved) || 0,
+      cacheHitRate: totals?.totalCalls > 0 ? (parseInt(totals?.cacheHits) / parseInt(totals?.totalCalls)) * 100 : 0,
       byActionType,
       byProvider,
       dailyCost: dailyCosts.map((row) => ({
@@ -243,6 +247,8 @@ export class TokenUsageService {
       status: entity.status,
       relatedEntityType: entity.relatedEntityType,
       relatedEntityId: entity.relatedEntityId,
+      cachedInputTokens: entity.cachedInputTokens,
+      isCached: entity.isCached,
       createdAt: entity.createdAt,
     };
   }

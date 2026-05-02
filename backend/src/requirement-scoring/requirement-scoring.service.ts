@@ -1,5 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { JiraTicket, JiraTicketStatus, getRequirementScoreLabel } from '../jira/entities/jira-ticket.entity';
@@ -62,6 +64,8 @@ export class RequirementScoringService {
     private readonly configService: ConfigService,
     private readonly scoringCacheService: ScoringCacheService,
     private readonly inheritanceService: TemplateInheritanceService,
+    @InjectQueue('requirement-scoring')
+    private readonly scoringQueue: Queue,
   ) {}
 
   async scoreTicket(
@@ -225,14 +229,18 @@ export class RequirementScoringService {
 
   async enqueueScoreForTickets(ticketIds: string[], userId: string, userRole: string): Promise<void> {
     for (const ticketId of ticketIds) {
-      setImmediate(async () => {
-        try {
-          await this.scoreTicket(ticketId, userId, userRole);
-        } catch (err: any) {
-          this.logger.warn(`Background scoring failed for ${ticketId}: ${err.message}`);
-        }
-      });
+      await this.scoringQueue.add(
+        'score-ticket',
+        { ticketId, userId, userRole },
+        {
+          jobId: `score-${ticketId}`, // Deduplication
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 2000 },
+          removeOnComplete: true,
+        },
+      );
     }
+    this.logger.log(`Enqueued ${ticketIds.length} tickets for scoring`);
   }
 
   async simulateScore(
@@ -247,6 +255,8 @@ export class RequirementScoringService {
     }
 
     // Stage 1: rule engine using the overridden description as businessValue
+    const projectConfig = this.scoringCacheService.getProjectConfig(ticket.projectId);
+
     const ruleInput: RuleEngineInput = {
       title: ticket.summary ?? '',
       businessValue: descriptionOverride,
@@ -257,14 +267,17 @@ export class RequirementScoringService {
 
     // Stage 2: LLM validation
     const simulatedTicket = { ...ticket, description: descriptionOverride };
+    const llmSystemPrompt = projectConfig?.llmSystemPrompt ?? HYBRID_VALIDATION_SYSTEM_PROMPT;
     const userPrompt = this.buildHybridValidationPrompt(simulatedTicket as JiraTicket, ruleResult);
 
     const response = await this.llmService.generate(
       userPrompt,
       {
-        maxTokens: this.configService.get<number>('llm.requirementScoring.maxTokens', 1500),
+        model: projectConfig?.llmModel,
+        maxTokens: projectConfig?.llmMaxTokens
+          ?? this.configService.get<number>('llm.requirementScoring.maxTokens', 1500),
         temperature: this.configService.get<number>('llm.requirementScoring.temperature', 0.1),
-        systemPrompt: HYBRID_VALIDATION_SYSTEM_PROMPT,
+        systemPrompt: llmSystemPrompt,
         timeoutMs: this.configService.get<number>('llm.requirementScoring.timeoutMs', 20000),
       },
       {

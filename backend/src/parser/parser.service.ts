@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { LlmService, LlmCallOptions } from '../llm/llm.service';
 import { LlmActionType } from '../llm/entities/token-usage.entity';
 import { JiraService } from '../jira/jira.service';
@@ -44,6 +46,8 @@ export class ParserService {
     @InjectRepository(JiraTicket)
     private readonly ticketRepository: Repository<JiraTicket>,
     private readonly notificationsService: NotificationsService,
+    @InjectQueue('requirement-parsing')
+    private readonly parsingQueue: Queue,
   ) {}
 
   private static readonly ALLOWED_SKIP_FIELDS = new Set([
@@ -283,14 +287,17 @@ export class ParserService {
     userRole: string,
   ): Promise<void> {
     for (const ticketId of ticketIds) {
-      setImmediate(async () => {
-        try {
-          const ticket = await this.jiraService.getTicketById(ticketId);
-          await this.parseTicket(ticket, userId, userRole);
-        } catch (err: any) {
-          this.logger.warn(`Background parse failed for ${ticketId}: ${err.message}`);
-        }
-      });
+      await this.parsingQueue.add(
+        'parse-ticket',
+        { ticketId, userId, userRole },
+        {
+          jobId: `parse-${ticketId}`, // Deduplication
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 2000 },
+          removeOnComplete: true,
+        },
+      );
     }
+    this.logger.log(`Enqueued ${ticketIds.length} tickets for parsing`);
   }
 }
