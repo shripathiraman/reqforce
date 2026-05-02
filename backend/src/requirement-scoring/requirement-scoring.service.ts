@@ -275,15 +275,17 @@ export class RequirementScoringService {
     const llmSystemPrompt = projectConfig?.llmSystemPrompt ?? HYBRID_VALIDATION_SYSTEM_PROMPT;
     const userPrompt = this.buildHybridValidationPrompt(simulatedTicket as JiraTicket, ruleResult);
 
+    const llmSettings = await this.settingsService.getLlmSettings();
+    const wf = (llmSettings as unknown as LlmConfig).requirementScoring;
+
     const response = await this.llmService.generate(
       userPrompt,
       {
         model: projectConfig?.llmModel,
-        maxTokens: projectConfig?.llmMaxTokens
-          ?? this.configService.get<number>('llm.requirementScoring.maxTokens', 1500),
-        temperature: this.configService.get<number>('llm.requirementScoring.temperature', 0.1),
+        maxTokens: projectConfig?.llmMaxTokens ?? wf?.maxTokens ?? 1500,
+        temperature: wf?.temperature ?? 0.1,
         systemPrompt: llmSystemPrompt,
-        timeoutMs: this.configService.get<number>('llm.requirementScoring.timeoutMs', 20000),
+        timeoutMs: wf?.timeoutMs ?? 20000,
       },
       {
         userId: requestingUserId,

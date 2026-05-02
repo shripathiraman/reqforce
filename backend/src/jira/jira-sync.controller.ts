@@ -4,6 +4,7 @@ import { JiraSyncService } from './jira-sync.service';
 import { SyncJiraDto } from './dto/sync-jira.dto';
 import { ProjectConfigResponseDto, ProjectMetaResponseDto } from './dto/project-config.dto';
 import { UpdateJiraSyncConfigDto, FieldAssignmentDto } from './dto/update-jira-sync-config.dto';
+import { PromptPreviewDto } from './dto/jira-sync-requests.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -37,15 +38,19 @@ export class JiraSyncController {
   @Post(':key/prompt-preview')
   @Roles('admin')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Preview the rendered XML prompt for a sample ticket using current (possibly unsaved) field assignments' })
-  @ApiParam({ name: 'key', type: String })
-  @ApiResponse({ status: 200, description: 'Rendered XML prompt, system prompt, and field breakdown' })
+  @ApiOperation({ 
+    summary: 'Preview the rendered XML prompt for a sample ticket',
+    description: 'Generates a preview of the prompt that would be sent to the LLM for parsing a ticket in this project. Can take optional unsaved field assignments to test configuration changes before applying them.'
+  })
+  @ApiParam({ name: 'key', type: String, description: 'Jira project key (e.g., PROJ)' })
+  @ApiBody({ type: PromptPreviewDto })
+  @ApiResponse({ status: 200, description: 'Rendered prompt preview including system prompt and user prompt' })
   async getPromptPreview(
     @Param('key') key: string,
     @CurrentUser('sub') userId: string,
-    @Body() body: { fieldsToExtract?: FieldAssignmentDto[] },
+    @Body() dto: PromptPreviewDto,
   ) {
-    return this.jiraSyncService.getPromptPreview(key, userId, body?.fieldsToExtract);
+    return this.jiraSyncService.getPromptPreview(key, userId, dto?.fieldsToExtract);
   }
 
   @Put(':key/config')

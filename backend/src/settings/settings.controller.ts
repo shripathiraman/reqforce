@@ -44,7 +44,7 @@ export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}
 
   @Get('llm')
-  @ApiOperation({ summary: 'Get LLM configuration (merged settings)', description: 'Returns the currently active LLM provider and model configuration. Settings are merged from environment defaults and database overrides. Includes provider name, model, temperature, max tokens, and API key status (masked). Admin-only.' })
+  @ApiOperation({ summary: 'Get LLM configuration', description: 'Returns the active LLM provider and model configuration resolved from the database. The database is the sole source of truth; hardcoded defaults are used only when no DB record exists. Includes provider, model, workflow tuning, and masked API keys. Admin-only.' })
   @ApiResponse({ status: 200, description: 'Current LLM settings', type: LlmSettingsResponseDto })
   @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })
@@ -103,7 +103,7 @@ export class SettingsController {
 
   @Post('llm/reset')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Reset LLM settings to factory defaults', description: 'Deletes all database overrides for LLM configuration, reverting to environment variable defaults. Admin-only.' })
+  @ApiOperation({ summary: 'Reset LLM settings to factory defaults', description: 'Restores the database LLM configuration to factory defaults. API keys are cleared. Changes take effect immediately for subsequent LLM calls. Admin-only.' })
   @ApiResponse({ status: 200, description: 'LLM settings reset to defaults', type: LlmSettingsResponseDto })
   @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions (admin required)' })

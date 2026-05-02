@@ -31,6 +31,7 @@ import {
   ConfigVersionResponseDto,
   ConfigTestResultDto,
 } from './dto/project-config-response.dto';
+import { RollbackConfigDto, TestRulesDto } from './dto/project-config-requests.dto';
 import { ScoringRule } from '../templates/entities/template.entity';
 
 @ApiTags('project-scoring-config')
@@ -45,9 +46,12 @@ export class ProjectConfigController {
 
   @Get()
   @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
-  @ApiOperation({ summary: 'Get the active scoring config for a project' })
-  @ApiParam({ name: 'projectId', type: String, format: 'uuid' })
-  @ApiResponse({ status: 200, type: ProjectConfigResponseDto })
+  @ApiOperation({ 
+    summary: 'Get the active scoring config for a project',
+    description: 'Retrieves the currently active scoring rules, weights, and configuration for a specific project. This config is used for all requirement scoring within the project.'
+  })
+  @ApiParam({ name: 'projectId', type: String, format: 'uuid', description: 'Internal project UUID' })
+  @ApiResponse({ status: 200, description: 'Active project scoring configuration', type: ProjectConfigResponseDto })
   @ApiResponse({ status: 404, description: 'No config found for this project' })
   findOne(@Param('projectId') projectId: string) {
     return this.projectConfigService.findByProject(projectId);
@@ -55,10 +59,13 @@ export class ProjectConfigController {
 
   @Post()
   @Roles('admin')
-  @ApiOperation({ summary: 'Create scoring config for a project (first time setup)' })
-  @ApiParam({ name: 'projectId', type: String, format: 'uuid' })
-  @ApiResponse({ status: 201, type: ProjectConfigResponseDto })
-  @ApiResponse({ status: 409, description: 'Config already exists — use PUT to update' })
+  @ApiOperation({ 
+    summary: 'Create scoring config for a project',
+    description: 'Initializes the scoring configuration for a project for the first time. Cannot be used if a config already exists.'
+  })
+  @ApiParam({ name: 'projectId', type: String, format: 'uuid', description: 'Internal project UUID' })
+  @ApiResponse({ status: 201, description: 'Config successfully created', type: ProjectConfigResponseDto })
+  @ApiResponse({ status: 409, description: 'Config already exists for this project — use PUT to update' })
   create(
     @Param('projectId') projectId: string,
     @Body() dto: UpsertProjectConfigDto,
@@ -105,34 +112,36 @@ export class ProjectConfigController {
   @Post('rollback')
   @Roles('admin')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Roll back a project config to a previous version' })
-  @ApiParam({ name: 'projectId', type: String, format: 'uuid' })
-  @ApiBody({ schema: { example: { versionId: 'uuid' } } })
-  @ApiResponse({ status: 200, type: ProjectConfigResponseDto })
+  @ApiOperation({ 
+    summary: 'Roll back a project config to a previous version',
+    description: 'Restores a previously saved version of the project scoring configuration. This creates a NEW version entry that is a copy of the specified historical version.'
+  })
+  @ApiParam({ name: 'projectId', type: String, format: 'uuid', description: 'Internal project UUID' })
+  @ApiBody({ type: RollbackConfigDto })
+  @ApiResponse({ status: 200, description: 'Config rolled back successfully', type: ProjectConfigResponseDto })
   rollback(
     @Param('projectId') projectId: string,
-    @Body() body: { versionId: string },
+    @Body() dto: RollbackConfigDto,
     @Request() req: any,
   ) {
-    return this.projectConfigService.rollback(projectId, body.versionId, req.user.id);
+    return this.projectConfigService.rollback(projectId, dto.versionId, req.user.id);
   }
 
   @Post('test')
   @Roles('admin', 'qa_lead')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Dry-run proposed rules against recent scored tickets — no DB writes, no LLM calls',
+    summary: 'Dry-run proposed rules against recent scored tickets',
+    description: 'Evaluates a set of scoring rules against recently scored tickets in the project. This is a local computation that does not call LLMs or write to the database. Useful for verifying rule logic before saving.'
   })
-  @ApiParam({ name: 'projectId', type: String, format: 'uuid' })
-  @ApiQuery({ name: 'limit', required: false, type: Number, description: 'Number of recent tickets to test (default 10, max 20)' })
-  @ApiBody({ schema: { example: { rules: [] } } })
-  @ApiResponse({ status: 200, type: [ConfigTestResultDto] })
+  @ApiParam({ name: 'projectId', type: String, format: 'uuid', description: 'Internal project UUID' })
+  @ApiBody({ type: TestRulesDto })
+  @ApiResponse({ status: 200, description: 'Dry-run results for each tested ticket', type: [ConfigTestResultDto] })
   testConfig(
     @Param('projectId') projectId: string,
-    @Body() body: { rules: ScoringRule[] },
-    @Query('limit') limit?: string,
+    @Body() dto: TestRulesDto,
   ) {
-    const safeLimit = Math.min(parseInt(limit ?? '10', 10) || 10, 20);
-    return this.configTestingService.testRules(projectId, body.rules, safeLimit);
+    const safeLimit = Math.min(dto.limit ?? 10, 20);
+    return this.configTestingService.testRules(projectId, dto.rules, safeLimit);
   }
 }

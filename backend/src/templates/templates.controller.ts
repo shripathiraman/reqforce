@@ -35,25 +35,34 @@ export class TemplatesController {
 
   @Get()
   @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
-  @ApiOperation({ summary: 'List all scoring templates' })
-  @ApiResponse({ status: 200, type: [TemplateResponseDto] })
+  @ApiOperation({ 
+    summary: 'List all scoring templates',
+    description: 'Returns a list of all scoring templates, including both system-provided built-in templates and user-created custom templates.'
+  })
+  @ApiResponse({ status: 200, description: 'List of all scoring templates', type: [TemplateResponseDto] })
   findAll() {
     return this.templatesService.findAll();
   }
 
   @Get('builtin')
   @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
-  @ApiOperation({ summary: 'List built-in scoring templates' })
-  @ApiResponse({ status: 200, type: [TemplateResponseDto] })
+  @ApiOperation({ 
+    summary: 'List built-in scoring templates',
+    description: 'Returns only the system-provided (read-only) scoring templates that cannot be deleted or modified.'
+  })
+  @ApiResponse({ status: 200, description: 'List of built-in scoring templates', type: [TemplateResponseDto] })
   findBuiltin() {
     return this.templatesService.findBuiltin();
   }
 
   @Get(':id')
   @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
-  @ApiOperation({ summary: 'Get a single template by ID' })
-  @ApiParam({ name: 'id', type: String, format: 'uuid' })
-  @ApiResponse({ status: 200, type: TemplateResponseDto })
+  @ApiOperation({ 
+    summary: 'Get a single template by ID',
+    description: 'Returns the full details of a specific scoring template including its rules, weights, and metadata.'
+  })
+  @ApiParam({ name: 'id', type: String, format: 'uuid', description: 'Internal template UUID' })
+  @ApiResponse({ status: 200, description: 'Scoring template details', type: TemplateResponseDto })
   @ApiResponse({ status: 404, description: 'Template not found' })
   findOne(@Param('id') id: string) {
     return this.templatesService.findOne(id);

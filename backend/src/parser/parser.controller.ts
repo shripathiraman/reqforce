@@ -44,9 +44,14 @@ export class ParserController {
   @Post('parse')
   @Roles('admin', 'qa_lead', 'qa_tester')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Parse raw Jira tickets into structured requirements' })
-  @ApiResponse({ status: 200, description: 'Tickets parsed successfully' })
-  @ApiResponse({ status: 400, description: 'Invalid ticket IDs or parsing failure' })
+  @ApiOperation({ 
+    summary: 'Parse raw Jira tickets into structured requirements',
+    description: 'Takes raw data from synced Jira tickets and uses LLM to extract structured requirements (As-a-user, Acceptance Criteria, etc.) based on project-specific field assignments. This is a prerequisite for test case generation.'
+  })
+  @ApiResponse({ status: 200, description: 'Tickets successfully parsed and structured requirements stored.' })
+  @ApiResponse({ status: 400, description: 'Invalid ticket IDs, missing configuration, or LLM parsing failure.' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token.' })
+  @ApiResponse({ status: 403, description: 'Insufficient permissions (admin, qa_lead, or qa_tester required).' })
   async parseTickets(
     @Body() dto: ParseTicketsDto,
     @CurrentUser() user: any,
