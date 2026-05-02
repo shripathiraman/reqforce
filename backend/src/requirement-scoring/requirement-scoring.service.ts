@@ -10,6 +10,12 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
 import type { RequirementEvaluation, ScoreTicketResponseDto } from './dto/score-response.dto';
 import { runRuleEngine, type RuleEngineInput } from './requirement-scoring-rule-engine';
+import { ScoringCacheService } from './scoring-cache.service';
+import {
+  runConfigurableRuleEngine,
+  type ConfigurableRuleInput,
+} from '../templates/configurable-rule-engine';
+import { TemplateInheritanceService } from '../templates/template-inheritance.service';
 
 // Stage 2 system prompt: LLM validates the rule engine score and adjusts contextually
 const HYBRID_VALIDATION_SYSTEM_PROMPT = `You are a Senior QA Analyst validating a requirement scoring system.
@@ -54,6 +60,8 @@ export class RequirementScoringService {
     private readonly generatorService: GeneratorService,
     private readonly notificationsService: NotificationsService,
     private readonly configService: ConfigService,
+    private readonly scoringCacheService: ScoringCacheService,
+    private readonly inheritanceService: TemplateInheritanceService,
   ) {}
 
   async scoreTicket(
@@ -73,16 +81,24 @@ export class RequirementScoringService {
     const RETRY_DELAY_MS = this.configService.get<number>('scoring.retryDelayMs', 2000);
 
     // ── Stage 1: Rule Engine (deterministic, ~1ms) ──────────────
-    const ruleInput: RuleEngineInput = {
+    const projectConfig = this.scoringCacheService.getProjectConfig(ticket.projectId);
+
+    const baseInput: RuleEngineInput & ConfigurableRuleInput = {
       title: ticket.summary ?? '',
       businessValue: ticket.description ?? '',
       acceptanceCriteria: ticket.acceptanceCriteria ?? [],
       constraints: [],
     };
-    const ruleResult = runRuleEngine(ruleInput);
+
+    // Use configurable rules when a project config exists; fall back to built-in engine
+    const ruleResult = projectConfig
+      ? this.runConfigurableAsRuleResult(baseInput, projectConfig.rules)
+      : runRuleEngine(baseInput);
+
     this.logger.log(`[Hybrid] Rule engine score for ${ticket.jiraKey}: ${ruleResult.score}/9`);
 
     // ── Stage 2: LLM validation (contextual adjustment) ─────────
+    const llmSystemPrompt = projectConfig?.llmSystemPrompt ?? HYBRID_VALIDATION_SYSTEM_PROMPT;
     const userPrompt = this.buildHybridValidationPrompt(ticket, ruleResult);
     let rawResponse: string | undefined;
 
@@ -91,9 +107,11 @@ export class RequirementScoringService {
         const response = await this.llmService.generate(
           userPrompt,
           {
-            maxTokens: this.configService.get<number>('llm.requirementScoring.maxTokens', 1500),
+            model: projectConfig?.llmModel,
+            maxTokens: projectConfig?.llmMaxTokens
+              ?? this.configService.get<number>('llm.requirementScoring.maxTokens', 1500),
             temperature: this.configService.get<number>('llm.requirementScoring.temperature', 0.1),
-            systemPrompt: HYBRID_VALIDATION_SYSTEM_PROMPT,
+            systemPrompt: llmSystemPrompt,
             timeoutMs: this.configService.get<number>('llm.requirementScoring.timeoutMs', 20000),
           },
           {
@@ -130,19 +148,25 @@ export class RequirementScoringService {
       }
     }
 
-    const evaluation = this.parseHybridResponse(rawResponse!, ruleResult);
+    const evaluation = this.parseHybridResponse(rawResponse!, ruleResult, projectConfig ?? undefined);
 
-    // Route by score band
-    if (evaluation.totalPct >= 80) {
-      ticket.status = JiraTicketStatus.GENERATION_QUEUED;
-      const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: true };
-      ticket.requirementScore = evaluation.totalScore;
-      ticket.requirementScorePct = evaluation.totalPct;
-      ticket.requirementScoredAt = new Date();
-      ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
-      ticket.requirementScoreVersion = (ticket.requirementScoreVersion ?? 0) + 1;
-      await this.ticketRepository.save(ticket);
+    // Route by score band.
+    // When a project config is present, use its score-based thresholds (0-9).
+    // Otherwise fall back to percentage-based defaults (80% → ready, 60% → review).
+    const targetStatus = this.resolveTargetStatus(evaluation, projectConfig);
 
+    const autoGenerate = targetStatus === JiraTicketStatus.GENERATION_QUEUED;
+    const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: autoGenerate };
+
+    ticket.status = targetStatus;
+    ticket.requirementScore = evaluation.totalScore;
+    ticket.requirementScorePct = evaluation.totalPct;
+    ticket.requirementScoredAt = new Date();
+    ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
+    ticket.requirementScoreVersion = (ticket.requirementScoreVersion ?? 0) + 1;
+    await this.ticketRepository.save(ticket);
+
+    if (targetStatus === JiraTicketStatus.GENERATION_QUEUED) {
       try {
         await this.generatorService.queueGeneration(
           {
@@ -152,29 +176,11 @@ export class RequirementScoringService {
           requestingUserId,
           requestingUserRole,
         );
-        this.logger.log(`Auto-queued generation for ${ticket.jiraKey} (${evaluation.totalPct}%)`);
+        this.logger.log(`Auto-queued generation for ${ticket.jiraKey} (score ${evaluation.totalScore}/9)`);
       } catch (err: any) {
         this.logger.warn(`Auto-generation failed for ${ticket.jiraKey}: ${err.message}`);
       }
-
-      return {
-        ticketId,
-        requirementScore: evaluation.totalScore,
-        requirementScorePct: evaluation.totalPct,
-        requirementScoreLabel: getRequirementScoreLabel(evaluation.totalScore, evaluation.totalPct),
-        requirementScoredAt: ticket.requirementScoredAt!,
-        requirementEvaluation: evalRecord,
-      };
-    } else if (evaluation.totalPct >= 60) {
-      ticket.status = JiraTicketStatus.REVIEW_REQUIRED;
-      const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: false };
-      ticket.requirementScore = evaluation.totalScore;
-      ticket.requirementScorePct = evaluation.totalPct;
-      ticket.requirementScoredAt = new Date();
-      ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
-      ticket.requirementScoreVersion = (ticket.requirementScoreVersion ?? 0) + 1;
-      await this.ticketRepository.save(ticket);
-
+    } else if (targetStatus === JiraTicketStatus.REVIEW_REQUIRED) {
       await this.notificationsService.send(
         requestingUserId,
         NotificationType.REVIEW_REQUIRED,
@@ -182,42 +188,39 @@ export class RequirementScoringService {
         `Requirement score ${evaluation.totalPct}% — human review needed before generation.`,
         { ticketId, ticketKey: ticket.jiraKey, requirementScorePct: evaluation.totalPct },
       );
-
-      return {
-        ticketId,
-        requirementScore: evaluation.totalScore,
-        requirementScorePct: evaluation.totalPct,
-        requirementScoreLabel: getRequirementScoreLabel(evaluation.totalScore, evaluation.totalPct),
-        requirementScoredAt: ticket.requirementScoredAt!,
-        requirementEvaluation: evalRecord,
-      };
     } else {
-      ticket.status = JiraTicketStatus.REJECTED;
-      const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: false };
-      ticket.requirementScore = evaluation.totalScore;
-      ticket.requirementScorePct = evaluation.totalPct;
-      ticket.requirementScoredAt = new Date();
-      ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
-      ticket.requirementScoreVersion = (ticket.requirementScoreVersion ?? 0) + 1;
-      await this.ticketRepository.save(ticket);
-
       await this.notificationsService.send(
         requestingUserId,
         NotificationType.TICKET_REJECTED,
         `[${ticket.jiraKey}] Ticket Rejected`,
-        `Requirement score ${evaluation.totalPct}% is below the 60% threshold.`,
+        `Requirement score ${evaluation.totalPct}% is below the acceptance threshold.`,
         { ticketId, ticketKey: ticket.jiraKey, requirementScorePct: evaluation.totalPct },
       );
-
-      return {
-        ticketId,
-        requirementScore: evaluation.totalScore,
-        requirementScorePct: evaluation.totalPct,
-        requirementScoreLabel: getRequirementScoreLabel(evaluation.totalScore, evaluation.totalPct),
-        requirementScoredAt: ticket.requirementScoredAt!,
-        requirementEvaluation: evalRecord,
-      };
     }
+
+    return {
+      ticketId,
+      requirementScore: evaluation.totalScore,
+      requirementScorePct: evaluation.totalPct,
+      requirementScoreLabel: getRequirementScoreLabel(evaluation.totalScore, evaluation.totalPct),
+      requirementScoredAt: ticket.requirementScoredAt!,
+      requirementEvaluation: evalRecord,
+    };
+  }
+
+  private resolveTargetStatus(
+    evaluation: { totalScore: number; totalPct: number },
+    projectConfig: import('../templates/template-inheritance.service').EffectiveConfig | null,
+  ): JiraTicketStatus {
+    if (projectConfig) {
+      if (evaluation.totalScore > projectConfig.thresholdRefinement) return JiraTicketStatus.GENERATION_QUEUED;
+      if (evaluation.totalScore > projectConfig.thresholdBlocker) return JiraTicketStatus.REVIEW_REQUIRED;
+      return JiraTicketStatus.REJECTED;
+    }
+    // Pct-based fallback (no project config)
+    if (evaluation.totalPct >= 80) return JiraTicketStatus.GENERATION_QUEUED;
+    if (evaluation.totalPct >= 60) return JiraTicketStatus.REVIEW_REQUIRED;
+    return JiraTicketStatus.REJECTED;
   }
 
   async enqueueScoreForTickets(ticketIds: string[], userId: string, userRole: string): Promise<void> {
@@ -303,6 +306,39 @@ export class RequirementScoringService {
     };
   }
 
+  /**
+   * Adapts the configurable rule engine output to the shape expected by the rest of the pipeline.
+   * Distributes fired-rule points into the 4 breakdown slots based on the rule's target field.
+   */
+  private runConfigurableAsRuleResult(
+    input: ConfigurableRuleInput,
+    rules: import('../templates/entities/template.entity').ScoringRule[],
+  ): ReturnType<typeof runRuleEngine> {
+    const result = runConfigurableRuleEngine(rules, input);
+
+    const breakdown = {
+      title: { score: 0, max: 1, notes: 'Configurable rule engine' },
+      businessValue: { score: 0, max: 2, notes: 'Configurable rule engine' },
+      acceptanceCriteria: { score: 0, max: 3, notes: 'Configurable rule engine' },
+      clarityConstraints: { score: 0, max: 3, notes: 'Configurable rule engine' },
+    };
+
+    for (const rule of rules) {
+      if (!rule.enabled) continue;
+      const fired = result.firedRules.some(f => f.name === rule.name);
+      if (!fired) continue;
+      switch (rule.condition.field) {
+        case 'title': breakdown.title.score += rule.points; break;
+        case 'businessValue':
+        case 'description': breakdown.businessValue.score += rule.points; break;
+        case 'acceptanceCriteria': breakdown.acceptanceCriteria.score += rule.points; break;
+        case 'constraints': breakdown.clarityConstraints.score += rule.points; break;
+      }
+    }
+
+    return { score: result.score, breakdown, improvements: result.improvements };
+  }
+
   private buildHybridValidationPrompt(ticket: JiraTicket, ruleResult: ReturnType<typeof runRuleEngine>): string {
     const acText = ticket.acceptanceCriteria?.length
       ? ticket.acceptanceCriteria.map((ac, i) => `${i + 1}. ${ac}`).join('\n')
@@ -333,6 +369,7 @@ Respond ONLY with valid JSON (no markdown, no code blocks).`;
   private parseHybridResponse(
     raw: string,
     ruleResult: ReturnType<typeof runRuleEngine>,
+    projectConfig?: { ruleEngineWeight: number; llmAdjustmentWeight: number; llmConfidenceThreshold: number; strategyMapping: Record<string, string> },
   ): Omit<RequirementEvaluation, 'autoGenerateTriggered'> & { totalScore: number; totalPct: number } {
     // Strip markdown fences if present
     let jsonStr = raw.trim();
@@ -349,11 +386,20 @@ Respond ONLY with valid JSON (no markdown, no code blocks).`;
       llmResponse = this.buildFallbackLlmResponse(ruleResult);
     }
 
-    const adjustment: number = typeof llmResponse.adjustment === 'number'
+    const rawAdjustment: number = typeof llmResponse.adjustment === 'number'
       ? Math.max(-1, Math.min(1, Math.round(llmResponse.adjustment)))
       : 0;
 
-    const totalScore = Math.max(0, Math.min(9, ruleResult.score + adjustment));
+    const llmConfidence: number = typeof llmResponse.confidence === 'number' ? llmResponse.confidence : 70;
+    const confidenceThreshold = projectConfig?.llmConfidenceThreshold ?? 70;
+
+    // Skip LLM adjustment when confidence is below the configured threshold
+    const adjustment = llmConfidence >= confidenceThreshold ? rawAdjustment : 0;
+
+    const rw = projectConfig?.ruleEngineWeight ?? 0.5;
+    const lw = projectConfig?.llmAdjustmentWeight ?? 0.5;
+    const combinedScore = (ruleResult.score * rw) + ((ruleResult.score + adjustment) * lw);
+    const totalScore = Math.max(0, Math.min(9, Math.round(combinedScore)));
     const totalPct = Math.round((totalScore / 9) * 100);
 
     // Build revised story proposal from LLM revisedStory if provided
@@ -379,7 +425,9 @@ Respond ONLY with valid JSON (no markdown, no code blocks).`;
     const improvementStrategy: 'QUICK_FIX' | 'MAJOR_REVISION' | 'READY' =
       ['QUICK_FIX', 'MAJOR_REVISION', 'READY'].includes(llmResponse.improvementStrategy)
         ? llmResponse.improvementStrategy
-        : totalScore >= 8 ? 'READY' : totalScore >= 5 ? 'QUICK_FIX' : 'MAJOR_REVISION';
+        : projectConfig
+          ? this.inheritanceService.resolveStrategy(totalScore, projectConfig.strategyMapping)
+          : totalScore >= 8 ? 'READY' : totalScore >= 5 ? 'QUICK_FIX' : 'MAJOR_REVISION';
 
     this.logger.log(
       `[Hybrid] rulesScore=${ruleResult.score} adjustment=${adjustment} finalScore=${totalScore} confidence=${llmResponse.confidence ?? 70}`,
@@ -393,7 +441,7 @@ Respond ONLY with valid JSON (no markdown, no code blocks).`;
       revisedStoryProposal,
       rulesScore: ruleResult.score,
       llmAdjustment: adjustment,
-      confidence: typeof llmResponse.confidence === 'number' ? llmResponse.confidence : 70,
+      confidence: llmConfidence,
       improvementStrategy,
       llmAnalysis: typeof llmResponse.reasoning === 'string' ? llmResponse.reasoning : '',
     };

@@ -171,6 +171,28 @@ export const endpoints = {
     summary: '/token-usage/summary',
     export: '/token-usage/export',
   },
+
+  // Scoring Templates
+  templates: {
+    list: '/templates',
+    builtin: '/templates/builtin',
+    detail: (id: string) => `/templates/${id}`,
+    create: '/templates',
+    update: (id: string) => `/templates/${id}`,
+    delete: (id: string) => `/templates/${id}`,
+  },
+
+  // Project Scoring Config
+  scoringConfig: {
+    detail: (projectId: string) => `/projects/${projectId}/scoring-config`,
+    create: (projectId: string) => `/projects/${projectId}/scoring-config`,
+    update: (projectId: string) => `/projects/${projectId}/scoring-config`,
+    history: (projectId: string) => `/projects/${projectId}/scoring-config/history`,
+    version: (projectId: string, versionId: string) =>
+      `/projects/${projectId}/scoring-config/versions/${versionId}`,
+    rollback: (projectId: string) => `/projects/${projectId}/scoring-config/rollback`,
+    test: (projectId: string) => `/projects/${projectId}/scoring-config/test`,
+  },
 };
 
 /**

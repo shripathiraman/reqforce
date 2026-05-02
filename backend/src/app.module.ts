@@ -25,6 +25,8 @@ import { EvaluationModule } from './evaluation/evaluation.module';
 import { ProfileModule } from './profile/profile.module';
 import { CoverageModule } from './coverage/coverage.module';
 import { RequirementScoringModule } from './requirement-scoring/requirement-scoring.module';
+import { TemplatesModule } from './templates/templates.module';
+import { ProjectConfigModule } from './project-config/project-config.module';
 
 @Module({
   imports: [
@@ -122,6 +124,8 @@ import { RequirementScoringModule } from './requirement-scoring/requirement-scor
     ProfileModule,
     CoverageModule,
     RequirementScoringModule,
+    TemplatesModule,
+    ProjectConfigModule,
   ],
 })
 export class AppModule {}

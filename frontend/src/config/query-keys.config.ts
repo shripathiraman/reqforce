@@ -158,4 +158,21 @@ export const queryKeys = {
     summary: (filters?: unknown) => [...queryKeys.tokenUsage.all, 'summary', filters] as const,
     detail: (id: string) => [...queryKeys.tokenUsage.all, 'detail', id] as const,
   },
+
+  // Scoring Templates
+  templates: {
+    all: ['templates'] as const,
+    list: () => [...queryKeys.templates.all, 'list'] as const,
+    builtin: () => [...queryKeys.templates.all, 'builtin'] as const,
+    detail: (id: string) => [...queryKeys.templates.all, 'detail', id] as const,
+  },
+
+  // Project Scoring Config
+  scoringConfig: {
+    all: ['scoringConfig'] as const,
+    detail: (projectId: string) => [...queryKeys.scoringConfig.all, 'detail', projectId] as const,
+    history: (projectId: string) => [...queryKeys.scoringConfig.all, 'history', projectId] as const,
+    version: (projectId: string, versionId: string) =>
+      [...queryKeys.scoringConfig.all, 'version', projectId, versionId] as const,
+  },
 };

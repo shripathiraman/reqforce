@@ -27,6 +27,11 @@ export enum AuditActionType {
   PARSE = 'parse',
   PASSWORD_CHANGED = 'password_changed',
   INTEGRATION_CONNECTED = 'integration_connected',
+  TEMPLATE_CREATE = 'template_create',
+  TEMPLATE_UPDATE = 'template_update',
+  TEMPLATE_DELETE = 'template_delete',
+  SCORING_CONFIG_UPDATE = 'scoring_config_update',
+  SCORING_CONFIG_ROLLBACK = 'scoring_config_rollback',
 }
 
 export enum AuditEntityType {
@@ -36,6 +41,8 @@ export enum AuditEntityType {
   USER = 'user',
   SETTINGS = 'settings',
   EXPORT = 'export',
+  TEMPLATE = 'template',
+  SCORING_CONFIG = 'scoring_config',
 }
 
 @Entity('audit_logs')

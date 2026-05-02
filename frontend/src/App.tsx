@@ -31,6 +31,7 @@ import { BudgetPage } from './pages/admin/budget/BudgetPage';
 import { TokenUsagePage } from './pages/admin/token-usage/TokenUsagePage';
 import { FlagsPage } from './pages/admin/flags/FlagsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
+import { ProjectScoringConfigPage } from './pages/admin/jira/ProjectScoringConfigPage';
 import { CoverageIntelligencePage } from './pages/coverage/CoverageIntelligencePage';
 import { ProfilePage } from './pages/ProfilePage';
 import { queryClient } from './config/query-client';
@@ -76,6 +77,7 @@ export default function App() {
                   <Route element={<AdminLayout />}>
                     <Route path="/admin/users" element={<UsersPage />} />
                     <Route path="/admin/jira" element={<JiraPage />} />
+                    <Route path="/admin/jira/:projectId/scoring-config" element={<ProjectScoringConfigPage />} />
                     <Route path="/admin/llm" element={<LLMPage />} />
                     <Route path="/admin/budget" element={<BudgetPage />} />
                     <Route path="/admin/token-usage" element={<TokenUsagePage />} />

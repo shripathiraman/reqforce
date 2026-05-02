@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -16,6 +17,7 @@ import {
   DollarSign,
   Link2,
   AlertCircle,
+  BarChart2,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { toast } from 'sonner';
@@ -32,9 +34,10 @@ import { JiraWorkspaceSettings } from './JiraWorkspaceSettings';
 interface ProjectCardProps {
   project: JiraProject;
   onClick: () => void;
+  onScoringConfig: () => void;
 }
 
-function ProjectCard({ project, onClick }: ProjectCardProps) {
+function ProjectCard({ project, onClick, onScoringConfig }: ProjectCardProps) {
   const removeProjectMutation = useRemoveProject();
   const { data: config, isLoading: configLoading } = useJiraProjectConfig(project.projectKey);
 
@@ -133,6 +136,10 @@ function ProjectCard({ project, onClick }: ProjectCardProps) {
             <Settings2 className="w-3.5 h-3.5 mr-2" />
             CONFIGURE RULES
           </Button>
+          <Button variant="outline" size="sm" onClick={onScoringConfig} className="h-8 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900 bg-transparent hover:bg-emerald-50 dark:hover:bg-emerald-900/20">
+            <BarChart2 className="w-3.5 h-3.5 mr-2" />
+            SCORING
+          </Button>
         </div>
       </div>
     </div>
@@ -140,6 +147,7 @@ function ProjectCard({ project, onClick }: ProjectCardProps) {
 }
 
 export function JiraPage() {
+  const navigate = useNavigate();
   const { data: projectsData } = useJiraProjects();
   useJiraWebhooks(); // keep cache warm for webhook count
   const { data: workspaceConfig } = useJiraWorkspaceConfig();
@@ -254,6 +262,9 @@ export function JiraPage() {
                     key={project.id}
                     project={project}
                     onClick={() => setSelectedProject(project)}
+                    onScoringConfig={() =>
+                      navigate(`/admin/jira/${project.id}/scoring-config`)
+                    }
                   />
                 ))}
               </div>
