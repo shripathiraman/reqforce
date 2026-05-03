@@ -18,7 +18,11 @@ import {
   Link2,
   AlertCircle,
   BarChart2,
+  Search,
 } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { DataTable } from '@/components/shared/DataTable';
+import { Badge } from '@/components/ui/badge';
 import { cn } from '@/utils/cn';
 import { toast } from 'sonner';
 import { formatRelative } from 'date-fns';
@@ -30,118 +34,27 @@ import { getErrorMessage } from '@/utils/http';
 import type { JiraProject } from '@/types/jira.types';
 import { JiraProjectConfigModal } from './JiraProjectConfigModal';
 import { JiraWorkspaceSettings } from './JiraWorkspaceSettings';
+import { JiraProjectScoringDrawer } from './JiraProjectScoringDrawer';
 
-interface ProjectCardProps {
-  project: JiraProject;
-  onClick: () => void;
-  onScoringConfig: () => void;
-}
-
-function ProjectCard({ project, onClick, onScoringConfig }: ProjectCardProps) {
-  const removeProjectMutation = useRemoveProject();
-  const { data: config, isLoading: configLoading } = useJiraProjectConfig(project.projectKey);
-
-  const issueTypeBadgeCount = config?.allowedIssueTypes?.length || 0;
-  const statusBadgeCount = config?.triggerStatuses?.length || 0;
-  const fieldExtractCount = config?.fieldsToExtract?.length || 0;
-
-  const projectLastSyncedAt = project.lastSyncedAt || null;
-  const projectTicketCount = project.ticketCount ?? 0;
-
-  const [now] = useState(() => Date.now());
-  const isStale = projectLastSyncedAt
-    ? now - new Date(projectLastSyncedAt).getTime() > 86_400_000
-    : true;
+function ProjectConfigBadges({ projectKey }: { projectKey: string }) {
+  const { data: config, isLoading } = useJiraProjectConfig(projectKey);
+  if (isLoading) return <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />;
   
-  const handleRemove = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (confirm(`Are you sure you want to stop monitoring ${project.projectName}?`)) {
-      removeProjectMutation.mutate(project.id, {
-        onSuccess: () => toast.success(`Project ${project.projectKey} removed`),
-      });
-    }
-  };
-
-  let syncTimeDisplay = 'NEVER SYNCED';
-  if (projectLastSyncedAt) {
-    const d = new Date(projectLastSyncedAt);
-    if (!isNaN(d.getTime())) {
-      syncTimeDisplay = `SYNCED ${formatRelative(d, new Date())}`;
-    }
-  }
+  const issueTypeCount = config?.allowedIssueTypes?.length || 0;
+  const triggerCount = config?.triggerStatuses?.length || 0;
+  const fieldCount = config?.fieldsToExtract?.length || 0;
 
   return (
-    <div className="rounded-2xl border border-border bg-card transition-all shadow-sm hover:shadow-md overflow-hidden">
-      <div className="p-5 space-y-5">
-        {/* Header */}
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-3">
-            <span className={cn("h-2.5 w-2.5 rounded-full shrink-0", projectLastSyncedAt && !isStale ? "bg-emerald-500" : "bg-amber-500")} />
-            <div className="flex items-center gap-2">
-              <h3 className="font-bold text-lg text-foreground leading-none">{project.projectName}</h3>
-              <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground leading-none">
-                {project.projectKey}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2 py-1 rounded-full text-xs font-semibold">
-              <span>{projectTicketCount} ISSUES</span>
-            </div>
-            <div className="flex items-center gap-1.5 bg-yellow-500/10 text-yellow-600 dark:text-yellow-400 px-2 py-1 rounded-full text-xs font-semibold">
-              <span>{statusBadgeCount} TRIGGERS</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Details Grid */}
-        <div className="grid grid-cols-3 gap-4">
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">ISSUE TYPES</span>
-            <span className="text-sm font-medium text-foreground">
-              {configLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : 
-                (issueTypeBadgeCount > 0 ? config?.allowedIssueTypes.join(', ') : 'All Types')}
-            </span>
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">TRIGGER STATUS</span>
-            <span className="text-sm font-medium text-foreground">
-               {configLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : 
-                (statusBadgeCount > 0 ? config?.triggerStatuses.join(', ') : 'None')}
-            </span>
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">FIELDS SYNCED</span>
-            <span className="text-sm font-medium text-foreground">
-               {configLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : 
-                (fieldExtractCount > 0 ? `${fieldExtractCount} Fields` : 'All Fields')}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Footer */}
-      <div className="border-t border-border bg-muted/10 px-5 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-muted-foreground">
-          <Clock className="w-3.5 h-3.5" />
-          <span className="text-xs font-medium uppercase">
-            {syncTimeDisplay}
-          </span>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={handleRemove} className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10">
-            <Trash2 className="w-4 h-4" />
-          </Button>
-          <Button variant="outline" size="sm" onClick={onClick} className="h-8 text-xs font-semibold text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900 bg-transparent hover:bg-blue-50 dark:hover:bg-blue-900/20 hover:text-blue-700 dark:hover:text-blue-300">
-            <Settings2 className="w-3.5 h-3.5 mr-2" />
-            CONFIGURE RULES
-          </Button>
-          <Button variant="outline" size="sm" onClick={onScoringConfig} className="h-8 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900 bg-transparent hover:bg-emerald-50 dark:hover:bg-emerald-900/20">
-            <BarChart2 className="w-3.5 h-3.5 mr-2" />
-            SCORING
-          </Button>
-        </div>
-      </div>
+    <div className="flex flex-wrap gap-1.5">
+      <Badge variant="outline" className="text-[10px] font-bold bg-muted/30 border-muted/50 px-1.5 py-0">
+        {issueTypeCount > 0 ? `${issueTypeCount} Types` : 'All Types'}
+      </Badge>
+      <Badge variant="outline" className="text-[10px] font-bold bg-muted/30 border-muted/50 px-1.5 py-0">
+        {triggerCount > 0 ? `${triggerCount} Triggers` : 'No Triggers'}
+      </Badge>
+      <Badge variant="outline" className="text-[10px] font-bold bg-muted/30 border-muted/50 px-1.5 py-0">
+        {fieldCount > 0 ? `${fieldCount} Fields` : 'All Fields'}
+      </Badge>
     </div>
   );
 }
@@ -155,13 +68,21 @@ export function JiraPage() {
   const syncMutation = useSyncJiraTickets();
   const queryClient = useQueryClient();
 
+  const removeProjectMutation = useRemoveProject();
   const [selectedProject, setSelectedProject] = useState<JiraProject | null>(null);
+  const [scoringProject, setScoringProject] = useState<JiraProject | null>(null);
   const [showAddProject, setShowAddProject] = useState(false);
   const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
   const [projectKey, setProjectKey] = useState('');
   const [projectName, setProjectName] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const projects: JiraProject[] = Array.isArray(projectsData) ? projectsData : [];
+
+  const filteredProjects = projects.filter(p => 
+    p.projectName.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    p.projectKey.toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   const addProject = useMutation({
     mutationFn: () => jiraService.addProject({ projectKey, projectName, pollingEnabled: true }),
@@ -174,6 +95,88 @@ export function JiraPage() {
     },
     onError: (error: unknown) => toast.error(getErrorMessage(error, 'Failed to add Jira project')),
   });
+
+  const columns: ColumnDef<JiraProject>[] = [
+    {
+      header: 'Project',
+      accessorKey: 'projectName',
+      cell: ({ row }) => {
+        const project = row.original;
+        const isStale = project.lastSyncedAt
+          ? Date.now() - new Date(project.lastSyncedAt).getTime() > 86_400_000
+          : true;
+        return (
+          <div className="flex items-center gap-3 py-1">
+            <span className={cn("h-2.5 w-2.5 rounded-full shrink-0 shadow-sm", project.lastSyncedAt && !isStale ? "bg-emerald-500" : "bg-amber-500")} />
+            <div className="flex flex-col">
+              <span className="font-bold text-foreground leading-tight">{project.projectName}</span>
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-tight leading-none mt-0.5">{project.projectKey}</span>
+            </div>
+          </div>
+        );
+      }
+    },
+    {
+      header: 'Configuration',
+      id: 'config',
+      cell: ({ row }) => <ProjectConfigBadges projectKey={row.original.projectKey} />
+    },
+    {
+      header: 'Activity',
+      accessorKey: 'ticketCount',
+      cell: ({ row }) => {
+        const project = row.original;
+        let syncTimeDisplay = 'Never';
+        if (project.lastSyncedAt) {
+          const d = new Date(project.lastSyncedAt);
+          if (!isNaN(d.getTime())) {
+            syncTimeDisplay = formatRelative(d, new Date());
+          }
+        }
+        return (
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-bold text-xs">
+              <span>{project.ticketCount ?? 0} Issues</span>
+            </div>
+            <div className="flex items-center gap-1 text-[10px] text-muted-foreground font-medium uppercase tracking-tighter">
+              <Clock className="w-3 h-3" />
+              <span>{syncTimeDisplay}</span>
+            </div>
+          </div>
+        );
+      }
+    },
+    {
+      id: 'actions',
+      header: () => <div className="text-right">Actions</div>,
+      cell: ({ row }) => {
+        const project = row.original;
+        const handleRemove = (e: React.MouseEvent) => {
+          e.stopPropagation();
+          if (confirm(`Are you sure you want to stop monitoring ${project.projectName}?`)) {
+            removeProjectMutation.mutate(project.id, {
+              onSuccess: () => toast.success(`Project ${project.projectKey} removed`),
+            });
+          }
+        };
+        return (
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="ghost" size="icon" onClick={handleRemove} className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10">
+              <Trash2 className="w-4 h-4" />
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setSelectedProject(project)} className="h-8 text-xs font-semibold text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900 bg-transparent hover:bg-blue-50 dark:hover:bg-blue-900/20">
+              <Settings2 className="w-3.5 h-3.5 mr-2" />
+              RULES
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setScoringProject(project)} className="h-8 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900 bg-transparent hover:bg-emerald-50 dark:hover:bg-emerald-900/20">
+              <BarChart2 className="w-3.5 h-3.5 mr-2" />
+              SCORING
+            </Button>
+          </div>
+        );
+      }
+    }
+  ];
 
   return (
     <div className="flex flex-col gap-8 pb-8 max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 mt-6">
@@ -220,17 +223,28 @@ export function JiraPage() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
           
           {/* Left Column: Monitored Projects */}
-          <div className="xl:col-span-2 space-y-6">
-            <div className="flex items-center justify-between">
+          <div className="xl:col-span-2 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <h2 className="text-xl font-bold text-foreground">Monitored Projects</h2>
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={() => setShowAddProject(!showAddProject)}
-                className="text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-900/10 hover:bg-blue-100 dark:hover:bg-blue-900/30 font-semibold h-8"
-              >
-                <Plus className="w-4 h-4 mr-1.5" /> Add Project
-              </Button>
+              <div className="flex items-center gap-2">
+                <div className="relative group">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-blue-500 transition-colors" />
+                  <Input 
+                    placeholder="Search projects..." 
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="pl-9 h-9 w-full sm:w-[250px] bg-background border-border/60"
+                  />
+                </div>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => setShowAddProject(!showAddProject)}
+                  className="text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-900/10 hover:bg-blue-100 dark:hover:bg-blue-900/30 font-semibold h-9 shrink-0"
+                >
+                  <Plus className="w-4 h-4 mr-1.5" /> Add Project
+                </Button>
+              </div>
             </div>
 
             {showAddProject && (
@@ -253,22 +267,12 @@ export function JiraPage() {
               </div>
             )}
 
-            {projects.length === 0 && !showAddProject ? (
-              <EmptyState icon={Link2} title="No Jira projects configured" description="Add a project above to start syncing and generating test cases." />
-            ) : (
-              <div className="space-y-4">
-                {projects.map((project) => (
-                  <ProjectCard
-                    key={project.id}
-                    project={project}
-                    onClick={() => setSelectedProject(project)}
-                    onScoringConfig={() =>
-                      navigate(`/admin/jira/${project.id}/scoring-config`)
-                    }
-                  />
-                ))}
-              </div>
-            )}
+            <DataTable
+              columns={columns}
+              data={filteredProjects}
+              className="border-none shadow-none"
+              pageSize={10}
+            />
           </div>
 
           {/* Right Column: Global Sync Engine */}
@@ -332,6 +336,12 @@ export function JiraPage() {
         project={selectedProject}
         open={!!selectedProject}
         onClose={() => setSelectedProject(null)}
+      />
+
+      <JiraProjectScoringDrawer
+        project={scoringProject}
+        open={!!scoringProject}
+        onClose={() => setScoringProject(null)}
       />
 
       <JiraWorkspaceSettings
