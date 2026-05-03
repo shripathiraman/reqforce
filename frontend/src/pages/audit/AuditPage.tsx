@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { format } from 'date-fns';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import {
@@ -12,7 +12,9 @@ import {
   Loader2,
   FileText,
   Copy,
+  Check,
 } from 'lucide-react';
+import { parseADFToText } from '@/utils/parse-adf';
 import { DataTable } from '@/components/shared/DataTable';
 import { AuditDetailDrawer } from './AuditDetailDrawer';
 import { PageContainer } from '@/components/shared/PageContainer';
@@ -317,6 +319,144 @@ function AuditFiltersBar({
 }
 
 // ─── Snapshot Diff ───────────────────────────────────────
+function SnapshotValue({
+  value,
+  type,
+  changed,
+}: {
+  value: unknown;
+  type: 'before' | 'after';
+  changed: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const { displayNode, rawString } = useMemo(() => {
+    if (value === undefined || value === null) {
+      return { 
+        displayNode: <span className="italic text-muted-foreground/50">—</span>, 
+        rawString: '' 
+      };
+    }
+
+    let processedValue = value;
+
+    // 1. Try to parse as JSON if it's a string
+    if (typeof value === 'string' && (value.trim().startsWith('{') || value.trim().startsWith('['))) {
+      try {
+        const parsed = JSON.parse(value);
+        if (typeof parsed === 'object' && parsed !== null) {
+          processedValue = parsed;
+        }
+      } catch {
+        // Not valid JSON, keep as string
+      }
+    }
+
+    // 2. If it's a string, check if it contains ADF pattern
+    if (typeof processedValue === 'string' && processedValue.includes('{"type":')) {
+      const parsedAdf = parseADFToText(processedValue);
+      if (parsedAdf !== processedValue) {
+        return { 
+          displayNode: <div className="whitespace-pre-wrap font-sans text-[11px] leading-relaxed">{parsedAdf}</div>, 
+          rawString: parsedAdf 
+        };
+      }
+    }
+
+    // 3. Render objects/arrays as a friendly list
+    if (typeof processedValue === 'object' && processedValue !== null) {
+      const renderStructured = (obj: any, depth = 0): React.ReactNode => {
+        if (obj === null || obj === undefined) return <span className="italic text-muted-foreground/50">—</span>;
+        if (typeof obj !== 'object') return <span className="break-all font-sans">{String(obj)}</span>;
+
+        if (Array.isArray(obj)) {
+          if (obj.length === 0) return <span className="text-muted-foreground/40 italic">empty list</span>;
+          return (
+            <div className="space-y-3 mt-2">
+              {obj.map((item, i) => (
+                <div key={i} className="rounded-md border bg-muted/30 p-3 relative shadow-sm">
+                  <div className="absolute -top-2.5 -left-2.5 bg-primary text-primary-foreground rounded-full h-5 w-5 flex items-center justify-center text-[9px] font-bold shadow-sm ring-2 ring-background">
+                    {i + 1}
+                  </div>
+                  {renderStructured(item, depth + 1)}
+                </div>
+              ))}
+            </div>
+          );
+        }
+
+        const entries = Object.entries(obj);
+        if (entries.length === 0) return <span className="text-muted-foreground/40 italic">empty object</span>;
+
+        return (
+          <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 py-1">
+            {entries.map(([k, v]) => (
+              <React.Fragment key={k}>
+                <span className="text-[9px] font-bold text-muted-foreground/80 uppercase tracking-tight self-start pt-1 font-sans min-w-[60px]">
+                  {k.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim()}
+                </span>
+                <div className="text-[11px] text-foreground font-medium leading-snug">
+                  {typeof v === 'object' && v !== null ? (
+                    renderStructured(v, depth + 1)
+                  ) : (
+                    <span className="break-all font-sans">{String(v)}</span>
+                  )}
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
+        );
+      };
+
+      return { 
+        displayNode: <div className="py-1">{renderStructured(processedValue)}</div>, 
+        rawString: JSON.stringify(processedValue, null, 2) 
+      };
+    }
+
+    return { 
+      displayNode: <div className="break-all font-sans text-[11px] font-medium">{String(processedValue)}</div>, 
+      rawString: String(processedValue) 
+    };
+  }, [value]);
+
+  const handleCopy = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    navigator.clipboard.writeText(rawString);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="relative group/value w-full min-h-[1.5rem]">
+      <div
+        className={cn(
+          'transition-colors',
+          changed
+            ? type === 'before'
+              ? 'text-red-600 dark:text-red-400'
+              : 'text-emerald-600 dark:text-emerald-400'
+            : 'text-muted-foreground',
+        )}
+      >
+        {displayNode}
+      </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="absolute top-0 right-0 h-6 w-6 p-0 opacity-0 group-hover/value:opacity-100 transition-opacity z-10"
+        onClick={handleCopy}
+      >
+        {copied ? (
+          <Check className="h-3 w-3 text-emerald-500" />
+        ) : (
+          <Copy className="h-3 w-3" />
+        )}
+      </Button>
+    </div>
+  );
+}
+
 function SnapshotDiff({
   before,
   after,
@@ -336,13 +476,13 @@ function SnapshotDiff({
   }
 
   return (
-    <div className="rounded-lg border overflow-hidden">
-      <div className="grid grid-cols-3 bg-muted/50 px-3 py-2 text-xs font-semibold text-muted-foreground border-b">
+    <div className="rounded-lg border overflow-hidden bg-card">
+      <div className="grid grid-cols-3 bg-muted/50 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground border-b">
         <span>Field</span>
         <span>Before</span>
         <span>After</span>
       </div>
-      <div className="divide-y max-h-80 overflow-y-auto">
+      <div className="divide-y max-h-[400px] overflow-y-auto">
         {allKeys.map((key) => {
           const bVal = before?.[key];
           const aVal = after?.[key];
@@ -351,17 +491,15 @@ function SnapshotDiff({
             <div
               key={key}
               className={cn(
-                'grid grid-cols-3 px-3 py-2 text-xs',
-                changed && 'bg-amber-50/50 dark:bg-amber-500/5',
+                'grid grid-cols-3 px-3 py-3 gap-4 items-start',
+                changed && 'bg-amber-50/30 dark:bg-amber-500/5',
               )}
             >
-              <span className="font-medium text-foreground break-all">{key}</span>
-              <span className={cn('font-mono break-all', changed ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}>
-                {bVal !== undefined ? JSON.stringify(bVal) : <span className="italic text-muted-foreground/50">—</span>}
+              <span className="text-[11px] font-semibold text-foreground break-all pt-0.5">
+                {key}
               </span>
-              <span className={cn('font-mono break-all', changed ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')}>
-                {aVal !== undefined ? JSON.stringify(aVal) : <span className="italic text-muted-foreground/50">—</span>}
-              </span>
+              <SnapshotValue value={bVal} type="before" changed={changed} />
+              <SnapshotValue value={aVal} type="after" changed={changed} />
             </div>
           );
         })}
