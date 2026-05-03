@@ -202,6 +202,14 @@ interface UsersDataSectionProps {
   emptyState?: React.ReactNode;
   loadingState?: React.ReactNode;
   errorState?: React.ReactNode;
+  // Pagination props
+  currentPage?: number;
+  pageSize?: number;
+  totalCount?: number;
+  totalPages?: number;
+  onPageChange?: (page: number) => void;
+  onPageSizeChange?: (size: number) => void;
+  manualPagination?: boolean;
 }
 
 export function UsersDataSection({
@@ -212,6 +220,13 @@ export function UsersDataSection({
   emptyState,
   loadingState,
   errorState,
+  currentPage,
+  pageSize,
+  totalCount,
+  totalPages,
+  onPageChange,
+  onPageSizeChange,
+  manualPagination,
 }: UsersDataSectionProps) {
   const columns = React.useMemo(() => buildColumns(onActionClick), [onActionClick]);
 
@@ -236,6 +251,13 @@ export function UsersDataSection({
           data={users}
           isLoading={isLoading}
           onRowClick={onRowClick}
+          currentPage={currentPage}
+          pageSize={pageSize}
+          totalCount={totalCount}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          manualPagination={manualPagination}
         />
       </div>
 

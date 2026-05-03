@@ -19,7 +19,11 @@ import type { User, UserRole, UserStatus } from '@/types/user.types';
 
 export function UsersPage() {
   const queryClient = useQueryClient();
-  const { data, isLoading, error } = useUsers();
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  // Get users with pagination
+  const { data, isLoading, error } = useUsers(currentPage, pageSize);
 
   // UI state
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -317,7 +321,7 @@ export function UsersPage() {
       />
 
       <StatsOverview
-        totalUsers={allUsers.length}
+        totalUsers={data?.total ?? 0}
         activeUsers={activeCount}
         inactiveUsers={inactiveCount}
         pendingUsers={pendingCount}
@@ -331,11 +335,11 @@ export function UsersPage() {
 
       <UsersToolbar
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(q) => { setSearchQuery(q); setCurrentPage(1); }}
         selectedRole={selectedRole}
-        onRoleChange={setSelectedRole}
+        onRoleChange={(r) => { setSelectedRole(r); setCurrentPage(1); }}
         selectedStatus={selectedStatus}
-        onStatusChange={setSelectedStatus}
+        onStatusChange={(s) => { setSelectedStatus(s); setCurrentPage(1); }}
       />
 
       <UsersDataSection
@@ -354,6 +358,13 @@ export function UsersPage() {
             />
           ) : undefined
         }
+        currentPage={currentPage}
+        pageSize={pageSize}
+        totalCount={data?.total ?? 0}
+        totalPages={data?.pages ?? 1}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={setPageSize}
+        manualPagination={true}
       />
 
       {/* Drawers and Panels */}

@@ -30,8 +30,8 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-# Install serve to run the built application
-RUN npm install -g serve
+# Install serve to run the built application with retries
+RUN for i in 1 2 3; do npm install -g serve && exit 0; echo "npm install -g serve failed (attempt $i), retrying..."; sleep 2; done; exit 1
 
 # Copy built application from builder
 COPY --from=builder /app/dist ./dist

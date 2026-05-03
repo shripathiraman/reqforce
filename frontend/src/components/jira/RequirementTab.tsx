@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
 import { requirementScoringService } from '@/services/requirement-scoring.service';
+import { parseADFToText } from '@/utils/parse-adf';
 import type { JiraTicket, RequirementEvaluation, RequirementScoreLabel } from '@/types/jira.types';
 
 interface RequirementTabProps {
@@ -143,7 +144,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
   const [isSimulating, setIsSimulating] = useState(false);
   const [isSimulated, setIsSimulated] = useState(false);
   const [proposalOpen, setProposalOpen] = useState(false);
-  const [draftDescription, setDraftDescription] = useState(ticket.description ?? '');
+  const [draftDescription, setDraftDescription] = useState(parseADFToText(ticket.description));
   const [isDirty, setIsDirty] = useState(false);
 
   const descRef = useRef<HTMLTextAreaElement>(null);
@@ -154,7 +155,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
     setScorePct(ticket.requirementScorePct ?? null);
     setScoreLabel(ticket.requirementScoreLabel ?? 'Unscored');
     setScoredAt(ticket.requirementScoredAt ?? null);
-    setDraftDescription(ticket.description ?? '');
+    setDraftDescription(parseADFToText(ticket.description));
     setIsDirty(false);
     setIsSimulated(false);
   }, [ticket.id]);
@@ -402,7 +403,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
           {proposalOpen && (
             <div className="border-t">
               <div className="max-h-48 overflow-y-auto px-3 py-3 bg-muted/20 text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed font-mono">
-                {evaluation.revisedStoryProposal}
+                {parseADFToText(evaluation.revisedStoryProposal)}
               </div>
               <div className="flex items-center gap-2 px-3 py-2 border-t bg-background">
                 <Button

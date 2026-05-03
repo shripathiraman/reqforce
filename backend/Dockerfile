@@ -13,12 +13,12 @@ ENV npm_config_fetch_retries=5 \
 # Copy package files
 COPY package.json pnpm-lock.yaml ./
 
-# Enable pnpm via Corepack
-RUN corepack enable
+# Enable pnpm via Corepack with retries
+RUN for i in 1 2 3; do corepack enable && corepack prepare pnpm@9.0.0 --activate && exit 0; echo "Corepack failed (attempt $i), retrying..."; sleep 2; done; exit 1
 
 # Install dependencies
 RUN --mount=type=cache,target=/root/.pnpm-store \
-  /bin/sh -c 'for i in 1 2 3; do pnpm install --frozen-lockfile && exit 0; echo "pnpm install failed (attempt $i), retrying..."; done; exit 1'
+  /bin/sh -c 'for i in 1 2 3; do pnpm install --frozen-lockfile && exit 0; echo "pnpm install failed (attempt $i), retrying..."; sleep 5; done; exit 1'
 
 # Copy source code
 COPY . .
@@ -42,12 +42,12 @@ ENV npm_config_fetch_retries=5 \
 # Copy package files
 COPY package.json pnpm-lock.yaml ./
 
-# Enable pnpm via Corepack
-RUN corepack enable
+# Enable pnpm via Corepack with retries
+RUN for i in 1 2 3; do corepack enable && corepack prepare pnpm@9.0.0 --activate && exit 0; echo "Corepack failed (attempt $i), retrying..."; sleep 2; done; exit 1
 
 # Install only production dependencies
 RUN --mount=type=cache,target=/root/.pnpm-store \
-  /bin/sh -c 'for i in 1 2 3; do pnpm install --frozen-lockfile --prod && exit 0; echo "pnpm install --prod failed (attempt $i), retrying..."; done; exit 1'
+  /bin/sh -c 'for i in 1 2 3; do pnpm install --frozen-lockfile --prod && exit 0; echo "pnpm install --prod failed (attempt $i), retrying..."; sleep 5; done; exit 1'
 
 # Copy built application from builder
 COPY --from=builder /app/dist ./dist

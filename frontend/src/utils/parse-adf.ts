@@ -68,13 +68,44 @@ function extractText(node: ADFNode): string {
 export function parseADFToText(input: string | undefined | null): string {
   if (!input) return '';
 
-  const trimmed = input.trim();
-  if (!trimmed.startsWith('{')) return trimmed;
+  let result = input;
+  let searchIndex = 0;
 
-  try {
-    const adf = JSON.parse(trimmed) as ADFNode;
-    return extractText(adf).trim();
-  } catch {
-    return trimmed;
+  // Search for potential ADF JSON objects within the text
+  while ((searchIndex = result.indexOf('{"type":', searchIndex)) !== -1) {
+    let braceCount = 0;
+    let foundEnd = -1;
+
+    // Find the matching closing brace for this JSON object
+    for (let i = searchIndex; i < result.length; i++) {
+      if (result[i] === '{') braceCount++;
+      else if (result[i] === '}') {
+        braceCount--;
+        if (braceCount === 0) {
+          foundEnd = i;
+          break;
+        }
+      }
+    }
+
+    if (foundEnd !== -1) {
+      const jsonStr = result.substring(searchIndex, foundEnd + 1);
+      try {
+        const adf = JSON.parse(jsonStr) as ADFNode;
+        if (adf.type && (adf.content || adf.text)) {
+          const parsed = extractText(adf).trim();
+          result = result.substring(0, searchIndex) + parsed + result.substring(foundEnd + 1);
+          // Move search index past the parsed content
+          searchIndex += parsed.length;
+          continue;
+        }
+      } catch {
+        // Not valid JSON or not an ADF node, skip it
+      }
+    }
+    // Increment search index to avoid infinite loop if no replacement was made
+    searchIndex += 8;
   }
+
+  return result.trim();
 }
