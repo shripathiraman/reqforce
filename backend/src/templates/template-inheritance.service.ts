@@ -11,7 +11,7 @@ export interface EffectiveConfig {
   llmAdjustmentWeight: number;
   thresholdBlocker: number;
   thresholdRefinement: number;
-  llmModel: string;
+  llmModel: string | null;
   llmMaxTokens: number;
   llmConfidenceThreshold: number;
   strategyMapping: Record<string, string>;

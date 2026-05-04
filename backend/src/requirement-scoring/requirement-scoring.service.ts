@@ -117,7 +117,7 @@ export class RequirementScoringService {
         const response = await this.llmService.generate(
           userPrompt,
           {
-            model: projectConfig?.llmModel,
+            model: projectConfig?.llmModel || wf?.primaryModel || undefined,
             maxTokens: projectConfig?.llmMaxTokens ?? wf?.maxTokens ?? 1500,
             temperature: wf?.temperature ?? 0.1,
             systemPrompt: llmSystemPrompt,
@@ -281,7 +281,7 @@ export class RequirementScoringService {
     const response = await this.llmService.generate(
       userPrompt,
       {
-        model: projectConfig?.llmModel,
+        model: projectConfig?.llmModel || wf?.primaryModel || undefined,
         maxTokens: projectConfig?.llmMaxTokens ?? wf?.maxTokens ?? 1500,
         temperature: wf?.temperature ?? 0.1,
         systemPrompt: llmSystemPrompt,

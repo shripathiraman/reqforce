@@ -83,10 +83,11 @@ export class ProjectScoringConfig {
   @Column({
     type: 'varchar',
     length: 100,
-    default: 'claude-opus-4-6',
+    nullable: true,
+    default: null,
     name: 'llm_model',
   })
-  llmModel!: string;
+  llmModel!: string | null;
 
   @Column({ type: 'integer', default: 1500, name: 'llm_max_tokens' })
   llmMaxTokens!: number;
