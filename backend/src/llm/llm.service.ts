@@ -693,13 +693,27 @@ export class LlmService {
   }
 
   private calculateCost(response: LLMResponse): number {
-    const modelInfo = this.providers.get(response.provider)?.getModelInfo();
+    const provider = this.providers.get(response.provider);
+    const modelInfo = provider?.getModelInfo();
     if (!modelInfo) return 0;
     
-    return (
-      response.usage.inputTokens * modelInfo.costPerInputToken +
-      response.usage.outputTokens * modelInfo.costPerOutputToken
-    );
+    const inputTokens = response.usage.inputTokens;
+    const cachedTokens = response.usage.cachedInputTokens || 0;
+    
+    // Safety check: cached tokens should never exceed total input tokens
+    const actualCached = Math.min(cachedTokens, inputTokens);
+    const freshTokens = inputTokens - actualCached;
+    
+    // AI providers (like OpenAI and Anthropic) typically offer a 50% discount 
+    // for tokens that are already in their cache from a previous identical request.
+    const CACHE_DISCOUNT_FACTOR = 0.5;
+    
+    const inputCost = (freshTokens * modelInfo.costPerInputToken) + 
+                     (actualCached * modelInfo.costPerInputToken * CACHE_DISCOUNT_FACTOR);
+                     
+    const outputCost = response.usage.outputTokens * modelInfo.costPerOutputToken;
+    
+    return inputCost + outputCost;
   }
 
   private async recordUsage(
