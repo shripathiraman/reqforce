@@ -23,6 +23,7 @@ export enum NotificationType {
   SCORING_FAILED = 'scoring_failed',
   REVIEW_REQUIRED = 'review_required',
   TICKET_REJECTED = 'ticket_rejected',
+  HITL_REVIEW_REQUIRED = 'hitl_review_required',
 }
 
 @Entity('notifications')

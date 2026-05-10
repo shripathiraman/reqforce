@@ -59,6 +59,12 @@ export class RequirementEvaluation {
 
   @ApiProperty({ example: 'Score adjusted upward as constraints are well-defined', required: false })
   llmAnalysis?: string;
+
+  @ApiProperty({ example: false, required: false })
+  hitlRequired?: boolean;
+
+  @ApiProperty({ example: 'LLM confidence 55% below threshold 70% — reverted to deterministic rule engine', required: false })
+  hitlReason?: string;
 }
 
 export class ScoreTicketResponseDto {

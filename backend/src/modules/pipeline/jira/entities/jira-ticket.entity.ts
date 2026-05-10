@@ -127,6 +127,9 @@ export class JiraTicket {
   @Column({ type: 'int', default: 0, name: 'score_retry_count' })
   scoreRetryCount!: number;
 
+  @Column({ type: 'boolean', nullable: true, name: 'hitl_required' })
+  hitlRequired!: boolean | null;
+
   @Column({ type: 'text', nullable: true, name: 'last_error' })
   lastError!: string | null;
 

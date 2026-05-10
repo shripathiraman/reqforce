@@ -173,6 +173,7 @@ export class RequirementScoringService {
     ticket.requirementScoredAt = new Date();
     ticket.requirementEvaluation = evalRecord as unknown as Record<string, any>;
     ticket.requirementScoreVersion = (ticket.requirementScoreVersion ?? 0) + 1;
+    ticket.hitlRequired = evaluation.hitlRequired ?? false;
     await this.ticketRepository.save(ticket);
 
     if (targetStatus === JiraTicketStatus.GENERATION_QUEUED) {
@@ -190,13 +191,23 @@ export class RequirementScoringService {
         this.logger.warn(`Auto-generation failed for ${ticket.jiraKey}: ${err.message}`);
       }
     } else if (targetStatus === JiraTicketStatus.REVIEW_REQUIRED) {
-      await this.notificationsService.send(
-        requestingUserId,
-        NotificationType.REVIEW_REQUIRED,
-        `[${ticket.jiraKey}] Review Required`,
-        `Requirement score ${evaluation.totalPct}% — human review needed before generation.`,
-        { ticketId, ticketKey: ticket.jiraKey, requirementScorePct: evaluation.totalPct },
-      );
+      if (evaluation.hitlRequired) {
+        await this.notificationsService.send(
+          requestingUserId,
+          NotificationType.HITL_REVIEW_REQUIRED,
+          `[${ticket.jiraKey}] HITL Review Required`,
+          evaluation.hitlReason ?? `LLM confidence below threshold — deterministic score ${evaluation.totalScore}/9 requires human validation.`,
+          { ticketId, ticketKey: ticket.jiraKey, requirementScore: evaluation.totalScore, requirementScorePct: evaluation.totalPct, llmConfidence: evaluation.confidence, hitlReason: evaluation.hitlReason },
+        );
+      } else {
+        await this.notificationsService.send(
+          requestingUserId,
+          NotificationType.REVIEW_REQUIRED,
+          `[${ticket.jiraKey}] Review Required`,
+          `Requirement score ${evaluation.totalPct}% — human review needed before generation.`,
+          { ticketId, ticketKey: ticket.jiraKey, requirementScorePct: evaluation.totalPct },
+        );
+      }
     } else {
       await this.notificationsService.send(
         requestingUserId,
@@ -218,9 +229,12 @@ export class RequirementScoringService {
   }
 
   private resolveTargetStatus(
-    evaluation: { totalScore: number; totalPct: number },
+    evaluation: { totalScore: number; totalPct: number; hitlRequired?: boolean },
     projectConfig: import('../../workspace/templates/template-inheritance.service').EffectiveConfig | null,
   ): JiraTicketStatus {
+    // HITL always wins — low-confidence scores must not auto-generate
+    if (evaluation.hitlRequired) return JiraTicketStatus.REVIEW_REQUIRED;
+
     if (projectConfig) {
       if (evaluation.totalScore > projectConfig.thresholdRefinement) return JiraTicketStatus.GENERATION_QUEUED;
       if (evaluation.totalScore > projectConfig.thresholdBlocker) return JiraTicketStatus.REVIEW_REQUIRED;
@@ -390,7 +404,7 @@ Respond ONLY with valid JSON (no markdown, no code blocks).`;
     raw: string,
     ruleResult: ReturnType<typeof runRuleEngine>,
     projectConfig?: { ruleEngineWeight: number; llmAdjustmentWeight: number; llmConfidenceThreshold: number; strategyMapping: Record<string, string> },
-  ): Omit<RequirementEvaluation, 'autoGenerateTriggered'> & { totalScore: number; totalPct: number } {
+  ): Omit<RequirementEvaluation, 'autoGenerateTriggered'> & { totalScore: number; totalPct: number; hitlRequired: boolean; hitlReason?: string } {
     // Strip markdown fences if present
     let jsonStr = raw.trim();
     if (jsonStr.startsWith('```json')) jsonStr = jsonStr.slice(7);
@@ -413,11 +427,19 @@ Respond ONLY with valid JSON (no markdown, no code blocks).`;
     const llmConfidence: number = typeof llmResponse.confidence === 'number' ? llmResponse.confidence : 70;
     const confidenceThreshold = projectConfig?.llmConfidenceThreshold ?? 70;
 
-    // Skip LLM adjustment when confidence is below the configured threshold
-    const adjustment = llmConfidence >= confidenceThreshold ? rawAdjustment : 0;
+    // When LLM confidence is below the threshold, revert fully to deterministic rule engine:
+    // - override weights to 1.0 / 0.0 so the formula reflects intent, not a side-effect of adjustment=0
+    // - flag the ticket for Human-in-the-Loop review
+    const lowConfidence = llmConfidence < confidenceThreshold;
+    const adjustment = lowConfidence ? 0 : rawAdjustment;
+    const rw = lowConfidence ? 1.0 : (projectConfig?.ruleEngineWeight ?? 0.5);
+    const lw = lowConfidence ? 0.0 : (projectConfig?.llmAdjustmentWeight ?? 0.5);
 
-    const rw = projectConfig?.ruleEngineWeight ?? 0.5;
-    const lw = projectConfig?.llmAdjustmentWeight ?? 0.5;
+    const hitlRequired = lowConfidence;
+    const hitlReason = lowConfidence
+      ? `LLM confidence ${llmConfidence}% is below threshold ${confidenceThreshold}% — reverted to 100% deterministic rule engine`
+      : undefined;
+
     const combinedScore = (ruleResult.score * rw) + ((ruleResult.score + adjustment) * lw);
     const totalScore = Math.max(0, Math.min(9, Math.round(combinedScore)));
     const totalPct = Math.round((totalScore / 9) * 100);
@@ -450,7 +472,7 @@ Respond ONLY with valid JSON (no markdown, no code blocks).`;
           : totalScore >= 8 ? 'READY' : totalScore >= 5 ? 'QUICK_FIX' : 'MAJOR_REVISION';
 
     this.logger.log(
-      `[Hybrid] rulesScore=${ruleResult.score} adjustment=${adjustment} finalScore=${totalScore} confidence=${llmResponse.confidence ?? 70}`,
+      `[Hybrid] rulesScore=${ruleResult.score} adjustment=${adjustment} rw=${rw} lw=${lw} finalScore=${totalScore} confidence=${llmConfidence} hitlRequired=${hitlRequired}`,
     );
 
     return {
@@ -464,6 +486,8 @@ Respond ONLY with valid JSON (no markdown, no code blocks).`;
       confidence: llmConfidence,
       improvementStrategy,
       llmAnalysis: typeof llmResponse.reasoning === 'string' ? llmResponse.reasoning : '',
+      hitlRequired,
+      hitlReason,
     };
   }
 
