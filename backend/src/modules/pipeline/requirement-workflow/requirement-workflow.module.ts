@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RequirementWorkflowState } from './entities/workflow-state.entity';
-import { HitlReview } from '../hitl/entities/hitl-review.entity';
+import { HitlReview } from '../../workspace/hitl/entities/hitl-review.entity';
 import { JiraTicket } from '../jira/entities/jira-ticket.entity';
 import { TestCase } from '../generator/entities/test-case.entity';
 
@@ -16,9 +16,9 @@ import { GenerateNode } from './nodes/generate.node';
 import { EvaluateNode } from './nodes/evaluate.node';
 import { ExportNode } from './nodes/export.node';
 
-import { LlmModule } from '../llm/llm.module';
-import { NotificationsModule } from '../notifications/notifications.module';
-import { UsersModule } from '../users/users.module';
+import { LlmModule } from '../../platform/llm/llm.module';
+import { NotificationsModule } from '../../platform/notifications/notifications.module';
+import { UsersModule } from '../../identity/users/users.module';
 import { RequirementScoringModule } from '../requirement-scoring/requirement-scoring.module';
 import { GeneratorModule } from '../generator/generator.module';
 import { EvaluationModule } from '../evaluation/evaluation.module';

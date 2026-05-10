@@ -4,9 +4,9 @@ import {
   MCPTool,
   MCPToolCall,
   MCPToolResult,
-} from '../../common/interfaces/mcp-provider.interface';
-import { JiraService } from '../../jira/jira.service';
-import { JiraSyncService } from '../../jira/jira-sync.service';
+} from '../../../../common/interfaces/mcp-provider.interface';
+import { JiraService } from '../../../pipeline/jira/jira.service';
+import { JiraSyncService } from '../../../pipeline/jira/jira-sync.service';
 
 /**
  * Jira MCP Adapter

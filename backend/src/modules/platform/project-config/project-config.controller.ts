@@ -20,9 +20,9 @@ import {
   ApiQuery,
   ApiBody,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
 import { ProjectConfigService } from './project-config.service';
 import { ConfigTestingService } from './config-testing.service';
 import { UpsertProjectConfigDto } from './dto/upsert-project-config.dto';
@@ -32,7 +32,7 @@ import {
   ConfigTestResultDto,
 } from './dto/project-config-response.dto';
 import { RollbackConfigDto, TestRulesDto } from './dto/project-config-requests.dto';
-import { ScoringRule } from '../templates/entities/template.entity';
+import { ScoringRule } from '../../workspace/templates/entities/template.entity';
 
 @ApiTags('project-scoring-config')
 @ApiBearerAuth('bearer')

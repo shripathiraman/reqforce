@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { LlmService } from '../../llm/llm.service';
-import { LlmActionType, RelatedEntityType } from '../../llm/entities/token-usage.entity';
-import { LangfuseService } from '../../langfuse/langfuse.service';
+import { LlmService } from '../../../platform/llm/llm.service';
+import { LlmActionType, RelatedEntityType } from '../../../platform/llm/entities/token-usage.entity';
+import { LangfuseService } from '../../../../infrastructure/langfuse/langfuse.service';
 import type { RequirementState, ParsedRequirement } from '../requirement-state.interface';
 
 const PARSE_SYSTEM_PROMPT = `You are a QA analyst parsing Jira requirements into structured format.

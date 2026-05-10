@@ -10,9 +10,9 @@ import { TokenTrackerService } from './token-tracker.service';
 import { BudgetManagerService } from './budget-manager.service';
 import { TokenUsage } from './entities/token-usage.entity';
 import { SettingsModule } from '../settings/settings.module';
-import { LangfuseModule } from '../langfuse/langfuse.module';
+import { LangfuseModule } from '../../../infrastructure/langfuse/langfuse.module';
 import { forwardRef } from '@nestjs/common';
-import { User } from '../users/entities/user.entity';
+import { User } from '../../../modules/identity/users/entities/user.entity';
 
 /**
  * LLM Module

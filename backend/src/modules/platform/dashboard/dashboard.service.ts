@@ -1,15 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { TestCase, TestCaseStatus, TestCaseType, TestCasePriority } from '../generator/entities/test-case.entity';
-import { GenerationJob, GenerationJobStatus } from '../generator/entities/generation-job.entity';
-import { JiraTicket, JiraTicketStatus } from '../jira/entities/jira-ticket.entity';
-import { ExportJob, ExportJobStatus } from '../export/entities/export-job.entity';
-import { AuditLog } from '../audit/entities/audit-log.entity';
+import { TestCase, TestCaseStatus, TestCaseType, TestCasePriority } from '../../pipeline/generator/entities/test-case.entity';
+import { GenerationJob, GenerationJobStatus } from '../../pipeline/generator/entities/generation-job.entity';
+import { JiraTicket, JiraTicketStatus } from '../../pipeline/jira/entities/jira-ticket.entity';
+import { ExportJob, ExportJobStatus } from '../../workspace/export/entities/export-job.entity';
+import { AuditLog } from '../../../infrastructure/audit/entities/audit-log.entity';
 import { Notification } from '../notifications/entities/notification.entity';
 import { TokenTrackerService } from '../llm/token-tracker.service';
 import { SettingsService } from '../settings/settings.service';
-import type { BudgetStats } from '../common/interfaces/budget-settings.interface';
+import type { BudgetStats } from '../../../common/interfaces/budget-settings.interface';
 
 @Injectable()
 export class DashboardService {

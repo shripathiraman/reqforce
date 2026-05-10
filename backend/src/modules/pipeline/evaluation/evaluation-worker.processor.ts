@@ -11,11 +11,11 @@ import { EvaluationResultEntity } from './entities/evaluation-result.entity';
 import { EvaluationService } from './evaluation.service';
 import { EvaluationGateway } from './evaluation.gateway';
 import { EvaluationSidecarClient, SidecarBatchItem } from './evaluation-sidecar.client';
-import { TokenTrackerService } from '../llm/token-tracker.service';
-import { LlmProvider, LlmActionType, LlmCallStatus } from '../llm/entities/token-usage.entity';
-import { TestCasesService } from '../test-cases/test-cases.service';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/entities/notification.entity';
+import { TokenTrackerService } from '../../platform/llm/token-tracker.service';
+import { LlmProvider, LlmActionType, LlmCallStatus } from '../../platform/llm/entities/token-usage.entity';
+import { TestCasesService } from '../../workspace/test-cases/test-cases.service';
+import { NotificationsService } from '../../platform/notifications/notifications.service';
+import { NotificationType } from '../../platform/notifications/entities/notification.entity';
 
 interface EvaluationJobData {
   runId: string;

@@ -15,12 +15,12 @@ import {
 import { ParserService } from './parser.service';
 import { JiraService } from '../jira/jira.service';
 import { ParseTicketsDto } from './dto/parse-tickets.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { UseInterceptors } from '@nestjs/common';
-import { AuditInterceptor } from '../audit/audit.interceptor';
+import { AuditInterceptor } from '../../../infrastructure/audit/audit.interceptor';
 
 /**
  * Parser Controller

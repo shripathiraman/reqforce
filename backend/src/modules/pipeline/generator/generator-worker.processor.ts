@@ -5,18 +5,18 @@ import { Repository } from 'typeorm';
 import { Job } from 'bullmq';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ConfigService } from '@nestjs/config';
-import { LlmService, LlmCallOptions } from '../llm/llm.service';
-import { BudgetManagerService } from '../llm/budget-manager.service';
+import { LlmService, LlmCallOptions } from '../../platform/llm/llm.service';
+import { BudgetManagerService } from '../../platform/llm/budget-manager.service';
 import { GenerationJob, GenerationJobStatus } from './entities/generation-job.entity';
 import { TestCase, TestCaseType, TestCasePriority, TestCaseStatus } from './entities/test-case.entity';
 import { TestStep } from './entities/test-step.entity';
 import { GenerationOutputSchema, GenerationOutput } from './schemas/test-case.schema';
 import { GENERATOR_SYSTEM_PROMPT, buildGeneratorUserPrompt } from './generator-prompt.template';
-import { LlmActionType, RelatedEntityType } from '../llm/entities/token-usage.entity';
-import { SettingsService } from '../settings/settings.service';
-import type { LlmConfig } from '../config/llm.config';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/entities/notification.entity';
+import { LlmActionType, RelatedEntityType } from '../../platform/llm/entities/token-usage.entity';
+import { SettingsService } from '../../platform/settings/settings.service';
+import type { LlmConfig } from '../../../config/llm.config';
+import { NotificationsService } from '../../platform/notifications/notifications.service';
+import { NotificationType } from '../../platform/notifications/entities/notification.entity';
 import { JiraTicket, JiraTicketStatus } from '../jira/entities/jira-ticket.entity';
 
 /**

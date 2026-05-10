@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { HealthController } from './health.controller';
 import { HealthService } from './health.service';
-import { LlmModule } from '../llm/llm.module';
+import { LlmModule } from '../../modules/platform/llm/llm.module';
 
 @Module({
   imports: [LlmModule],

@@ -27,8 +27,8 @@ import * as fs from 'fs';
 import { ExportService } from './export.service';
 import { ExportRequestDto } from './dto/export-request.dto';
 import { ExportJobResponseDto, PaginatedExportsResponseDto } from './dto/export-response.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 
 /**
  * Export Controller

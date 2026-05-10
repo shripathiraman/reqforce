@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { Notification, NotificationType } from './entities/notification.entity';
 import { InAppChannel } from './channels/in-app.channel';
 import { NotificationsGateway } from './notifications.gateway';
-import { NotificationPayload, NotificationType as NotifType } from '../common/interfaces/notification-channel.interface';
+import { NotificationPayload, NotificationType as NotifType } from '../../../common/interfaces/notification-channel.interface';
 
 /**
  * Notifications Service

@@ -13,6 +13,8 @@ import { Send, Trash2, Bot, User, Sparkles, Plus, MessageSquare } from 'lucide-r
 import { cn } from '@/utils/cn';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/utils/http';
+import { MarkdownRenderer } from '@/components/shared/MarkdownRenderer';
+import { MessageFeedback } from '@/components/shared/MessageFeedback';
 
 const suggestedPrompts = [
   'Show me pending test case reviews',
@@ -24,10 +26,15 @@ const suggestedPrompts = [
 export function ChatbotPage() {
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { data: sessions } = useChatSessions();
+  const { data: sessions, isLoading: isLoadingSessions } = useChatSessions();
   const [currentSessionId, setCurrentSessionId] = useState<string | undefined>();
   const activeSessionId = currentSessionId ?? sessions?.[0]?.id;
-  const { data: messages = [] } = useChatMessages(activeSessionId, !!activeSessionId);
+  const { 
+    data: messages = [], 
+    isLoading: isLoadingMessages,
+    isError: isMessagesError 
+  } = useChatMessages(activeSessionId, !!activeSessionId);
+
   const createSession = useCreateChatSession();
   const sendMutation = useSendMessage();
   const deleteSession = useDeleteChatSession();
@@ -35,6 +42,13 @@ export function ChatbotPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length, sendMutation.isPending]);
+
+  // If sessions load and we don't have one selected, default to the first
+  useEffect(() => {
+    if (!currentSessionId && sessions?.[0]?.id) {
+      setCurrentSessionId(sessions[0].id);
+    }
+  }, [sessions, currentSessionId]);
 
   const ensureSession = async (): Promise<string | undefined> => {
     if (activeSessionId) {
@@ -119,36 +133,57 @@ export function ChatbotPage() {
       <ErrorBoundary>
         <div className="flex gap-4 h-[calc(100vh-260px)] min-h-[500px]">
           {/* Session Sidebar */}
-          {sessions && sessions.length > 0 && (
-            <Card className="w-64 shrink-0 flex flex-col overflow-hidden">
-              <div className="p-3 border-b">
-                <h3 className="text-sm font-semibold">Conversations</h3>
-              </div>
-              <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                {sessions.map((session) => (
+          <Card className="w-64 shrink-0 flex flex-col overflow-hidden">
+            <div className="p-3 border-b bg-muted/30">
+              <h3 className="text-sm font-semibold">Conversations</h3>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2 space-y-1">
+              {isLoadingSessions ? (
+                <div className="flex flex-col gap-2 p-2">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="h-9 w-full bg-muted animate-pulse rounded" />
+                  ))}
+                </div>
+              ) : sessions && sessions.length > 0 ? (
+                sessions.map((session) => (
                   <button
                     key={session.id}
                     onClick={() => setCurrentSessionId(session.id)}
                     className={cn(
-                      'flex items-center gap-2 w-full rounded-md px-3 py-2 text-left text-sm transition-colors',
+                      'flex items-center gap-2 w-full rounded-md px-3 py-2 text-left text-sm transition-all duration-200',
                       session.id === activeSessionId
-                        ? 'bg-primary/10 text-primary font-medium'
-                        : 'hover:bg-muted text-muted-foreground'
+                        ? 'bg-primary/10 text-primary font-medium border-l-2 border-primary'
+                        : 'hover:bg-muted/50 text-muted-foreground'
                     )}
                   >
                     <MessageSquare className="h-4 w-4 shrink-0" />
                     <span className="truncate">{session.title || 'New Chat'}</span>
                   </button>
-                ))}
-              </div>
-            </Card>
-          )}
+                ))
+              ) : (
+                <div className="p-4 text-center">
+                  <p className="text-xs text-muted-foreground">No conversations yet.</p>
+                </div>
+              )}
+            </div>
+          </Card>
 
           {/* Chat Panel */}
-          <Card className="flex flex-1 flex-col overflow-hidden">
+          <Card className="flex flex-1 flex-col overflow-hidden border-primary/10">
           {/* Messages */}
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {messages.length === 0 && !sendMutation.isPending && (
+            {isLoadingMessages ? (
+              <div className="flex h-full items-center justify-center">
+                <div className="flex flex-col items-center gap-2">
+                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                  <p className="text-xs text-muted-foreground font-medium">Loading conversation...</p>
+                </div>
+              </div>
+            ) : isMessagesError ? (
+              <div className="flex h-full items-center justify-center">
+                <p className="text-sm text-destructive">Failed to load messages. Please try again.</p>
+              </div>
+            ) : messages.length === 0 && !sendMutation.isPending ? (
               <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
                 <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
                   <Sparkles className="h-8 w-8 text-primary" />
@@ -161,9 +196,7 @@ export function ChatbotPage() {
                   {suggestedPrompts.map((prompt) => (
                     <button
                       key={prompt}
-                      onClick={() => {
-                        setInput(prompt);
-                      }}
+                      onClick={() => setInput(prompt)}
                       className="rounded-full border px-3 py-1.5 text-xs hover:bg-muted transition-colors"
                     >
                       {prompt}
@@ -171,13 +204,12 @@ export function ChatbotPage() {
                   ))}
                 </div>
               </div>
-            )}
-
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={cn('flex gap-3', msg.role === 'user' ? 'justify-end' : 'justify-start')}
-              >
+            ) :
+              messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={cn('flex gap-3 animate-in fade-in slide-in-from-bottom-2 duration-300', msg.role === 'user' ? 'justify-end' : 'justify-start')}
+                >
                 {msg.role === 'assistant' && (
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
                     <Bot className="h-4 w-4 text-primary" />
@@ -185,13 +217,24 @@ export function ChatbotPage() {
                 )}
                 <div
                   className={cn(
-                    'max-w-[70%] rounded-lg px-4 py-2.5 text-sm',
+                    'rounded-lg px-4 py-2.5 text-sm',
                     msg.role === 'user'
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-muted'
+                      ? 'bg-primary text-primary-foreground max-w-[70%]'
+                      : 'bg-muted max-w-[85%]'
                   )}
                 >
-                  {msg.content}
+                  {msg.role === 'assistant' ? (
+                    <MarkdownRenderer content={msg.content} />
+                  ) : (
+                    msg.content
+                  )}
+                  {msg.role === 'assistant' && (
+                    <MessageFeedback 
+                      messageId={msg.id} 
+                      existingRating={msg.feedbackRating}
+                      existingComment={msg.feedbackComment}
+                    />
+                  )}
                 </div>
                 {msg.role === 'user' && (
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">

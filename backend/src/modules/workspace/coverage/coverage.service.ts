@@ -2,14 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
-import { JiraTicket } from '../jira/entities/jira-ticket.entity';
-import { TestCase } from '../generator/entities/test-case.entity';
+import { JiraTicket } from '../../pipeline/jira/entities/jira-ticket.entity';
+import { TestCase } from '../../pipeline/generator/entities/test-case.entity';
 import { TicketCoverage } from './entities/ticket-coverage.entity';
 import { ModuleCoverage } from './entities/module-coverage.entity';
-import { LlmService } from '../llm/llm.service';
-import { LlmActionType } from '../llm/entities/token-usage.entity';
-import { SettingsService } from '../settings/settings.service';
-import type { LlmConfig } from '../config/llm.config';
+import { LlmService } from '../../platform/llm/llm.service';
+import { LlmActionType } from '../../platform/llm/entities/token-usage.entity';
+import { SettingsService } from '../../platform/settings/settings.service';
+import type { LlmConfig } from '../../../config/llm.config';
 import { z } from 'zod';
 
 const GapAnalysisSchema = z.object({

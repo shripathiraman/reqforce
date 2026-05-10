@@ -1,7 +1,7 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { User, UserRole, UserStatus } from '../users/entities/user.entity';
-import { AuditActionType, AuditEntityType } from '../audit/entities/audit-log.entity';
+import { AuditActionType, AuditEntityType } from '../../../infrastructure/audit/entities/audit-log.entity';
 
 describe('AuthService login audit logging', () => {
   const usersService = {

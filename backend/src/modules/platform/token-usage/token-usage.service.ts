@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder } from 'typeorm';
 import { TokenUsage, LlmActionType, LlmProvider, LlmCallStatus } from '../llm/entities/token-usage.entity';
-import { User } from '../users/entities/user.entity';
+import { User } from '../../../modules/identity/users/entities/user.entity';
 import {
   TokenUsageDto,
   TokenUsageSummaryDto,

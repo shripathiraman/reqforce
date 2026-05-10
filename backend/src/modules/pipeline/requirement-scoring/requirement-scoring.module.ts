@@ -6,11 +6,11 @@ import { RequirementScoringController } from './requirement-scoring.controller';
 import { ScoringWorkerProcessor } from './requirement-scoring-worker.processor';
 import { ScoringCacheService } from './scoring-cache.service';
 import { JiraTicket } from '../jira/entities/jira-ticket.entity';
-import { LlmModule } from '../llm/llm.module';
+import { LlmModule } from '../../platform/llm/llm.module';
 import { GeneratorModule } from '../generator/generator.module';
-import { TemplatesModule } from '../templates/templates.module';
-import { ProjectConfigModule } from '../project-config/project-config.module';
-import { NotificationsModule } from '../notifications/notifications.module';
+import { TemplatesModule } from '../../workspace/templates/templates.module';
+import { ProjectConfigModule } from '../../platform/project-config/project-config.module';
+import { NotificationsModule } from '../../platform/notifications/notifications.module';
 
 @Module({
   imports: [

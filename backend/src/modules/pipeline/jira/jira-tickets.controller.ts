@@ -1,8 +1,8 @@
 import { Controller, Get, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { AuditInterceptor } from '../audit/audit.interceptor';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { AuditInterceptor } from '../../../infrastructure/audit/audit.interceptor';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { JiraService } from './jira.service';
 import { JiraTicketStatsResponseDto } from './dto/jira-response.dto';
 

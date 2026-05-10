@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JiraTicket } from '../../jira/entities/jira-ticket.entity';
-import { LangfuseService } from '../../langfuse/langfuse.service';
+import { LangfuseService } from '../../../../infrastructure/langfuse/langfuse.service';
 import type { RequirementState } from '../requirement-state.interface';
 
 @Injectable()

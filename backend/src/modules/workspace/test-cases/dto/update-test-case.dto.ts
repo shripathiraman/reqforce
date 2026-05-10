@@ -9,7 +9,7 @@ import {
 } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { TestCasePriority } from '../../generator/entities/test-case.entity';
+import { TestCasePriority } from '../../../pipeline/generator/entities/test-case.entity';
 
 /**
  * Update Test Step DTO (nested)

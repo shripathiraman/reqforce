@@ -16,6 +16,16 @@ export interface ChatMessage {
   sources?: ChatSource[];
   tokenCost?: number;
   confidence?: number;
+
+  // Feedback fields
+  feedbackRating?: 'positive' | 'negative' | null;
+  feedbackComment?: string | null;
+}
+
+export interface SubmitFeedbackPayload {
+  messageId: string;
+  rating: 'positive' | 'negative';
+  comment?: string;
 }
 
 export interface ChatSource {

@@ -5,7 +5,7 @@ import {
   LLMOptions,
   LLMResponse,
   ModelInfo,
-} from '../../common/interfaces/llm-provider.interface';
+} from '../../../../common/interfaces/llm-provider.interface';
 
 // Google AI Studio exposes an OpenAI-compatible endpoint — no extra package needed.
 const GOOGLE_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/';

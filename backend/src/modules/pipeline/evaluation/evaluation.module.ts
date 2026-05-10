@@ -12,8 +12,8 @@ import { EvaluationWorkerProcessor } from './evaluation-worker.processor';
 import { EvaluationSidecarClient } from './evaluation-sidecar.client';
 import { EvaluationRun } from './entities/evaluation-run.entity';
 import { EvaluationResultEntity } from './entities/evaluation-result.entity';
-import { LlmModule } from '../llm/llm.module';
-import { TestCasesModule } from '../test-cases/test-cases.module';
+import { LlmModule } from '../../platform/llm/llm.module';
+import { TestCasesModule } from '../../workspace/test-cases/test-cases.module';
 
 @Module({
   imports: [

@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import * as crypto from 'crypto';
-import { LLMResponse } from '../common/interfaces/llm-provider.interface';
+import { LLMResponse } from '../../../common/interfaces/llm-provider.interface';
 
 @Injectable()
 export class LlmCacheService {

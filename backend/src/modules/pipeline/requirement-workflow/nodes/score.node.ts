@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { RequirementScoringService } from '../../requirement-scoring/requirement-scoring.service';
-import { LangfuseService } from '../../langfuse/langfuse.service';
+import { LangfuseService } from '../../../../infrastructure/langfuse/langfuse.service';
 import type { RequirementState, WorkflowAction } from '../requirement-state.interface';
 
 @Injectable()

@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EvaluationService } from '../../evaluation/evaluation.service';
 import { TestCase } from '../../generator/entities/test-case.entity';
-import { LangfuseService } from '../../langfuse/langfuse.service';
+import { LangfuseService } from '../../../../infrastructure/langfuse/langfuse.service';
 import type { RequirementState } from '../requirement-state.interface';
 
 @Injectable()

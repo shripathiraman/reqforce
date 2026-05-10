@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { HitlReview, HitlStatus } from '../../hitl/entities/hitl-review.entity';
-import { NotificationsService } from '../../notifications/notifications.service';
-import { NotificationType } from '../../notifications/entities/notification.entity';
-import { UsersService } from '../../users/users.service';
-import { UserRole } from '../../users/entities/user.entity';
-import { LangfuseService } from '../../langfuse/langfuse.service';
+import { HitlReview, HitlStatus } from '../../../workspace/hitl/entities/hitl-review.entity';
+import { NotificationsService } from '../../../platform/notifications/notifications.service';
+import { NotificationType } from '../../../platform/notifications/entities/notification.entity';
+import { UsersService } from '../../../identity/users/users.service';
+import { UserRole } from '../../../identity/users/entities/user.entity';
+import { LangfuseService } from '../../../../infrastructure/langfuse/langfuse.service';
 import type { RequirementState } from '../requirement-state.interface';
 
 @Injectable()

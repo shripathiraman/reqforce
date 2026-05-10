@@ -6,14 +6,14 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
-import { TestCase, TestCaseStatus, TestCasePriority } from '../generator/entities/test-case.entity';
-import { TestStep } from '../generator/entities/test-step.entity';
+import { TestCase, TestCaseStatus, TestCasePriority } from '../../pipeline/generator/entities/test-case.entity';
+import { TestStep } from '../../pipeline/generator/entities/test-step.entity';
 import { TestCaseFilterDto } from './dto/test-case-filter.dto';
 import { UpdateTestCaseDto } from './dto/update-test-case.dto';
 import { RejectTestCaseDto } from './dto/reject-test-case.dto';
 import { BulkActionDto, BulkActionType } from './dto/bulk-action.dto';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/entities/notification.entity';
+import { NotificationsService } from '../../platform/notifications/notifications.service';
+import { NotificationType } from '../../platform/notifications/entities/notification.entity';
 
 /**
  * Test Cases Service

@@ -1,7 +1,7 @@
 import { IsOptional, IsString, IsEnum, IsInt, Min, Max, IsArray } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { TestCaseType, TestCasePriority, TestCaseStatus } from '../../generator/entities/test-case.entity';
+import { TestCaseType, TestCasePriority, TestCaseStatus } from '../../../pipeline/generator/entities/test-case.entity';
 
 /**
  * Test Case Filter DTO

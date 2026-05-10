@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { BaseNotificationChannel } from './base-notification.channel';
-import { NotificationPayload } from '../../common/interfaces/notification-channel.interface';
+import { NotificationPayload } from '../../../../common/interfaces/notification-channel.interface';
 import { Notification, NotificationType } from '../entities/notification.entity';
 
 /**

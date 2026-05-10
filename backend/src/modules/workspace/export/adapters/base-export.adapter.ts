@@ -3,7 +3,7 @@ import {
   ExportData,
   ExportResult,
   ExportOptions,
-} from '../../common/interfaces/export-adapter.interface';
+} from '../../../../common/interfaces/export-adapter.interface';
 
 /**
  * Base Export Adapter

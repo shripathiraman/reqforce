@@ -13,8 +13,8 @@ import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { User, UserRole, UserStatus } from '../users/entities/user.entity';
-import { AuditService } from '../audit/audit.service';
-import { AuditActionType, AuditEntityType } from '../audit/entities/audit-log.entity';
+import { AuditService } from '../../../infrastructure/audit/audit.service';
+import { AuditActionType, AuditEntityType } from '../../../infrastructure/audit/entities/audit-log.entity';
 
 interface LoginAuditContext {
   ipAddress?: string;

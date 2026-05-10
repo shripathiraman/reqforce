@@ -16,9 +16,9 @@ import {
   UpdateMyJiraTokenDto,
   UpdateMyLlmKeysDto,
 } from './dto';
-import { AuditService } from '../audit/audit.service';
-import { AuditActionType, AuditEntityType } from '../audit/entities/audit-log.entity';
-import { SettingsService } from '../settings/settings.service';
+import { AuditService } from '../../../infrastructure/audit/audit.service';
+import { AuditActionType, AuditEntityType } from '../../../infrastructure/audit/entities/audit-log.entity';
+import { SettingsService } from '../../../modules/platform/settings/settings.service';
 
 @Injectable()
 export class ProfileService {

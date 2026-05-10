@@ -12,19 +12,19 @@ import {
   ILLMProvider,
   LLMOptions,
   LLMResponse,
-} from '../common/interfaces/llm-provider.interface';
+} from '../../../common/interfaces/llm-provider.interface';
 import {
   LlmProvider,
   LlmActionType,
   LlmCallStatus,
   RelatedEntityType,
 } from './entities/token-usage.entity';
-import { User } from '../users/entities/user.entity';
+import { User } from '../../../modules/identity/users/entities/user.entity';
 import { ZodSchema } from 'zod';
 import { SettingsService } from '../settings/settings.service';
 import { Inject, forwardRef } from '@nestjs/common';
 import { LlmCacheService } from './llm-cache.service';
-import { LangfuseService } from '../langfuse/langfuse.service';
+import { LangfuseService } from '../../../infrastructure/langfuse/langfuse.service';
 
 /**
  * Simple concurrency limiter to prevent flooding LLM providers.

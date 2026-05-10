@@ -8,7 +8,7 @@ import {
   Unique,
   Check,
 } from 'typeorm';
-import { ScoringRule } from '../../templates/entities/template.entity';
+import { ScoringRule } from '../../../workspace/templates/entities/template.entity';
 
 export interface StrategyMapping {
   [scoreRange: string]: 'MAJOR_REVISION' | 'QUICK_FIX' | 'READY';

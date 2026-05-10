@@ -5,7 +5,7 @@ import {
   LLMResponse,
   ModelInfo,
   ParsedResponse,
-} from '../../common/interfaces/llm-provider.interface';
+} from '../../../../common/interfaces/llm-provider.interface';
 import { ZodSchema, ZodError } from 'zod';
 
 /**

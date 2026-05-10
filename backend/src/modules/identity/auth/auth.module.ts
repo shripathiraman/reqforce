@@ -7,7 +7,7 @@ import { AuthService } from './auth.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { LocalStrategy } from './strategies/local.strategy';
 import { UsersModule } from '../users/users.module';
-import { AuditModule } from '../audit/audit.module';
+import { AuditModule } from '../../../infrastructure/audit/audit.module';
 
 @Module({
   imports: [

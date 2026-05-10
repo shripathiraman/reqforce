@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Template, ScoringRule } from './entities/template.entity';
-import { ProjectScoringConfig } from '../project-config/entities/project-scoring-config.entity';
+import { ProjectScoringConfig } from '../../platform/project-config/entities/project-scoring-config.entity';
 
 export interface EffectiveConfig {
   projectId: string;

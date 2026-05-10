@@ -5,10 +5,10 @@ import { StateGraph, END, START } from '@langchain/langgraph';
 import { v4 as uuid } from 'uuid';
 
 import { RequirementWorkflowState, WorkflowNode, WorkflowStatus } from './entities/workflow-state.entity';
-import { HitlReview, HitlDecision, HitlStatus } from '../hitl/entities/hitl-review.entity';
-import { LangfuseService } from '../langfuse/langfuse.service';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/entities/notification.entity';
+import { HitlReview, HitlDecision, HitlStatus } from '../../workspace/hitl/entities/hitl-review.entity';
+import { LangfuseService } from '../../../infrastructure/langfuse/langfuse.service';
+import { NotificationsService } from '../../platform/notifications/notifications.service';
+import { NotificationType } from '../../platform/notifications/entities/notification.entity';
 
 import { ExtractNode } from './nodes/extract.node';
 import { ParseNode } from './nodes/parse.node';

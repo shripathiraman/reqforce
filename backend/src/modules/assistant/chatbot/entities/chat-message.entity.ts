@@ -53,6 +53,18 @@ export class ChatMessage {
   @Column({ type: 'int', default: 0, name: 'tokens_used' })
   tokensUsed!: number;
 
+  @Column({ type: 'varchar', length: 20, nullable: true, name: 'feedback_rating' })
+  feedbackRating!: 'positive' | 'negative' | null;
+
+  @Column({ type: 'text', nullable: true, name: 'feedback_comment' })
+  feedbackComment!: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true, name: 'feedback_given_at' })
+  feedbackGivenAt!: Date | null;
+
+  @Column({ type: 'uuid', name: 'tenant_id', default: '00000000-0000-0000-0000-000000000001' })
+  tenantId!: string;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 }

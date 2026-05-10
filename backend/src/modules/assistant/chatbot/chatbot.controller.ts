@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Body,
   Param,
@@ -20,9 +21,10 @@ import {
 } from '@nestjs/swagger';
 import { ChatbotService } from './chatbot.service';
 import { SendMessageDto, CreateSessionDto } from './dto/chat-message.dto';
+import { FeedbackDto } from './dto/feedback.dto';
 import { ChatSessionResponseDto, ChatMessageResponseDto, ChatAssistantResponseDto } from './dto/chatbot-response.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 
 /**
  * Chatbot Controller
@@ -127,5 +129,24 @@ export class ChatbotController {
     @CurrentUser('sub') userId: string,
   ) {
     await this.chatbotService.deleteSession(id, userId);
+  }
+
+  /**
+   * PATCH /api/v1/chatbot/messages/:messageId/feedback — Submit feedback
+   */
+  @Patch('messages/:messageId/feedback')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Submit feedback for a message', description: 'Allows users to rate an AI response as positive or negative with an optional comment.' })
+  @ApiParam({ name: 'messageId', type: String, format: 'uuid', description: 'Chat message UUID' })
+  @ApiBody({ type: FeedbackDto })
+  @ApiResponse({ status: 200, description: 'Feedback submitted successfully', type: ChatMessageResponseDto })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({ status: 404, description: 'Message not found' })
+  async submitFeedback(
+    @Param('messageId', ParseUUIDPipe) messageId: string,
+    @Body() dto: FeedbackDto,
+    @CurrentUser('sub') userId: string,
+  ) {
+    return this.chatbotService.submitFeedback(messageId, userId, dto.rating, dto.comment);
   }
 }

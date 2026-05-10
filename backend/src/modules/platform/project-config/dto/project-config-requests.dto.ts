@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsUUID, IsArray, IsInt, Min, Max, IsOptional } from 'class-validator';
-import { ScoringRule } from '../../templates/entities/template.entity';
+import { ScoringRule } from '../../../workspace/templates/entities/template.entity';
 
 export class RollbackConfigDto {
   @ApiProperty({

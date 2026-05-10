@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { TestCaseType, TestCasePriority, TestCaseStatus } from '../../generator/entities/test-case.entity';
+import { TestCaseType, TestCasePriority, TestCaseStatus } from '../../../pipeline/generator/entities/test-case.entity';
 
 export class TestStepResponseDto {
   @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })

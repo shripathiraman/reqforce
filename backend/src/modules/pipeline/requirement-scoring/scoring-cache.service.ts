@@ -2,9 +2,9 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { OnEvent } from '@nestjs/event-emitter';
-import { Template } from '../templates/entities/template.entity';
-import { ProjectScoringConfig } from '../project-config/entities/project-scoring-config.entity';
-import { TemplateInheritanceService, EffectiveConfig } from '../templates/template-inheritance.service';
+import { Template } from '../../workspace/templates/entities/template.entity';
+import { ProjectScoringConfig } from '../../platform/project-config/entities/project-scoring-config.entity';
+import { TemplateInheritanceService, EffectiveConfig } from '../../workspace/templates/template-inheritance.service';
 
 @Injectable()
 export class ScoringCacheService implements OnModuleInit {

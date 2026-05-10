@@ -4,7 +4,7 @@ import {
   MCPTool,
   MCPToolCall,
   MCPToolResult,
-} from '../../common/interfaces/mcp-provider.interface';
+} from '../../../../common/interfaces/mcp-provider.interface';
 
 /**
  * Confluence MCP Adapter (Stage 2 — Stub)

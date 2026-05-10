@@ -24,12 +24,12 @@ import {
   ApiBody,
   ApiHeader,
 } from '@nestjs/swagger';
-import { Public } from '../common/decorators/public.decorator';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { AuditInterceptor } from '../audit/audit.interceptor';
+import { Public } from '../../../common/decorators/public.decorator';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { AuditInterceptor } from '../../../infrastructure/audit/audit.interceptor';
 import { JiraService } from './jira.service';
 import { RegisterWebhookDto, UpdateWebhookDto } from './dto/webhook.dto';
 import { JiraWebhookResponseDto, WebhookReceiveResponseDto } from './dto/jira-response.dto';

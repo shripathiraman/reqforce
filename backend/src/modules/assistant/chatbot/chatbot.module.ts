@@ -8,8 +8,8 @@ import { JiraMcpAdapter } from './mcp/jira-mcp.adapter';
 import { ConfluenceMcpAdapter } from './mcp/confluence-mcp.adapter';
 import { ChatSession } from './entities/chat-session.entity';
 import { ChatMessage } from './entities/chat-message.entity';
-import { LlmModule } from '../llm/llm.module';
-import { JiraModule } from '../jira/jira.module';
+import { LlmModule } from '../../platform/llm/llm.module';
+import { JiraModule } from '../../pipeline/jira/jira.module';
 
 @Module({
   imports: [

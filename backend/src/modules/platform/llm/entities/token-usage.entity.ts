@@ -6,7 +6,7 @@ import {
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
-import { User } from '../../users/entities/user.entity';
+import { User } from '../../../../modules/identity/users/entities/user.entity';
 
 /**
  * Token Usage Entity

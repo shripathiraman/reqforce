@@ -5,7 +5,7 @@ import { Repository } from 'typeorm';
 import { JiraProject } from './entities/jira-project.entity';
 import { JiraService } from './jira.service';
 import { JiraSyncService } from './jira-sync.service';
-import { UsersService } from '../users/users.service';
+import { UsersService } from '../../identity/users/users.service';
 
 /**
  * Jira Poller Service

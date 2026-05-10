@@ -131,6 +131,7 @@ services:
       EVAL_SERVICE_URL: http://eval-service:8100
       # Jira
       JIRA_POLL_INTERVAL_MS: 120000
+      DB_SYNCHRONIZE: "true"
     depends_on:
       postgres:
         condition: service_healthy

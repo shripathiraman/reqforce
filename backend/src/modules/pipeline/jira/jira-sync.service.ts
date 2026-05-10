@@ -6,11 +6,11 @@ import { JiraProject } from './entities/jira-project.entity';
 import { JiraTicket, JiraTicketStatus } from './entities/jira-ticket.entity';
 import { UpdateJiraSyncConfigDto } from './dto/update-jira-sync-config.dto';
 import { JiraDedupService } from './jira-dedup.service';
-import { UsersService } from '../users/users.service';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/entities/notification.entity';
+import { UsersService } from '../../identity/users/users.service';
+import { NotificationsService } from '../../platform/notifications/notifications.service';
+import { NotificationType } from '../../platform/notifications/entities/notification.entity';
 import { RequirementScoringService } from '../requirement-scoring/requirement-scoring.service';
-import { SettingsService } from '../settings/settings.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 import { ProjectConfigResponseDto } from './dto/project-config.dto';
 import { FieldAssignmentDto } from './dto/update-jira-sync-config.dto';
 import {

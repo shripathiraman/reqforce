@@ -8,9 +8,9 @@ import {
 } from '@nestjs/swagger';
 import { Response as ExpressResponse } from 'express';
 import { TokenUsageService } from './token-usage.service';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
 import {
   TokenUsageQueryDto,
   PaginatedTokenUsageResponseDto,

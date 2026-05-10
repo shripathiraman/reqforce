@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { UseMutationResult } from '@tanstack/react-query';
 import { chatbotService } from '@/services';
 import { queryKeys } from '@/config/query-keys.config';
-import type { ChatMessage, ChatSession, SendChatMessagePayload } from '@/types/chatbot.types';
+import type { ChatMessage, ChatSession, SendChatMessagePayload, SubmitFeedbackPayload } from '@/types/chatbot.types';
 
 /**
  * Hook for creating a chat session
@@ -46,6 +46,29 @@ export const useDeleteChatSession = (): UseMutationResult<void, Error, string> =
     onSuccess: (_, sessionId) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.chatbot.all });
       queryClient.removeQueries({ queryKey: queryKeys.chatbot.history(sessionId) });
+    },
+  });
+};
+
+/**
+ * Hook for submitting message feedback
+ */
+export const useSubmitFeedback = (): UseMutationResult<ChatMessage, Error, SubmitFeedbackPayload> => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: SubmitFeedbackPayload) => chatbotService.submitFeedback(payload),
+    onSuccess: (updatedMessage) => {
+      // Update the specific message in the cache
+      queryClient.setQueryData(
+        queryKeys.chatbot.history(updatedMessage.sessionId),
+        (oldMessages: ChatMessage[] | undefined) => {
+          if (!oldMessages) return oldMessages;
+          return oldMessages.map((msg) =>
+            msg.id === updatedMessage.id ? updatedMessage : msg,
+          );
+        },
+      );
     },
   });
 };

@@ -133,6 +133,7 @@ export const endpoints = {
     sessions: '/chatbot/sessions',
     sessionDetail: (id: string) => `/chatbot/sessions/${id}`,
     messages: (id: string) => `/chatbot/sessions/${id}/messages`,
+    feedback: (messageId: string) => `/chatbot/messages/${messageId}/feedback`,
   },
 
   // Settings & Configuration

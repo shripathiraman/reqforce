@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
-import { AppConfig } from '../config/entities/app-config.entity';
+import { AppConfig } from '../../../config/entities/app-config.entity';
 import { TokenTrackerService } from '../llm/token-tracker.service';
 import { LLM_FACTORY_DEFAULTS } from './llm-defaults.constants';
 

@@ -17,9 +17,9 @@ import {
   ApiParam,
   ApiBody,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
 import { RequirementScoringService } from './requirement-scoring.service';
 import { ScoreTicketResponseDto } from './dto/score-response.dto';
 import { SimulateScoreDto, BatchScoreDto } from './dto/requirement-scoring-requests.dto';

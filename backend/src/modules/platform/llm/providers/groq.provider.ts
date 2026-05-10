@@ -6,7 +6,7 @@ import {
   LLMOptions,
   LLMResponse,
   ModelInfo,
-} from '../../common/interfaces/llm-provider.interface';
+} from '../../../../common/interfaces/llm-provider.interface';
 
 /**
  * Groq LLM Provider

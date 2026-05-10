@@ -29,9 +29,9 @@ import {
   UserProfileResponseDto,
   ForgotPasswordResponseDto,
 } from './dto/auth-response.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { Public } from '../common/decorators/public.decorator';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { Public } from '../../../common/decorators/public.decorator';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { Request } from 'express';
 
 /**

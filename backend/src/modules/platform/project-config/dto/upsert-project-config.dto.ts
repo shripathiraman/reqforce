@@ -11,7 +11,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
-import { ScoringRuleDto } from '../../templates/dto/create-template.dto';
+import { ScoringRuleDto } from '../../../workspace/templates/dto/create-template.dto';
 
 export class UpsertProjectConfigDto {
   @ApiProperty({ example: 'template-uuid', description: 'ID of the template to inherit from' })

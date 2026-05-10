@@ -5,7 +5,7 @@ import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
 import { Inject, forwardRef } from '@nestjs/common';
-import type { BudgetSettings } from '../common/interfaces/budget-settings.interface';
+import type { BudgetSettings } from '../../../common/interfaces/budget-settings.interface';
 
 /**
  * Budget Manager Service

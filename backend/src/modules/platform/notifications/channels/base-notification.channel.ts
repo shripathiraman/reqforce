@@ -1,4 +1,4 @@
-import { INotificationChannel, NotificationPayload } from '../../common/interfaces/notification-channel.interface';
+import { INotificationChannel, NotificationPayload } from '../../../../common/interfaces/notification-channel.interface';
 
 /**
  * Base Notification Channel

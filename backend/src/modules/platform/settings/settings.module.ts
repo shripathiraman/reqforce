@@ -2,7 +2,7 @@ import { Module, Global, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SettingsService } from './settings.service';
 import { SettingsController } from './settings.controller';
-import { AppConfig } from '../config/entities/app-config.entity';
+import { AppConfig } from '../../../config/entities/app-config.entity';
 import { LlmModule } from '../llm/llm.module';
 
 @Global()

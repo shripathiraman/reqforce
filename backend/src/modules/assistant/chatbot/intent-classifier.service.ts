@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { LlmService, LlmCallOptions } from '../llm/llm.service';
-import { LlmActionType } from '../llm/entities/token-usage.entity';
-import { SettingsService } from '../settings/settings.service';
-import type { LlmConfig } from '../config/llm.config';
+import { LlmService, LlmCallOptions } from '../../platform/llm/llm.service';
+import { LlmActionType } from '../../platform/llm/entities/token-usage.entity';
+import { SettingsService } from '../../platform/settings/settings.service';
+import type { LlmConfig } from '../../../config/llm.config';
 import { ChatIntent } from './entities/chat-message.entity';
 
 /**

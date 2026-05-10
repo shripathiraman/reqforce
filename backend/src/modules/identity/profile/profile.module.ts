@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProfileController } from './profile.controller';
 import { ProfileService } from './profile.service';
 import { User } from '../users/entities/user.entity';
-import { AuditModule } from '../audit/audit.module';
+import { AuditModule } from '../../../infrastructure/audit/audit.module';
 
 @Module({
   imports: [TypeOrmModule.forFeature([User]), AuditModule],

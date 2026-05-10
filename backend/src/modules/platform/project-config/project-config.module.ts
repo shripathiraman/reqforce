@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ProjectScoringConfig } from './entities/project-scoring-config.entity';
 import { ScoringConfigVersion } from './entities/scoring-config-version.entity';
-import { JiraTicket } from '../jira/entities/jira-ticket.entity';
+import { JiraTicket } from '../../pipeline/jira/entities/jira-ticket.entity';
 import { ProjectConfigService } from './project-config.service';
 import { ProjectConfigController } from './project-config.controller';
 import { ConfigVersioningService } from './config-versioning.service';

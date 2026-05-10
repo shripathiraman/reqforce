@@ -22,13 +22,13 @@ import { AddProjectDto } from './dto/add-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { TicketFilterDto } from './dto/ticket-filter.dto';
 import { RegisterWebhookDto, UpdateWebhookDto } from './dto/webhook.dto';
-import { UsersService } from '../users/users.service';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/entities/notification.entity';
+import { UsersService } from '../../identity/users/users.service';
+import { NotificationsService } from '../../platform/notifications/notifications.service';
+import { NotificationType } from '../../platform/notifications/entities/notification.entity';
 import { GeneratorService } from '../generator/generator.service';
 import { RequirementScoringService } from '../requirement-scoring/requirement-scoring.service';
 import { getRequirementScoreLabel } from './entities/jira-ticket.entity';
-import { SettingsService } from '../settings/settings.service';
+import { SettingsService } from '../../platform/settings/settings.service';
 
 @Injectable()
 export class JiraService {

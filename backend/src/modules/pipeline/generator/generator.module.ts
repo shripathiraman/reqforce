@@ -9,9 +9,9 @@ import { TestCase } from './entities/test-case.entity';
 import { TestStep } from './entities/test-step.entity';
 import { GenerationJob } from './entities/generation-job.entity';
 import { JiraTicket } from '../jira/entities/jira-ticket.entity';
-import { LlmModule } from '../llm/llm.module';
+import { LlmModule } from '../../platform/llm/llm.module';
 import { JiraModule } from '../jira/jira.module';
-import { AuditModule } from '../audit/audit.module';
+import { AuditModule } from '../../../infrastructure/audit/audit.module';
 import { ParserModule } from '../parser/parser.module';
 
 @Module({

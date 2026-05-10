@@ -10,10 +10,10 @@ import { ChatSession } from './entities/chat-session.entity';
 import { ChatMessage, ChatMessageRole, ChatIntent } from './entities/chat-message.entity';
 import { IntentClassifierService } from './intent-classifier.service';
 import { JiraMcpAdapter } from './mcp/jira-mcp.adapter';
-import { LlmService, LlmCallOptions } from '../llm/llm.service';
-import { LlmActionType, RelatedEntityType } from '../llm/entities/token-usage.entity';
-import { SettingsService } from '../settings/settings.service';
-import type { LlmConfig } from '../config/llm.config';
+import { LlmService, LlmCallOptions } from '../../platform/llm/llm.service';
+import { LlmActionType, RelatedEntityType } from '../../platform/llm/entities/token-usage.entity';
+import { SettingsService } from '../../platform/settings/settings.service';
+import type { LlmConfig } from '../../../config/llm.config';
 
 /**
  * Chatbot Service
@@ -99,6 +99,58 @@ If you used a tool, summarize the results in a user-friendly way.`;
     const session = await this.getSession(sessionId, userId);
     session.isActive = false;
     await this.sessionRepository.save(session);
+  }
+
+  async submitFeedback(
+    messageId: string,
+    userId: string,
+    rating: 'positive' | 'negative',
+    comment?: string,
+  ): Promise<ChatMessage> {
+    const message = await this.messageRepository.findOne({
+      where: { id: messageId },
+    });
+
+    if (!message) {
+      throw new NotFoundException('Chat message not found');
+    }
+
+    // Verify ownership via session
+    const session = await this.sessionRepository.findOne({
+      where: { id: message.sessionId, userId },
+    });
+
+    if (!session) {
+      throw new NotFoundException('Chat session not found');
+    }
+
+    message.feedbackRating = rating;
+    message.feedbackComment = comment || null;
+    message.feedbackGivenAt = new Date();
+
+    return this.messageRepository.save(message);
+  }
+
+  private async buildFeedbackContext(sessionId: string): Promise<string> {
+    // Query recent negative feedback for this session
+    const negativeMessages = await this.messageRepository.find({
+      where: { sessionId, feedbackRating: 'negative' as any },
+      order: { feedbackGivenAt: 'DESC' },
+      take: 3,
+    });
+
+    if (negativeMessages.length === 0) {
+      return '';
+    }
+
+    let feedbackContext = '\n\nIMPORTANT: Note the following feedback on your previous responses in this session:\n';
+    for (const msg of negativeMessages) {
+      feedbackContext += `- You previously said: "${msg.content.slice(0, 100)}..."\n`;
+      feedbackContext += `  User feedback: ${msg.feedbackComment || 'Disliked the response'}\n`;
+    }
+    feedbackContext += '\nPlease adjust your tone and content to avoid these issues.';
+
+    return feedbackContext;
   }
 
   // ─── Message Handling ──────────────────────────────────────
@@ -275,6 +327,10 @@ If you used a tool, summarize the results in a user-friendly way.`;
       contextPrompt = `Conversation History:\n${historyStr}\n\nCurrent Message: ${contextPrompt}`;
     }
 
+    // Append feedback context
+    const feedbackContext = await this.buildFeedbackContext(sessionId);
+    const systemPrompt = this.SYSTEM_PROMPT + feedbackContext;
+
     const callOptions: LlmCallOptions = {
       userId,
       userRole,
@@ -296,7 +352,7 @@ If you used a tool, summarize the results in a user-friendly way.`;
       {
         maxTokens: wf?.maxTokens ?? 2048,
         temperature: wf?.temperature ?? 0.5,
-        systemPrompt: this.SYSTEM_PROMPT,
+        systemPrompt: systemPrompt,
         timeoutMs: wf?.timeoutMs ?? 30000,
       },
       callOptions,

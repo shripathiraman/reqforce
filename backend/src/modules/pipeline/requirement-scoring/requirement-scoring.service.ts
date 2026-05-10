@@ -5,21 +5,21 @@ import { Queue } from 'bullmq';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { JiraTicket, JiraTicketStatus, getRequirementScoreLabel } from '../jira/entities/jira-ticket.entity';
-import { LlmService } from '../llm/llm.service';
-import { LlmActionType, RelatedEntityType } from '../llm/entities/token-usage.entity';
-import { SettingsService } from '../settings/settings.service';
-import type { LlmConfig } from '../config/llm.config';
+import { LlmService } from '../../platform/llm/llm.service';
+import { LlmActionType, RelatedEntityType } from '../../platform/llm/entities/token-usage.entity';
+import { SettingsService } from '../../platform/settings/settings.service';
+import type { LlmConfig } from '../../../config/llm.config';
 import { GeneratorService } from '../generator/generator.service';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/entities/notification.entity';
+import { NotificationsService } from '../../platform/notifications/notifications.service';
+import { NotificationType } from '../../platform/notifications/entities/notification.entity';
 import type { RequirementEvaluation, ScoreTicketResponseDto } from './dto/score-response.dto';
 import { runRuleEngine, type RuleEngineInput } from './requirement-scoring-rule-engine';
 import { ScoringCacheService } from './scoring-cache.service';
 import {
   runConfigurableRuleEngine,
   type ConfigurableRuleInput,
-} from '../templates/configurable-rule-engine';
-import { TemplateInheritanceService } from '../templates/template-inheritance.service';
+} from '../../workspace/templates/configurable-rule-engine';
+import { TemplateInheritanceService } from '../../workspace/templates/template-inheritance.service';
 
 // Stage 2 system prompt: LLM validates the rule engine score and adjusts contextually
 const HYBRID_VALIDATION_SYSTEM_PROMPT = `You are a Senior QA Analyst validating a requirement scoring system.
@@ -219,7 +219,7 @@ export class RequirementScoringService {
 
   private resolveTargetStatus(
     evaluation: { totalScore: number; totalPct: number },
-    projectConfig: import('../templates/template-inheritance.service').EffectiveConfig | null,
+    projectConfig: import('../../workspace/templates/template-inheritance.service').EffectiveConfig | null,
   ): JiraTicketStatus {
     if (projectConfig) {
       if (evaluation.totalScore > projectConfig.thresholdRefinement) return JiraTicketStatus.GENERATION_QUEUED;
@@ -332,7 +332,7 @@ export class RequirementScoringService {
    */
   private runConfigurableAsRuleResult(
     input: ConfigurableRuleInput,
-    rules: import('../templates/entities/template.entity').ScoringRule[],
+    rules: import('../../workspace/templates/entities/template.entity').ScoringRule[],
   ): ReturnType<typeof runRuleEngine> {
     const result = runConfigurableRuleEngine(rules, input);
 

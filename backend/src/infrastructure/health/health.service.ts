@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
-import { LlmService } from '../llm/llm.service';
+import { LlmService } from '../../modules/platform/llm/llm.service';
 
 /**
  * Health Service

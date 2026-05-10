@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Not, IsNull } from 'typeorm';
-import { JiraTicket } from '../jira/entities/jira-ticket.entity';
-import { ScoringRule } from '../templates/entities/template.entity';
+import { JiraTicket } from '../../pipeline/jira/entities/jira-ticket.entity';
+import { ScoringRule } from '../../workspace/templates/entities/template.entity';
 import {
   runConfigurableRuleEngine,
   ConfigurableRuleInput,
-} from '../templates/configurable-rule-engine';
+} from '../../workspace/templates/configurable-rule-engine';
 import { ConfigTestResultDto } from './dto/project-config-response.dto';
 
 @Injectable()

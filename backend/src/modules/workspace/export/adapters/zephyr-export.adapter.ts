@@ -4,7 +4,7 @@ import {
   ExportData,
   ExportResult,
   ExportOptions,
-} from '../../common/interfaces/export-adapter.interface';
+} from '../../../../common/interfaces/export-adapter.interface';
 import * as fs from 'fs';
 import * as path from 'path';
 

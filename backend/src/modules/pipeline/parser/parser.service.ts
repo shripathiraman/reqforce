@@ -5,15 +5,15 @@ import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { LlmService, LlmCallOptions } from '../llm/llm.service';
-import { LlmActionType } from '../llm/entities/token-usage.entity';
-import { SettingsService } from '../settings/settings.service';
-import type { LlmConfig } from '../config/llm.config';
+import { LlmService, LlmCallOptions } from '../../platform/llm/llm.service';
+import { LlmActionType } from '../../platform/llm/entities/token-usage.entity';
+import { SettingsService } from '../../platform/settings/settings.service';
+import type { LlmConfig } from '../../../config/llm.config';
 import { JiraService } from '../jira/jira.service';
 import { JiraSyncService } from '../jira/jira-sync.service';
 import { JiraTicket, JiraTicketStatus } from '../jira/entities/jira-ticket.entity';
-import { NotificationsService } from '../notifications/notifications.service';
-import { NotificationType } from '../notifications/entities/notification.entity';
+import { NotificationsService } from '../../platform/notifications/notifications.service';
+import { NotificationType } from '../../platform/notifications/entities/notification.entity';
 import { ParsedRequirementDto } from './dto/parsed-requirement.dto';
 import {
   PARSER_SYSTEM_PROMPT,

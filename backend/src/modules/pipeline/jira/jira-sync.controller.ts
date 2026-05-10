@@ -5,11 +5,11 @@ import { SyncJiraDto } from './dto/sync-jira.dto';
 import { ProjectConfigResponseDto, ProjectMetaResponseDto } from './dto/project-config.dto';
 import { UpdateJiraSyncConfigDto, FieldAssignmentDto } from './dto/update-jira-sync-config.dto';
 import { PromptPreviewDto } from './dto/jira-sync-requests.dto';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { RolesGuard } from '../common/guards/roles.guard';
-import { Roles } from '../common/decorators/roles.decorator';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { AuditInterceptor } from '../audit/audit.interceptor';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../../common/guards/roles.guard';
+import { Roles } from '../../../common/decorators/roles.decorator';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { AuditInterceptor } from '../../../infrastructure/audit/audit.interceptor';
 
 @ApiTags('jira-sync')
 @ApiBearerAuth('bearer')
