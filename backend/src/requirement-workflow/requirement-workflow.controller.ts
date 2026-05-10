@@ -10,23 +10,27 @@ import {
   HttpStatus,
   Request,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RequirementWorkflowService } from './requirement-workflow.service';
-import { IsString, IsUUID, IsOptional } from 'class-validator';
+import { IsString, IsUUID, IsOptional, IsEnum } from 'class-validator';
 
 class StartWorkflowDto {
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000', description: 'UUID of the Jira Ticket' })
   @IsUUID()
   jiraTicketId!: string;
 
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440001', description: 'UUID of the Project' })
   @IsUUID()
   projectId!: string;
 }
 
 class SubmitHitlDecisionDto {
-  @IsString()
+  @ApiProperty({ enum: ['approved', 'rejected', 'requested_changes'], description: 'Review decision' })
+  @IsEnum(['approved', 'rejected', 'requested_changes'])
   decision!: 'approved' | 'rejected' | 'requested_changes';
 
+  @ApiPropertyOptional({ description: 'Optional feedback reason' })
   @IsOptional()
   @IsString()
   reason?: string;
