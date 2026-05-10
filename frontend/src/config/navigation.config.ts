@@ -89,6 +89,7 @@ export const mainNavItems: NavItem[] = navSections.flatMap((s) => s.items);
 
 /** Route label map for breadcrumbs */
 export const routeLabels: Record<string, string> = {
+  '/apps': 'App Launcher',
   '/dashboard': 'Dashboard',
   '/jira-tickets': 'Jira Tickets',
   '/coverage': 'Coverage Intelligence',

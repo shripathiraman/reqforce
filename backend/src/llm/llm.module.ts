@@ -10,6 +10,7 @@ import { TokenTrackerService } from './token-tracker.service';
 import { BudgetManagerService } from './budget-manager.service';
 import { TokenUsage } from './entities/token-usage.entity';
 import { SettingsModule } from '../settings/settings.module';
+import { LangfuseModule } from '../langfuse/langfuse.module';
 import { forwardRef } from '@nestjs/common';
 import { User } from '../users/entities/user.entity';
 
@@ -26,6 +27,7 @@ import { User } from '../users/entities/user.entity';
     TypeOrmModule.forFeature([TokenUsage, User]),
     ConfigModule,
     forwardRef(() => SettingsModule),
+    LangfuseModule,
   ],
   providers: [
     // Inject the correct API key for OpenAI based on its role (primary or fallback)

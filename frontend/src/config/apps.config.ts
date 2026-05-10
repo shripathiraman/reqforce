@@ -1,0 +1,151 @@
+import type { LucideIcon } from 'lucide-react';
+import {
+  LayoutDashboard,
+  ShieldCheck,
+  Ticket,
+  ListOrdered,
+  ClipboardCheck,
+  FlaskConical,
+  Download,
+  MessageSquareMore,
+  Settings2,
+  Users,
+  Link2,
+  Brain,
+  Wallet,
+  Flag,
+  BarChart3,
+  Activity,
+} from 'lucide-react';
+import type { UserRole } from '@/providers/AuthProvider';
+
+export interface AppNavItem {
+  path: string;
+  label: string;
+  icon: LucideIcon;
+  allowedRoles?: UserRole[];
+}
+
+export interface AppDefinition {
+  id: string;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+  color: 'blue' | 'violet' | 'emerald' | 'amber' | 'slate' | 'rose';
+  /** Empty array = visible to all authenticated roles */
+  allowedRoles: UserRole[];
+  /** If set, tile opens this URL in a new tab instead of navigating */
+  href?: string;
+  /** Path prefixes used to detect which app is active from the URL */
+  matchPaths: string[];
+  navItems: AppNavItem[];
+}
+
+/** Find which app owns the current pathname (longest prefix wins) */
+export function getActiveApp(pathname: string): AppDefinition | undefined {
+  let best: AppDefinition | undefined;
+  let bestLen = -1;
+  for (const app of APPS) {
+    for (const m of app.matchPaths) {
+      if ((pathname === m || pathname.startsWith(m + '/')) && m.length > bestLen) {
+        best = app;
+        bestLen = m.length;
+      }
+    }
+  }
+  return best;
+}
+
+/** Returns the first nav item path accessible to the user's role, or the href for external apps */
+export function getAppEntryPath(app: AppDefinition, role: UserRole): string {
+  if (app.href) return app.href;
+  const first = app.navItems.find(
+    (item) => !item.allowedRoles || item.allowedRoles.includes(role),
+  );
+  return first?.path ?? '/apps';
+}
+
+export const APPS: AppDefinition[] = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    description: 'KPIs, analytics and coverage overview',
+    icon: LayoutDashboard,
+    color: 'blue',
+    allowedRoles: [],
+    matchPaths: ['/dashboard', '/coverage', '/admin/token-usage'],
+    navItems: [
+      { path: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+      { path: '/coverage', label: 'Coverage Intelligence', icon: ShieldCheck },
+      { path: '/admin/token-usage', label: 'Token Usage', icon: BarChart3, allowedRoles: ['admin'] },
+    ],
+  },
+  {
+    id: 'workspace',
+    label: 'Workspace',
+    description: 'Jira sync, HITL reviews and test generation pipeline',
+    icon: Ticket,
+    color: 'violet',
+    allowedRoles: [],
+    matchPaths: ['/jira-tickets', '/hitl', '/generation-queue', '/test-cases', '/exports'],
+    navItems: [
+      { path: '/jira-tickets', label: 'Jira Tickets', icon: Ticket },
+      { path: '/hitl', label: 'HITL Queue', icon: ClipboardCheck },
+      { path: '/generation-queue', label: 'Generation Queue', icon: ListOrdered },
+      { path: '/test-cases', label: 'Test Cases', icon: FlaskConical },
+      { path: '/exports', label: 'Exports', icon: Download },
+    ],
+  },
+  {
+    id: 'assistant',
+    label: 'AI Assistant',
+    description: 'Smart helper and AI-powered chatbot',
+    icon: MessageSquareMore,
+    color: 'emerald',
+    allowedRoles: [],
+    matchPaths: ['/chatbot'],
+    navItems: [
+      { path: '/chatbot', label: 'Smart Helper', icon: MessageSquareMore },
+    ],
+  },
+  {
+    id: 'audit',
+    label: 'Audit & Compliance',
+    description: 'Audit logs and compliance reporting',
+    icon: ShieldCheck,
+    color: 'amber',
+    allowedRoles: ['admin'],
+    matchPaths: ['/audit'],
+    navItems: [
+      { path: '/audit', label: 'Audit Logs', icon: ShieldCheck },
+    ],
+  },
+  {
+    id: 'admin',
+    label: 'Admin Console',
+    description: 'Users, JIRA, LLM and system configuration',
+    icon: Settings2,
+    color: 'slate',
+    allowedRoles: ['admin', 'qa_lead'],
+    matchPaths: ['/admin'],
+    navItems: [
+      { path: '/admin/jira', label: 'JIRA Config', icon: Link2, allowedRoles: ['admin', 'qa_lead'] },
+      { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain, allowedRoles: ['admin', 'qa_lead'] },
+      { path: '/admin/users', label: 'User Management', icon: Users, allowedRoles: ['admin'] },
+      { path: '/admin/budget', label: 'Budget', icon: Wallet, allowedRoles: ['admin'] },
+      { path: '/admin/flags', label: 'Feature Flags', icon: Flag, allowedRoles: ['admin'] },
+    ],
+  },
+  {
+    id: 'monitoring',
+    label: 'Monitoring',
+    description: 'LLM traces and observability via Langfuse',
+    icon: Activity,
+    color: 'rose',
+    allowedRoles: ['admin'],
+    matchPaths: ['/monitoring'],
+    navItems: [
+      { path: '/monitoring', label: 'Langfuse Dashboard', icon: Activity },
+    ],
+  },
+];

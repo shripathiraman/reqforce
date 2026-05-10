@@ -1,23 +1,24 @@
-import { navSections } from '@/config/navigation.config';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { getActiveApp } from '@/config/apps.config';
 import { SidebarItem } from './SidebarItem';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useSidebar } from '@/providers/SidebarProvider';
 import { useAuth } from '@/providers/AuthProvider';
 import { cn } from '@/utils/cn';
-import { PanelLeftClose, PanelLeft, LogOut } from 'lucide-react';
+import { PanelLeftClose, PanelLeft, LayoutGrid } from 'lucide-react';
 import { SystemStatus } from './SystemStatus';
 
 export function Sidebar() {
   const { collapsed, toggle } = useSidebar();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
 
-  const initials =
-    (user?.firstName?.charAt(0) ?? '') + (user?.lastName?.charAt(0) ?? '') || 'U';
-  const displayName = user
-    ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim()
-    : 'User';
-  const displayRole = user?.role?.replace('_', ' ') ?? '';
+  const activeApp = getActiveApp(location.pathname);
+  const navItems = activeApp?.navItems.filter(
+    (item) => !item.allowedRoles || item.allowedRoles.includes(user?.role ?? 'viewer'),
+  ) ?? [];
 
   return (
     <aside
@@ -63,6 +64,7 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-2 py-3">
+        {/* Expand button (collapsed state only) */}
         {collapsed && (
           <button
             onClick={toggle}
@@ -72,34 +74,53 @@ export function Sidebar() {
             <PanelLeft className="h-5 w-5" strokeWidth={2} />
           </button>
         )}
-        {navSections
-          .filter((section) => !section.adminOnly || user?.role === 'admin')
-          .map((section, idx) => (
-          <div key={section.id}>
-            {section.adminOnly ? (
-              <div className="mx-3 my-2 border-t border-border" />
-            ) : (
-              idx > 0 && <Separator className="my-2" />
-            )}
+
+        {/* App launcher link */}
+        {collapsed ? (
+          <Tooltip delayDuration={0}>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => navigate('/apps')}
+                className="mb-2 flex w-full items-center justify-center rounded-lg p-2.5 text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground"
+                aria-label="App launcher"
+              >
+                <LayoutGrid className="h-5 w-5" strokeWidth={2} />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right" className="text-xs">All Apps</TooltipContent>
+          </Tooltip>
+        ) : (
+          <button
+            onClick={() => navigate('/apps')}
+            className="mb-2 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+          >
+            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+            All Apps
+          </button>
+        )}
+
+        {/* Active app nav items */}
+        {activeApp && navItems.length > 0 && (
+          <>
+            <Separator className="my-2" />
             {!collapsed && (
               <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">
-                {section.label}
+                {activeApp.label}
               </p>
             )}
             <div className="space-y-0.5">
-              {section.items.map((item) => (
+              {navItems.map((item) => (
                 <SidebarItem
                   key={item.path}
                   to={item.path}
                   icon={item.icon}
                   label={item.label}
-                  badge={item.badge}
                   collapsed={collapsed}
                 />
               ))}
             </div>
-          </div>
-        ))}
+          </>
+        )}
       </nav>
 
       {/* System Status Indicators — Admin Only */}

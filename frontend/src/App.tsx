@@ -17,23 +17,15 @@ import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { ChangePasswordPage } from './pages/auth/ChangePasswordPage';
-import { DashboardPage } from './pages/dashboard/DashboardPage';
-import { JiraTicketsPage } from './pages/jira-tickets/JiraTicketsPage';
-import { GenerationQueuePage } from './pages/generation-queue/GenerationQueuePage';
-import { TestCasesPage } from './pages/test-cases/TestCasesPage';
-import { ExportsPage } from './pages/exports/ExportsPage';
-import { ChatbotPage } from './pages/chatbot/ChatbotPage';
-import { AuditPage } from './pages/audit/AuditPage';
-import { UsersPage } from './pages/admin/users/UsersPage';
-import { JiraPage } from './pages/admin/jira/JiraPage';
-import { LLMPage } from './pages/admin/llm/LlmOrchestrationPage';
-import { BudgetPage } from './pages/admin/budget/BudgetPage';
-import { TokenUsagePage } from './pages/admin/token-usage/TokenUsagePage';
-import { FlagsPage } from './pages/admin/flags/FlagsPage';
+import { DashboardPage, CoverageIntelligencePage } from './apps/dashboard/routes';
+import { JiraTicketsPage, HITLWorkbenchPage, GenerationQueuePage, TestCasesPage, ExportsPage } from './apps/workspace/routes';
+import { ChatbotPage } from './apps/assistant/routes';
+import { AuditPage } from './apps/audit/routes';
+import { UsersPage, JiraPage, LLMPage, BudgetPage, TokenUsagePage, FlagsPage } from './apps/admin/routes';
+import { MonitoringPage } from './apps/monitoring/routes';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
-import { CoverageIntelligencePage } from './pages/coverage/CoverageIntelligencePage';
 import { ProfilePage } from './pages/ProfilePage';
-import { HITLWorkbenchPage } from './pages/hitl/HITLWorkbenchPage';
+import { AppLauncherPage } from './pages/launcher/AppLauncherPage';
 import { queryClient } from './config/query-client';
 
 export default function App() {
@@ -55,8 +47,11 @@ export default function App() {
             <Route path="/change-password" element={<ChangePasswordPage />} />
             
             <Route element={<ProtectedRoute />}>
+              {/* App launcher — full screen, no sidebar */}
+              <Route path="/apps" element={<AppLauncherPage />} />
+
               <Route element={<AppShell />}>
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/" element={<Navigate to="/apps" replace />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/jira-tickets" element={<JiraTicketsPage />} />
@@ -68,19 +63,20 @@ export default function App() {
                 <Route path="/notifications" element={<NotificationsPage />} />
                 <Route path="/hitl" element={<HITLWorkbenchPage />} />
 
-                {/* Audit — Admin only */}
+                {/* Admin-only standalone routes (no AdminLayout) */}
                 <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
                   <Route path="/audit" element={<AuditPage />} />
+                  <Route path="/admin/token-usage" element={<TokenUsagePage />} />
+                  <Route path="/monitoring" element={<MonitoringPage />} />
                 </Route>
-                
-                {/* Admin Routes */}
+
+                {/* Admin Console — with AdminLayout sub-nav */}
                 <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
                   <Route element={<AdminLayout />}>
                     <Route path="/admin/users" element={<UsersPage />} />
                     <Route path="/admin/jira" element={<JiraPage />} />
                     <Route path="/admin/llm" element={<LLMPage />} />
                     <Route path="/admin/budget" element={<BudgetPage />} />
-                    <Route path="/admin/token-usage" element={<TokenUsagePage />} />
                     <Route path="/admin/flags" element={<FlagsPage />} />
                     <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
                   </Route>

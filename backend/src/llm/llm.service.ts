@@ -24,6 +24,7 @@ import { ZodSchema } from 'zod';
 import { SettingsService } from '../settings/settings.service';
 import { Inject, forwardRef } from '@nestjs/common';
 import { LlmCacheService } from './llm-cache.service';
+import { LangfuseService } from '../langfuse/langfuse.service';
 
 /**
  * Simple concurrency limiter to prevent flooding LLM providers.
@@ -91,6 +92,8 @@ export interface LlmCallOptions {
   actionType: LlmActionType;
   relatedEntityType?: RelatedEntityType;
   relatedEntityId?: string;
+  /** Optional: tie this LLM call into an existing Langfuse trace created by the caller. */
+  langfuseTraceId?: string;
 }
 
 @Injectable()
@@ -121,6 +124,7 @@ export class LlmService {
     private readonly userRepository: Repository<User>,
     @Inject(forwardRef(() => SettingsService))
     private readonly settingsService: SettingsService,
+    private readonly langfuse: LangfuseService,
   ) {
     this.providers.set('openai', openaiProvider);
     this.providers.set('groq', groqProvider);
@@ -314,6 +318,30 @@ export class LlmService {
         await this.llmCache.set(prompt, options, response, cacheEnabled, cacheTtlMs);
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
 
+        // 5. Log to Langfuse — auto-create a trace if the caller didn't supply one
+        this.langfuse.generation({
+          name: callOptions.actionType,
+          traceId: callOptions.langfuseTraceId ?? this.langfuse.trace({
+            name: callOptions.actionType,
+            userId: callOptions.userId,
+            metadata: {
+              relatedEntityType: callOptions.relatedEntityType,
+              relatedEntityId: callOptions.relatedEntityId,
+            },
+          }),
+          model: response.model,
+          input: prompt,
+          output: response.content,
+          usage: { input: response.usage.inputTokens, output: response.usage.outputTokens },
+          metadata: {
+            provider: response.provider,
+            latencyMs: response.latencyMs,
+            costEuro: response.costEuro,
+            isCached: response.isCached ?? false,
+            activeProvider: activeProviderName,
+          },
+        });
+
         return response;
       } catch (error: any) {
         lastError = error;
@@ -496,6 +524,28 @@ export class LlmService {
           },
           LlmCallStatus.SUCCESS,
         );
+
+        // Log to Langfuse — auto-create a trace if the caller didn't supply one
+        this.langfuse.generation({
+          name: callOptions.actionType,
+          traceId: callOptions.langfuseTraceId ?? this.langfuse.trace({
+            name: callOptions.actionType,
+            userId: callOptions.userId,
+            metadata: {
+              relatedEntityType: callOptions.relatedEntityType,
+              relatedEntityId: callOptions.relatedEntityId,
+            },
+          }),
+          model: activeModel || 'unknown',
+          input: prompt,
+          output: result.raw,
+          usage: { input: result.usage.inputTokens, output: result.usage.outputTokens },
+          metadata: {
+            provider: activeProviderName,
+            costEuro: cost,
+            isCached: false,
+          },
+        });
 
         return { data: result.data, usage: result.usage, costEuro: cost, isCached: false };
       } catch (error: any) {

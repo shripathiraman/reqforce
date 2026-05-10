@@ -1,5 +1,6 @@
 import { useLocation, Link } from 'react-router-dom';
-import { routeLabels, navSections } from '@/config/navigation.config';
+import { routeLabels } from '@/config/navigation.config';
+import { getActiveApp } from '@/config/apps.config';
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -9,14 +10,9 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 
-/** Map single-segment routes to their section label */
+/** Returns the active app label as the section prefix for single-segment routes */
 function getSectionLabel(pathname: string): string | null {
-  for (const section of navSections) {
-    if (section.items.some((item) => item.path === pathname)) {
-      return section.label;
-    }
-  }
-  return null;
+  return getActiveApp(pathname)?.label ?? null;
 }
 
 export function TopbarBreadcrumbs() {
