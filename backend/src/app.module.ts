@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer, RequestMethod } from '@nestjs/common';
+import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -27,6 +28,11 @@ import { CoverageModule } from './coverage/coverage.module';
 import { RequirementScoringModule } from './requirement-scoring/requirement-scoring.module';
 import { TemplatesModule } from './templates/templates.module';
 import { ProjectConfigModule } from './project-config/project-config.module';
+import { TenantsModule } from './tenants/tenants.module';
+import { TenantMiddleware } from './tenants/tenant.middleware';
+import { LangfuseModule } from './langfuse/langfuse.module';
+import { RequirementWorkflowModule } from './requirement-workflow/requirement-workflow.module';
+import { HitlModule } from './hitl/hitl.module';
 
 @Module({
   imports: [
@@ -38,6 +44,9 @@ import { ProjectConfigModule } from './project-config/project-config.module';
 
     // Application configuration module
     AppConfigModule,
+
+    // Cron scheduling (HITL expiry, etc.)
+    ScheduleModule.forRoot(),
 
     // Event emitter for cross-module events (ticket.status.generated, etc.)
     EventEmitterModule.forRoot({ global: true }),
@@ -126,6 +135,23 @@ import { ProjectConfigModule } from './project-config/project-config.module';
     RequirementScoringModule,
     TemplatesModule,
     ProjectConfigModule,
+    TenantsModule,
+    LangfuseModule,
+    HitlModule,
+    RequirementWorkflowModule,
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer
+      .apply(TenantMiddleware)
+      .exclude(
+        { path: 'api/v1/auth/login', method: RequestMethod.POST },
+        { path: 'api/v1/auth/register', method: RequestMethod.POST },
+        { path: 'api/v1/auth/refresh', method: RequestMethod.POST },
+        { path: 'api/v1/health', method: RequestMethod.GET },
+        { path: 'api/v1/health/(.*)', method: RequestMethod.GET },
+      )
+      .forRoutes('*');
+  }
+}

@@ -165,6 +165,22 @@ export const endpoints = {
     detail: (id: string) => `/audit/logs/${id}`,
   },
 
+  // HITL Workflows
+  hitl: {
+    myTasks: '/hitl/tasks',
+    allTasks: '/hitl/tasks/all',
+    taskDetail: (id: string) => `/hitl/tasks/${id}`,
+    stats: '/hitl/stats',
+  },
+
+  // Requirement Workflow
+  workflow: {
+    start: '/requirements/workflow/start',
+    list: '/requirements/workflow',
+    detail: (id: string) => `/requirements/workflow/${id}`,
+    decide: (hitlReviewId: string) => `/requirements/hitl/${hitlReviewId}/decide`,
+  },
+
   // Token Usage
   tokenUsage: {
     list: '/token-usage',

@@ -159,6 +159,22 @@ export const queryKeys = {
     detail: (id: string) => [...queryKeys.tokenUsage.all, 'detail', id] as const,
   },
 
+  // HITL
+  hitl: {
+    all: ['hitl'] as const,
+    myTasks: () => [...queryKeys.hitl.all, 'myTasks'] as const,
+    allTasks: (status?: string) => [...queryKeys.hitl.all, 'allTasks', status] as const,
+    detail: (id: string) => [...queryKeys.hitl.all, 'detail', id] as const,
+    stats: () => [...queryKeys.hitl.all, 'stats'] as const,
+  },
+
+  // Workflow
+  workflow: {
+    all: ['workflow'] as const,
+    list: () => [...queryKeys.workflow.all, 'list'] as const,
+    detail: (id: string) => [...queryKeys.workflow.all, 'detail', id] as const,
+  },
+
   // Scoring Templates
   templates: {
     all: ['templates'] as const,

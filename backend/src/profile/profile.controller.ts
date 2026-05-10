@@ -33,7 +33,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
  */
 @ApiTags('profile')
 @ApiBearerAuth('bearer')
-@Controller('api/v1/profile')
+@Controller('profile')
 @UseGuards(JwtAuthGuard)
 export class ProfileController {
   constructor(private readonly profileService: ProfileService) {}

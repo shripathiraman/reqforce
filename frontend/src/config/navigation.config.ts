@@ -18,6 +18,7 @@ import {
   Wallet,
   Flag,
   BarChart3,
+  ClipboardCheck,
 } from 'lucide-react';
 import type { UserRole } from '@/providers/AuthProvider';
 
@@ -65,6 +66,7 @@ export const navSections: NavSection[] = [
     items: [
       { path: '/exports', label: 'Exports', icon: Download },
       { path: '/chatbot', label: 'Smart Helper', icon: MessageSquareMore },
+      { path: '/hitl', label: 'HITL Workbench', icon: ClipboardCheck },
     ],
   },
   {
@@ -94,6 +96,7 @@ export const routeLabels: Record<string, string> = {
   '/test-cases': 'Test Cases',
   '/exports': 'Exports',
   '/chatbot': 'Smart Helper',
+  '/hitl': 'HITL Workbench',
   '/audit': 'Audit Management',
   '/notifications': 'Notifications',
   '/admin': 'Admin',

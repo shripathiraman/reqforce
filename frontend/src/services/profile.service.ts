@@ -25,7 +25,7 @@ export const profileService = {
    * Get the current user's profile
    */
   async getProfile(): Promise<ProfileResponse> {
-    const response = await apiClient.get<ProfileResponse>('/api/v1/profile/me');
+    const response = await apiClient.get<ProfileResponse>('/profile/me');
     return response.data;
   },
 
@@ -34,7 +34,7 @@ export const profileService = {
    */
   async changePassword(data: ChangePasswordInput): Promise<{ message: string }> {
     const response = await apiClient.patch<{ message: string }>(
-      '/api/v1/profile/me/password',
+      '/profile/me/password',
       {
         currentPassword: data.currentPassword,
         newPassword: data.newPassword,
@@ -46,7 +46,7 @@ export const profileService = {
 
   async updateMyJiraToken(data: JiraTokenInput): Promise<{ message: string }> {
     const response = await apiClient.post<{ message: string }>(
-      '/api/v1/profile/me/jira-token',
+      '/profile/me/jira-token',
       data,
     );
     return response.data;
@@ -54,7 +54,7 @@ export const profileService = {
 
   async updateMyLlmKeys(data: LlmKeysInput): Promise<{ message: string }> {
     const response = await apiClient.post<{ message: string }>(
-      '/api/v1/profile/me/llm-keys',
+      '/profile/me/llm-keys',
       data,
     );
     return response.data;

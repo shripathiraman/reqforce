@@ -71,6 +71,7 @@ export class UsersService {
       role: dto.role || UserRole.QA_TESTER,
       status: UserStatus.PENDING,
       mustChangePassword: dto.requirePasswordReset ?? (dto.setupMethod === 'temp_password' || !dto.setupMethod),
+      tenantId: (dto as any).tenantId ?? '00000000-0000-0000-0000-000000000001',
     });
 
     const savedUser = await this.userRepository.save(user);

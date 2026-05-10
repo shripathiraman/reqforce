@@ -33,6 +33,7 @@ import { FlagsPage } from './pages/admin/flags/FlagsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { CoverageIntelligencePage } from './pages/coverage/CoverageIntelligencePage';
 import { ProfilePage } from './pages/ProfilePage';
+import { HITLWorkbenchPage } from './pages/hitl/HITLWorkbenchPage';
 import { queryClient } from './config/query-client';
 
 export default function App() {
@@ -65,7 +66,8 @@ export default function App() {
                 <Route path="/exports" element={<ExportsPage />} />
                 <Route path="/chatbot" element={<ChatbotPage />} />
                 <Route path="/notifications" element={<NotificationsPage />} />
-                
+                <Route path="/hitl" element={<HITLWorkbenchPage />} />
+
                 {/* Audit — Admin only */}
                 <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
                   <Route path="/audit" element={<AuditPage />} />

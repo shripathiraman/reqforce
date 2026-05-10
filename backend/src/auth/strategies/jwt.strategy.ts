@@ -10,13 +10,14 @@ import { ConfigService } from '@nestjs/config';
  * The decoded payload is attached to `request.user`.
  *
  * JWT payload structure:
- *   { sub: userId, email, name, role, iat, exp }
+ *   { sub: userId, email, name, role, tenantId, iat, exp }
  */
 export interface JwtPayload {
   sub: string;
   email: string;
   name: string;
   role: string;
+  tenantId: string;
   iat: number;
   exp: number;
 }

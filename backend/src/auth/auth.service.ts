@@ -284,6 +284,8 @@ export class AuthService {
       email: user.email,
       name: user.name,
       role: user.role,
+      // Multi-tenancy: embed tenant context so TenantMiddleware can read it without a DB lookup
+      tenantId: user.tenantId ?? '00000000-0000-0000-0000-000000000001',
     };
 
     const accessExpiry = this.configService.get<number>('jwt.accessExpiry', 900);

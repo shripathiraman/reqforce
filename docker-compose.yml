@@ -1,19 +1,98 @@
 services:
+
+  # ── PostgreSQL ──────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: reqforge-postgres
+    environment:
+      POSTGRES_USER: reqforge
+      POSTGRES_PASSWORD: reqforge_pass
+      POSTGRES_DB: reqforge
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # Creates the langfuse database on first boot
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reqforge -d reqforge"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── Redis ───────────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
     container_name: reqforge-redis
     ports:
       - "6379:6379"
-    restart: always
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
-    # Uncomment if you want persistence
-    # volumes:
-    #   - redis_data:/data
+    restart: unless-stopped
 
+  # ── Langfuse (self-hosted) ──────────────────────────────────────────
+  # UI at http://localhost:3001
+  # Pre-seeded project keys are used directly by the backend — no login required.
+  langfuse:
+    image: langfuse/langfuse:2
+    container_name: reqforge-langfuse
+    environment:
+      DATABASE_URL: postgresql://reqforge:reqforge_pass@postgres:5432/langfuse
+      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_SECRET: reqforge-langfuse-nextauth-secret-2026!!
+      SALT: reqforge-langfuse-salt-16chars!!
+      # Pre-seed an org + project + admin user on first boot so the backend
+      # can connect without any manual UI steps.
+      LANGFUSE_INIT_ORG_ID: org-reqforge
+      LANGFUSE_INIT_ORG_NAME: ReqForge
+      LANGFUSE_INIT_PROJECT_ID: proj-reqforge
+      LANGFUSE_INIT_PROJECT_NAME: ReqForge Dev
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: lf-pk-reqforge-local-0000000001
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: lf-sk-reqforge-local-0000000001
+      LANGFUSE_INIT_USER_EMAIL: admin@reqforge.local
+      LANGFUSE_INIT_USER_NAME: ReqForge Admin
+      LANGFUSE_INIT_USER_PASSWORD: ReqForgeAdmin2026!
+      TELEMETRY_ENABLED: "false"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "3001:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/public/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── Evaluation sidecar ──────────────────────────────────────────────
+  eval-service:
+    build:
+      context: ./eval-service
+      dockerfile: Dockerfile
+    container_name: reqforge-eval-service
+    ports:
+      - "8100:8100"
+    environment:
+      DEEPEVAL_ENABLED: "false"
+      DEEPEVAL_MODEL: gpt-4o-mini
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8100/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ── Backend ─────────────────────────────────────────────────────────
   backend:
     build:
       context: ./backend
@@ -25,14 +104,15 @@ services:
       NODE_ENV: development
       PORT: 3000
       CORS_ORIGIN: http://localhost:5173
-      # Database - Supabase PostgreSQL
-      DB_HOST: aws-1-eu-north-1.pooler.supabase.com
-      DB_PORT: 6543
-      DB_NAME: postgres
-      DB_USER: postgres.bdxisdpjfpbtpbtmlvbw
-      DB_PASSWORD: Sailux@2023
-      DB_SSL: "true"
+      # Local PostgreSQL (replaces Supabase)
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: reqforge
+      DB_USER: reqforge
+      DB_PASSWORD: reqforge_pass
+      DB_SSL: "false"
       DB_MAX_CONNECTIONS: 10
+      DB_QUERY_LOGGING: "false"
       # Redis
       REDIS_HOST: redis
       REDIS_PORT: 6379
@@ -41,41 +121,34 @@ services:
       JWT_SECRET: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
       JWT_ACCESS_EXPIRY: 900
       JWT_REFRESH_EXPIRY: 604800
-      # Encryption (AES-256 for Jira tokens)
+      # Encryption
       AES_ENCRYPTION_KEY: 5ff4d3ccb17be16bdb66a4d15f011434357c0897fb869369752c24c1a52deb0b
-      # LLM configuration is managed via Admin UI (Settings → LLM Orchestration)
+      # Langfuse — points to the self-hosted container
+      LANGFUSE_HOST: http://langfuse:3000
+      LANGFUSE_PUBLIC_KEY: lf-pk-reqforge-local-0000000001
+      LANGFUSE_SECRET_KEY: lf-sk-reqforge-local-0000000001
+      # Eval service
       EVAL_SERVICE_URL: http://eval-service:8100
-      DB_QUERY_LOGGING: "true"
+      # Jira
+      JIRA_POLL_INTERVAL_MS: 120000
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
       eval-service:
         condition: service_healthy
-    restart: unless-stopped
+      langfuse:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/api/v1/health"]
       interval: 10s
       timeout: 5s
       retries: 5
-
-  eval-service:
-    build:
-      context: ./eval-service
-      dockerfile: Dockerfile
-    container_name: reqforge-eval-service
-    ports:
-      - "8100:8100"
-    environment:
-      DEEPEVAL_ENABLED: "false"
-      DEEPEVAL_MODEL: gpt-4o-mini
+      start_period: 20s
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8100/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
 
+  # ── Frontend ────────────────────────────────────────────────────────
   frontend:
     build:
       context: ./frontend
@@ -87,3 +160,7 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:

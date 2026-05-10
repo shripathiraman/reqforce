@@ -33,3 +33,13 @@ Thumbs.db
 .claude/
 .claudeignore
 .claude/settings.local.json
+
+# Root level temporary files and outputs
+outputs/
+*.sql
+test-bcrypt.js
+generate_user_stories.js
+scratch/
+.env
+.env.local
+

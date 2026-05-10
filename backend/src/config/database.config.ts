@@ -6,7 +6,7 @@ export const databaseConfig = registerAs('database', () => ({
   name: process.env.DB_NAME || 'testgen',
   user: process.env.DB_USER || 'testgen_app',
   password: process.env.DB_PASSWORD || '',
-  synchronize: process.env.NODE_ENV === 'development',
+  synchronize: false,
   logging: process.env.NODE_ENV === 'development',
   queryLogging: process.env.DB_QUERY_LOGGING === 'true',
   ssl: process.env.DB_SSL === 'true',

@@ -5,6 +5,7 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
+  Index,
 } from 'typeorm';
 
 /**
@@ -98,6 +99,16 @@ export class User {
     name: 'must_change_password',
   })
   mustChangePassword!: boolean;
+
+  // Multi-tenancy: which tenant this user belongs to
+  @Index()
+  @Column({
+    type: 'uuid',
+    name: 'tenant_id',
+    nullable: true,
+    default: '00000000-0000-0000-0000-000000000001',
+  })
+  tenantId!: string | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
