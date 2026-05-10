@@ -75,6 +75,9 @@ export class TestCaseResponseDto {
 
   @ApiProperty({ example: '2026-04-16T15:30:00.000Z' })
   updatedAt!: Date;
+
+  @ApiProperty({ example: '00000000-0000-0000-0000-000000000001' })
+  tenantId!: string;
 }
 
 export class TestCaseWithStepsResponseDto extends TestCaseResponseDto {

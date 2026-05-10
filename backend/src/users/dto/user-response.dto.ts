@@ -22,6 +22,9 @@ export class UserResponseDto {
 
   @ApiProperty({ example: '2026-04-16T15:00:00.000Z' })
   updatedAt!: Date;
+
+  @ApiProperty({ example: '00000000-0000-0000-0000-000000000001', nullable: true })
+  tenantId!: string | null;
 }
 
 export class PaginationMetaDto {

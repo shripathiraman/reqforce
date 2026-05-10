@@ -70,6 +70,9 @@ export class JiraTicketResponseDto {
 
   @ApiProperty({ example: '2026-04-16T15:30:00.000Z' })
   updatedAt!: Date;
+
+  @ApiProperty({ example: '00000000-0000-0000-0000-000000000001' })
+  tenantId!: string;
 }
 
 export class PaginatedTicketsResponseDto {
@@ -107,6 +110,9 @@ export class JiraProjectResponseDto {
 
   @ApiProperty({ example: '2026-01-15T10:30:00.000Z' })
   createdAt!: Date;
+
+  @ApiProperty({ example: '00000000-0000-0000-0000-000000000001' })
+  tenantId!: string;
 }
 
 export class JiraSyncResponseDto {
