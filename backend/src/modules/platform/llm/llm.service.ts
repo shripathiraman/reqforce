@@ -610,6 +610,12 @@ export class LlmService {
 
     for (const [name, provider] of this.providers) {
       if (activeProviders.has(name)) {
+        // Sync API key for the global role (primary or fallback)
+        const role: 'primary' | 'fallback' = (routing.primary.provider === name || this.providerAliases[routing.primary.provider] === name)
+          ? 'primary'
+          : 'fallback';
+        
+        await this.syncApiKey(name, role);
         health[name] = await provider.healthCheck();
       } else {
         // Provider is registered but not active in routing; skip health check to avoid log noise

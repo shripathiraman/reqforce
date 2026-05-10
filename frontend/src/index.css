@@ -78,11 +78,11 @@
 
 @layer components {
   .glass {
-    @apply bg-white/70 backdrop-blur-md border border-white/20 shadow-sm;
+    @apply bg-background/70 backdrop-blur-md border border-border/50 shadow-sm;
   }
-  
+
   .dark .glass {
-    @apply bg-slate-900/40 backdrop-blur-lg border border-white/10 shadow-xl;
+    @apply bg-background/40 backdrop-blur-lg border border-border/30 shadow-xl;
   }
 
   .premium-card {

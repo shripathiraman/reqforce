@@ -4,7 +4,7 @@ const BASE = 'http://localhost:3000/api/v1';
 
 export const handlers = [
   // Auth
-  http.get(`${BASE}/auth/profile`, () =>
+  http.get(`${BASE}/auth/me`, () =>
     HttpResponse.json({ id: '1', name: 'Test User', email: 'test@example.com', role: 'user' })
   ),
   http.post(`${BASE}/auth/login`, () =>
@@ -16,7 +16,7 @@ export const handlers = [
   http.post(`${BASE}/auth/logout`, () => HttpResponse.json({ success: true })),
 
   // Dashboard
-  http.get(`${BASE}/dashboard/stats`, () =>
+  http.get(`${BASE}/dashboard`, () =>
     HttpResponse.json({ totalTickets: 42, pendingTests: 5, generatedTests: 37, budgetUsed: 0.75 })
   ),
   http.get(`${BASE}/dashboard/activity`, () =>
@@ -25,15 +25,21 @@ export const handlers = [
   http.get(`${BASE}/dashboard/token-usage`, () =>
     HttpResponse.json({ used: 10000, limit: 50000, dailyBreakdown: [] })
   ),
+  http.get(`${BASE}/dashboard/token-usage-trend`, () =>
+    HttpResponse.json([{ date: '2024-01-01', tokens: 1000 }])
+  ),
 
   // Chatbot
-  http.get(`${BASE}/chatbot/history`, () =>
+  http.get(`${BASE}/chatbot/sessions`, () =>
+    HttpResponse.json([{ id: 'sess-1', title: 'Test Session', createdAt: '2024-01-01T00:00:00Z' }])
+  ),
+  http.get(`${BASE}/chatbot/sessions/:id/messages`, () =>
     HttpResponse.json([{ id: '1', role: 'user', content: 'Hello', timestamp: '2024-01-01T00:00:00Z' }])
   ),
-  http.post(`${BASE}/chatbot/message`, () =>
+  http.post(`${BASE}/chatbot/sessions/:id/messages`, () =>
     HttpResponse.json({ id: '2', role: 'assistant', content: 'Hi there!', timestamp: '2024-01-01T00:00:01Z' })
   ),
-  http.post(`${BASE}/chatbot/history/clear`, () => HttpResponse.json({ success: true })),
+  http.delete(`${BASE}/chatbot/sessions/:id`, () => HttpResponse.json({ success: true })),
 
   // Jira
   http.get(`${BASE}/jira/tickets`, () =>
@@ -48,5 +54,5 @@ export const handlers = [
   http.get(`${BASE}/jira/projects/:id`, ({ params }) =>
     HttpResponse.json({ id: params['id'], name: 'Test Project', key: 'TP' })
   ),
-  http.post(`${BASE}/jira/sync`, () => HttpResponse.json({ synced: 5, failed: 0 })),
+  http.post(`${BASE}/jira/projects/sync`, () => HttpResponse.json({ synced: 5, projects: ['P-1'], errors: [] })),
 ];

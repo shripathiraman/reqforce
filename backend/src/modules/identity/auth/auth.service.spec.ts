@@ -38,6 +38,10 @@ describe('AuthService login audit logging', () => {
     jiraApiTokenEncrypted: null,
     status: UserStatus.ACTIVE,
     refreshToken: null,
+    primaryLlmApiKeyEncrypted: null,
+    fallbackLlmApiKeyEncrypted: null,
+    mustChangePassword: false,
+    tenantId: '00000000-0000-0000-0000-000000000001',
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -68,7 +72,11 @@ describe('AuthService login audit logging', () => {
       { ipAddress: '127.0.0.1', userAgent: 'jest-agent' },
     );
 
-    expect(result.user.id).toBe(user.id);
+    if ('user' in result) {
+      expect(result.user.id).toBe(user.id);
+    } else {
+      throw new Error('Expected login to return user details, but got password change requirement');
+    }
     expect(auditService.log).toHaveBeenCalledWith(
       expect.objectContaining({
         userId: user.id,

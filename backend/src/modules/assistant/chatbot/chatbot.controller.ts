@@ -50,9 +50,9 @@ export class ChatbotController {
   @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
   async createSession(
     @Body() dto: CreateSessionDto,
-    @CurrentUser('sub') userId: string,
+    @CurrentUser() user: any,
   ) {
-    return this.chatbotService.createSession(userId, dto.title);
+    return this.chatbotService.createSession(user.sub, user.tenantId, dto.title);
   }
 
   /**

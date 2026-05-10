@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useSendMessage, useClearChatHistory } from '@/hooks/useChatMutations';
+import { useSendMessage, useDeleteChatSession } from '@/hooks/useChatMutations';
 import { createWrapper } from '../utils/testQueryWrapper';
 
 describe('useChatMutations hooks', () => {
@@ -14,7 +14,7 @@ describe('useChatMutations hooks', () => {
     const { result } = renderHook(() => useSendMessage(), { wrapper: createWrapper() });
 
     act(() => {
-      result.current.mutate({ message: 'Hello', conversationId: 'conv-1' });
+      result.current.mutate({ content: 'Hello', sessionId: 'sess-1' });
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -22,15 +22,15 @@ describe('useChatMutations hooks', () => {
     expect(result.current.data).toMatchObject({ role: 'assistant', content: 'Hi there!' });
   });
 
-  it('useClearChatHistory exposes mutate function', () => {
-    const { result } = renderHook(() => useClearChatHistory(), { wrapper: createWrapper() });
+  it('useDeleteChatSession exposes mutate function', () => {
+    const { result } = renderHook(() => useDeleteChatSession(), { wrapper: createWrapper() });
     expect(typeof result.current.mutate).toBe('function');
   });
 
-  it('useClearChatHistory clears history successfully', async () => {
-    const { result } = renderHook(() => useClearChatHistory(), { wrapper: createWrapper() });
+  it('useDeleteChatSession deletes session successfully', async () => {
+    const { result } = renderHook(() => useDeleteChatSession(), { wrapper: createWrapper() });
 
-    act(() => result.current.mutate());
+    act(() => result.current.mutate('sess-1'));
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
   });

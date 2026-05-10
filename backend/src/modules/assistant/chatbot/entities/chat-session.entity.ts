@@ -29,6 +29,9 @@ export class ChatSession {
   @Column({ type: 'jsonb', nullable: true, name: 'context_metadata' })
   contextMetadata!: Record<string, any> | null;
 
+  @Column({ type: 'uuid', name: 'tenant_id', default: '00000000-0000-0000-0000-000000000001' })
+  tenantId!: string;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

@@ -17,6 +17,6 @@ describe('useJiraMutations hooks', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(result.current.data).toMatchObject({ synced: 5, failed: 0 });
+    expect(result.current.data).toMatchObject({ synced: 5, projects: ['P-1'], errors: [] });
   });
 });

@@ -63,9 +63,10 @@ If you used a tool, summarize the results in a user-friendly way.`;
 
   // ─── Session Management ────────────────────────────────────
 
-  async createSession(userId: string, title?: string): Promise<ChatSession> {
+  async createSession(userId: string, tenantId: string, title?: string): Promise<ChatSession> {
     const session = this.sessionRepository.create({
       userId,
+      tenantId,
       title: title || 'New Chat',
       isActive: true,
     });
@@ -185,6 +186,7 @@ If you used a tool, summarize the results in a user-friendly way.`;
       sessionId,
       role: ChatMessageRole.USER,
       content,
+      tenantId: session.tenantId,
     });
     await this.messageRepository.save(userMessage);
 
@@ -248,6 +250,7 @@ If you used a tool, summarize the results in a user-friendly way.`;
       toolCalls,
       toolResults,
       langfuseTraceId: response.traceId,
+      tenantId: session.tenantId,
     });
 
     await this.messageRepository.save(assistantMessage);

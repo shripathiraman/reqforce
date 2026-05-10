@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { useChatHistory } from '@/hooks/useChat';
+import { useChatMessages } from '@/hooks/useChat';
 import { createWrapper } from '../utils/testQueryWrapper';
 
 describe('useChat hooks', () => {
-  it('useChatHistory fetches chat history', async () => {
-    const { result } = renderHook(() => useChatHistory(), { wrapper: createWrapper() });
+  it('useChatMessages fetches chat history', async () => {
+    const { result } = renderHook(() => useChatMessages('sess-1'), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
@@ -13,21 +13,21 @@ describe('useChat hooks', () => {
     expect(result.current.data).toHaveLength(1);
   });
 
-  it('useChatHistory starts in loading state', () => {
-    const { result } = renderHook(() => useChatHistory(), { wrapper: createWrapper() });
+  it('useChatMessages starts in loading state', () => {
+    const { result } = renderHook(() => useChatMessages('sess-1'), { wrapper: createWrapper() });
     expect(result.current.isPending).toBe(true);
   });
 
-  it('useChatHistory accepts a conversationId param', async () => {
-    const { result } = renderHook(() => useChatHistory('conv-123'), { wrapper: createWrapper() });
+  it('useChatMessages accepts a sessionId param', async () => {
+    const { result } = renderHook(() => useChatMessages('conv-123'), { wrapper: createWrapper() });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(result.current.data).toBeDefined();
   });
 
-  it('useChatHistory does not fetch when disabled', () => {
-    const { result } = renderHook(() => useChatHistory(undefined, false), { wrapper: createWrapper() });
+  it('useChatMessages does not fetch when disabled', () => {
+    const { result } = renderHook(() => useChatMessages(undefined, false), { wrapper: createWrapper() });
     expect(result.current.fetchStatus).toBe('idle');
   });
 });
