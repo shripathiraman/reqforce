@@ -106,6 +106,7 @@ export function ChatbotPage() {
     <PageContainer
       title="Smart Helper"
       description="Ask questions about your test cases, budget, and generation pipeline."
+      className="max-w-none"
       actions={
         <div className="flex gap-2">
           <Button
@@ -131,16 +132,19 @@ export function ChatbotPage() {
       }
     >
       <ErrorBoundary>
-        <div className="flex gap-4 h-[calc(100vh-260px)] min-h-[500px]">
-          {/* Session Sidebar */}
-          <Card className="w-64 shrink-0 flex flex-col overflow-hidden">
+        <div className="flex gap-4 h-[calc(100vh-210px)] w-full">
+          {/* 1. Left Sidebar: Session History */}
+          <Card className="w-64 shrink-0 flex flex-col overflow-hidden border-border/50">
             <div className="p-3 border-b bg-muted/30">
-              <h3 className="text-sm font-semibold">Conversations</h3>
+              <h3 className="text-sm font-semibold flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-primary" />
+                Conversations
+              </h3>
             </div>
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
               {isLoadingSessions ? (
                 <div className="flex flex-col gap-2 p-2">
-                  {[1, 2, 3].map((i) => (
+                  {[1, 2, 3, 4, 5].map((i) => (
                     <div key={i} className="h-9 w-full bg-muted animate-pulse rounded" />
                   ))}
                 </div>
@@ -150,143 +154,212 @@ export function ChatbotPage() {
                     key={session.id}
                     onClick={() => setCurrentSessionId(session.id)}
                     className={cn(
-                      'flex items-center gap-2 w-full rounded-md px-3 py-2 text-left text-sm transition-all duration-200',
+                      'flex items-center gap-2 w-full rounded-md px-3 py-2 text-left text-sm transition-all duration-200 group',
                       session.id === activeSessionId
-                        ? 'bg-primary/10 text-primary font-medium border-l-2 border-primary'
+                        ? 'bg-primary/10 text-primary font-medium border-l-2 border-primary shadow-sm'
                         : 'hover:bg-muted/50 text-muted-foreground'
                     )}
                   >
-                    <MessageSquare className="h-4 w-4 shrink-0" />
+                    <MessageSquare className={cn("h-4 w-4 shrink-0", session.id === activeSessionId ? "text-primary" : "text-muted-foreground/50")} />
                     <span className="truncate">{session.title || 'New Chat'}</span>
                   </button>
                 ))
               ) : (
-                <div className="p-4 text-center">
+                <div className="p-4 text-center mt-4">
+                  <div className="mx-auto w-8 h-8 rounded-full bg-muted flex items-center justify-center mb-2">
+                    <MessageSquare className="h-4 w-4 text-muted-foreground/30" />
+                  </div>
                   <p className="text-xs text-muted-foreground">No conversations yet.</p>
                 </div>
               )}
             </div>
           </Card>
 
-          {/* Chat Panel */}
-          <Card className="flex flex-1 flex-col overflow-hidden border-primary/10">
-          {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {isLoadingMessages ? (
-              <div className="flex h-full items-center justify-center">
-                <div className="flex flex-col items-center gap-2">
-                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-                  <p className="text-xs text-muted-foreground font-medium">Loading conversation...</p>
+          {/* 2. Main Chat Panel */}
+          <Card className="flex flex-1 flex-col overflow-hidden border-primary/10 shadow-lg bg-card/50 backdrop-blur-sm">
+            {/* Messages */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {isLoadingMessages ? (
+                <div className="flex h-full items-center justify-center">
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                    <p className="text-xs text-muted-foreground font-medium">Loading conversation...</p>
+                  </div>
                 </div>
+              ) : isMessagesError ? (
+                <div className="flex h-full items-center justify-center">
+                  <div className="bg-destructive/10 p-4 rounded-lg text-center max-w-sm">
+                    <p className="text-sm text-destructive font-medium">Failed to load messages.</p>
+                    <Button variant="link" size="sm" onClick={() => window.location.reload()}>Retry</Button>
+                  </div>
+                </div>
+              ) : messages.length === 0 && !sendMutation.isPending ? (
+                <div className="flex h-full flex-col items-center justify-center gap-6 text-center">
+                  <div className="relative">
+                    <div className="absolute -inset-4 rounded-full bg-primary/5 animate-pulse" />
+                    <div className="relative flex h-20 w-20 items-center justify-center rounded-full bg-primary/10">
+                      <Sparkles className="h-10 w-10 text-primary" />
+                    </div>
+                  </div>
+                  <div className="max-w-md">
+                    <h3 className="text-xl font-bold tracking-tight">Meet Your AI Assistant</h3>
+                    <p className="text-sm text-muted-foreground mt-2 px-4">
+                      I can help you review test cases, analyze budget usage, and track generation pipeline status. Try one of the suggestions on the right to get started!
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={cn('flex gap-3', msg.role === 'user' ? 'justify-end' : 'justify-start')}
+                  >
+                    {msg.role === 'assistant' && (
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 shadow-sm border border-primary/20">
+                        <Bot className="h-4 w-4 text-primary" />
+                      </div>
+                    )}
+                    <div
+                      className={cn(
+                        'rounded-2xl px-4 py-3 text-sm shadow-sm',
+                        msg.role === 'user'
+                          ? 'bg-primary text-primary-foreground max-w-[70%] rounded-tr-none'
+                          : 'bg-muted/80 backdrop-blur-sm max-w-[85%] rounded-tl-none border border-border/40'
+                      )}
+                    >
+                      {msg.role === 'assistant' ? (
+                        <MarkdownRenderer content={msg.content} />
+                      ) : (
+                        msg.content
+                      )}
+                      {msg.role === 'assistant' && (
+                        <div className="mt-2 pt-2 border-t border-border/20">
+                          <MessageFeedback 
+                            messageId={msg.id} 
+                            existingRating={msg.feedbackRating}
+                            existingComment={msg.feedbackComment}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    {msg.role === 'user' && (
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted shadow-sm border">
+                        <User className="h-4 w-4" />
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+
+              {sendMutation.isPending && (
+                <div className="flex gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 shadow-sm border border-primary/20">
+                    <Bot className="h-4 w-4 text-primary" />
+                  </div>
+                  <div className="rounded-2xl bg-muted/80 px-4 py-3 rounded-tl-none border border-border/40">
+                    <div className="flex gap-1.5 py-1">
+                      <div className="h-2 w-2 animate-bounce rounded-full bg-primary/40" style={{ animationDelay: '0ms' }} />
+                      <div className="h-2 w-2 animate-bounce rounded-full bg-primary/40" style={{ animationDelay: '150ms' }} />
+                      <div className="h-2 w-2 animate-bounce rounded-full bg-primary/40" style={{ animationDelay: '300ms' }} />
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+
+            {/* Input Area */}
+            <div className="border-t bg-muted/10 p-4">
+              <div className="flex gap-2 max-w-4xl mx-auto w-full">
+                <div className="relative flex-1">
+                  <textarea
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Type a message..."
+                    rows={1}
+                    maxLength={4000}
+                    className="w-full resize-none rounded-xl border border-border/50 bg-background px-4 py-3 pr-20 text-sm shadow-inner focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+                  />
+                  <div className="absolute right-3 bottom-2.5 flex items-center gap-2">
+                    <span className={cn(
+                      'text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-md bg-muted',
+                      input.length > 3500 ? 'text-amber-500' : 'text-muted-foreground/60'
+                    )}>
+                      {input.length}/4000
+                    </span>
+                  </div>
+                </div>
+                <Button 
+                  onClick={handleSend} 
+                  disabled={!input.trim() || sendMutation.isPending} 
+                  size="icon"
+                  className="h-[46px] w-[46px] rounded-xl shadow-md active:scale-95 transition-transform"
+                >
+                  <Send className={cn("h-5 w-5", sendMutation.isPending && "animate-pulse")} />
+                </Button>
               </div>
-            ) : isMessagesError ? (
-              <div className="flex h-full items-center justify-center">
-                <p className="text-sm text-destructive">Failed to load messages. Please try again.</p>
-              </div>
-            ) : messages.length === 0 && !sendMutation.isPending ? (
-              <div className="flex h-full flex-col items-center justify-center gap-4 text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/10">
-                  <Sparkles className="h-8 w-8 text-primary" />
-                </div>
-                <div>
-                  <h3 className="font-semibold">How can I help?</h3>
-                  <p className="text-sm text-muted-foreground mt-1">Ask about test cases, budgets, or generation status.</p>
-                </div>
-                <div className="flex flex-wrap justify-center gap-2 mt-2">
+            </div>
+          </Card>
+
+          {/* 3. Right Sidebar: Quick Actions & Help */}
+          <Card className="w-72 shrink-0 flex flex-col overflow-hidden border-border/50 bg-muted/10">
+            <div className="p-3 border-b bg-muted/30">
+              <h3 className="text-sm font-semibold flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" />
+                Quick Actions
+              </h3>
+            </div>
+            <div className="p-4 space-y-6 flex-1 overflow-y-auto">
+              {/* Suggested Prompts Section */}
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-3 px-1">
+                  Try Asking
+                </p>
+                <div className="grid gap-2">
                   {suggestedPrompts.map((prompt) => (
                     <button
                       key={prompt}
                       onClick={() => setInput(prompt)}
-                      className="rounded-full border px-3 py-1.5 text-xs hover:bg-muted transition-colors"
+                      className="group text-left p-3 rounded-lg border border-border/40 bg-card hover:bg-primary/5 hover:border-primary/30 transition-all duration-200"
                     >
-                      {prompt}
+                      <p className="text-xs font-medium leading-tight group-hover:text-primary transition-colors">{prompt}</p>
+                      <p className="text-[10px] text-muted-foreground mt-1.5 flex items-center gap-1">
+                         Click to use <Send className="h-2.5 w-2.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      </p>
                     </button>
                   ))}
                 </div>
               </div>
-            ) :
-              messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={cn('flex gap-3 animate-in fade-in slide-in-from-bottom-2 duration-300', msg.role === 'user' ? 'justify-end' : 'justify-start')}
-                >
-                {msg.role === 'assistant' && (
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                    <Bot className="h-4 w-4 text-primary" />
-                  </div>
-                )}
-                <div
-                  className={cn(
-                    'rounded-lg px-4 py-2.5 text-sm',
-                    msg.role === 'user'
-                      ? 'bg-primary text-primary-foreground max-w-[70%]'
-                      : 'bg-muted max-w-[85%]'
-                  )}
-                >
-                  {msg.role === 'assistant' ? (
-                    <MarkdownRenderer content={msg.content} />
-                  ) : (
-                    msg.content
-                  )}
-                  {msg.role === 'assistant' && (
-                    <MessageFeedback 
-                      messageId={msg.id} 
-                      existingRating={msg.feedbackRating}
-                      existingComment={msg.feedbackComment}
-                    />
-                  )}
-                </div>
-                {msg.role === 'user' && (
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
-                    <User className="h-4 w-4" />
-                  </div>
-                )}
-              </div>
-            ))}
 
-            {sendMutation.isPending && (
-              <div className="flex gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                  <Bot className="h-4 w-4 text-primary" />
-                </div>
-                <div className="rounded-lg bg-muted px-4 py-2.5">
-                  <div className="flex gap-1">
-                    <div className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: '0ms' }} />
-                    <div className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: '150ms' }} />
-                    <div className="h-2 w-2 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: '300ms' }} />
-                  </div>
-                </div>
+              {/* Application Knowledge Placeholder */}
+              <div className="pt-4 border-t border-border/40">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-3 px-1">
+                  Knowledge Base
+                </p>
+                <Card className="p-3 bg-primary/5 border-primary/10">
+                  <h4 className="text-xs font-semibold text-primary">System Info</h4>
+                  <p className="text-[11px] text-muted-foreground mt-1 leading-relaxed">
+                    Connected to Jira: <strong>REQF</strong><br/>
+                    Model: <strong>GPT-4o-mini</strong><br/>
+                    Latency: <strong>Healthy</strong>
+                  </p>
+                </Card>
               </div>
-            )}
-            <div ref={messagesEndRef} />
-          </div>
 
-          {/* Input */}
-          <div className="border-t p-4">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <textarea
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Type a message..."
-                  rows={1}
-                  maxLength={4000}
-                  className="w-full resize-none rounded-md border bg-transparent px-3 py-2 pr-16 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                />
-                <span className={cn(
-                  'absolute right-3 bottom-2.5 text-[10px] tabular-nums',
-                  input.length > 3500 ? 'text-amber-500' : 'text-muted-foreground/50'
-                )}>
-                  {input.length}/4000
-                </span>
+              <div className="mt-auto pt-6">
+                <div className="rounded-lg bg-gradient-to-br from-primary/10 to-transparent p-4 border border-primary/10">
+                  <h4 className="text-xs font-bold">Need Help?</h4>
+                  <p className="text-[11px] text-muted-foreground mt-2">
+                    Check out the documentation or ask the AI for a system overview.
+                  </p>
+                  <Button variant="link" size="sm" className="h-auto p-0 mt-2 text-[11px] font-semibold text-primary">
+                    View Docs →
+                  </Button>
+                </div>
               </div>
-              <Button onClick={handleSend} disabled={!input.trim() || sendMutation.isPending} size="icon">
-                <Send className="h-4 w-4" />
-              </Button>
             </div>
-          </div>
-        </Card>
+          </Card>
         </div>
       </ErrorBoundary>
     </PageContainer>

@@ -94,6 +94,7 @@ import { User } from '../../../modules/identity/users/entities/user.entity';
     OpenAIProvider,
     GroqProvider,
     GoogleProvider,
+    LangfuseModule,
   ],
 })
 export class LlmModule {}

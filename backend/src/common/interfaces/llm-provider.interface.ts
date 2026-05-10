@@ -35,6 +35,7 @@ export interface LLMResponse {
   latencyMs: number;
   provider: string;
   costEuro?: number;
+  traceId?: string;
 }
 
 export interface ModelInfo {
@@ -55,6 +56,7 @@ export interface ParsedResponse<T = any> {
   };
   isCached?: boolean;
   costEuro?: number;
+  traceId?: string;
 }
 
 export interface ILLMProvider {

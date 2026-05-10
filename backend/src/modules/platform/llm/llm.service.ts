@@ -318,17 +318,18 @@ export class LlmService {
         await this.llmCache.set(prompt, options, response, cacheEnabled, cacheTtlMs);
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
 
-        // 5. Log to Langfuse — auto-create a trace if the caller didn't supply one
+        const traceId = callOptions.langfuseTraceId ?? this.langfuse.trace({
+          name: callOptions.actionType,
+          userId: callOptions.userId,
+          metadata: {
+            relatedEntityType: callOptions.relatedEntityType,
+            relatedEntityId: callOptions.relatedEntityId,
+          },
+        });
+
         this.langfuse.generation({
           name: callOptions.actionType,
-          traceId: callOptions.langfuseTraceId ?? this.langfuse.trace({
-            name: callOptions.actionType,
-            userId: callOptions.userId,
-            metadata: {
-              relatedEntityType: callOptions.relatedEntityType,
-              relatedEntityId: callOptions.relatedEntityId,
-            },
-          }),
+          traceId,
           model: response.model,
           input: prompt,
           output: response.content,
@@ -341,6 +342,8 @@ export class LlmService {
             activeProvider: activeProviderName,
           },
         });
+        
+        response.traceId = traceId;
 
         return response;
       } catch (error: any) {
@@ -525,17 +528,18 @@ export class LlmService {
           LlmCallStatus.SUCCESS,
         );
 
-        // Log to Langfuse — auto-create a trace if the caller didn't supply one
+        const traceId = callOptions.langfuseTraceId ?? this.langfuse.trace({
+          name: callOptions.actionType,
+          userId: callOptions.userId,
+          metadata: {
+            relatedEntityType: callOptions.relatedEntityType,
+            relatedEntityId: callOptions.relatedEntityId,
+          },
+        });
+
         this.langfuse.generation({
           name: callOptions.actionType,
-          traceId: callOptions.langfuseTraceId ?? this.langfuse.trace({
-            name: callOptions.actionType,
-            userId: callOptions.userId,
-            metadata: {
-              relatedEntityType: callOptions.relatedEntityType,
-              relatedEntityId: callOptions.relatedEntityId,
-            },
-          }),
+          traceId,
           model: activeModel || 'unknown',
           input: prompt,
           output: result.raw,
@@ -546,6 +550,8 @@ export class LlmService {
             isCached: false,
           },
         });
+
+        result.traceId = traceId;
 
         return { data: result.data, usage: result.usage, costEuro: cost, isCached: false };
       } catch (error: any) {

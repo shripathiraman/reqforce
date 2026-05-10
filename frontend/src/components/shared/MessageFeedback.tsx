@@ -64,7 +64,7 @@ export const MessageFeedback: React.FC<MessageFeedbackProps> = ({
 
   return (
     <div className="group/feedback mt-2 flex flex-col gap-2">
-      <div className="flex items-center gap-3 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+      <div className="flex items-center gap-3 opacity-40 hover:opacity-100 transition-opacity duration-200">
         <span className="text-[10px] text-muted-foreground font-medium">Was this helpful?</span>
         <div className="flex items-center gap-1">
           <Button

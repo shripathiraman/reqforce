@@ -13,6 +13,7 @@ import { JiraMcpAdapter } from './mcp/jira-mcp.adapter';
 import { LlmService, LlmCallOptions } from '../../platform/llm/llm.service';
 import { LlmActionType, RelatedEntityType } from '../../platform/llm/entities/token-usage.entity';
 import { SettingsService } from '../../platform/settings/settings.service';
+import { LangfuseService } from '../../../infrastructure/langfuse/langfuse.service';
 import type { LlmConfig } from '../../../config/llm.config';
 
 /**
@@ -57,6 +58,7 @@ If you used a tool, summarize the results in a user-friendly way.`;
     private readonly llmService: LlmService,
     private readonly configService: ConfigService,
     private readonly settingsService: SettingsService,
+    private readonly langfuse: LangfuseService,
   ) {}
 
   // ─── Session Management ────────────────────────────────────
@@ -128,7 +130,19 @@ If you used a tool, summarize the results in a user-friendly way.`;
     message.feedbackComment = comment || null;
     message.feedbackGivenAt = new Date();
 
-    return this.messageRepository.save(message);
+    const savedMessage = await this.messageRepository.save(message);
+
+    // Submit to Langfuse if traceId exists
+    if (message.langfuseTraceId) {
+      this.langfuse.score(
+        message.langfuseTraceId,
+        'user-feedback',
+        rating === 'positive' ? 1 : 0,
+        comment
+      );
+    }
+
+    return savedMessage;
   }
 
   private async buildFeedbackContext(sessionId: string): Promise<string> {
@@ -185,7 +199,7 @@ If you used a tool, summarize the results in a user-friendly way.`;
     await this.messageRepository.save(userMessage);
 
     // 3. Handle by intent
-    let responseContent: string;
+    let response: any;
     let toolCalls: Record<string, any>[] | null = null;
     let toolResults: Record<string, any>[] | null = null;
 
@@ -198,7 +212,7 @@ If you used a tool, summarize the results in a user-friendly way.`;
         );
         toolCalls = mcpResult.toolCalls;
         toolResults = mcpResult.toolResults;
-        responseContent = await this.generateResponse(
+        response = await this.generateResponse(
           sessionId,
           content,
           classification,
@@ -213,7 +227,7 @@ If you used a tool, summarize the results in a user-friendly way.`;
       case ChatIntent.QUERY:
       case ChatIntent.GENERAL:
       default: {
-        responseContent = await this.generateResponse(
+        response = await this.generateResponse(
           sessionId,
           content,
           classification,
@@ -229,10 +243,11 @@ If you used a tool, summarize the results in a user-friendly way.`;
     const assistantMessage = this.messageRepository.create({
       sessionId,
       role: ChatMessageRole.ASSISTANT,
-      content: responseContent,
+      content: response.content,
       intent: classification.intent,
       toolCalls,
       toolResults,
+      langfuseTraceId: response.traceId,
     });
 
     await this.messageRepository.save(assistantMessage);
@@ -303,7 +318,7 @@ If you used a tool, summarize the results in a user-friendly way.`;
     toolResults: Record<string, any>[] | null,
     userId: string,
     userRole: string,
-  ): Promise<string> {
+  ): Promise<any> {
     // Build conversation history (last 10 messages for context)
     const history = await this.messageRepository.find({
       where: { sessionId },
@@ -359,6 +374,6 @@ If you used a tool, summarize the results in a user-friendly way.`;
       'large',
     );
 
-    return response.content;
+    return response;
   }
 }

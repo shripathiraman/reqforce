@@ -3,8 +3,15 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import mermaid from 'mermaid';
-import { Copy, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { Copy, Check, ChevronDown, ChevronUp, Maximize2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { cn } from '@/utils/cn';
 import 'highlight.js/styles/github-dark.css';
 
@@ -22,53 +29,108 @@ mermaid.initialize({
 
 const MermaidDiagram = ({ chart }: { chart: string }) => {
   const [svg, setSvg] = useState<string>('');
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
-  const id = `mermaid-${Math.random().toString(36).substr(2, 9)}`;
+  const [isZoomed, setIsZoomed] = useState(false);
+  const id = React.useMemo(() => `mermaid-${Math.random().toString(36).substr(2, 9)}`, []);
 
   useEffect(() => {
+    let isMounted = true;
     const renderChart = async () => {
+      setIsLoading(true);
       try {
-        const { svg } = await mermaid.render(id, chart);
-        setSvg(svg);
         setError(null);
+        const { svg } = await mermaid.render(id, chart);
+        if (isMounted) {
+          setSvg(svg);
+          setIsLoading(false);
+        }
       } catch (err) {
         console.error('Mermaid rendering failed:', err);
-        setError('Failed to render diagram. Check your syntax.');
+        if (isMounted) {
+          setError('Failed to render diagram. Check your syntax.');
+          setIsLoading(false);
+        }
       }
     };
 
     renderChart();
+    return () => { isMounted = false; };
   }, [chart, id]);
 
   if (error) {
     return (
-      <div className="p-4 rounded-lg bg-destructive/10 text-destructive text-xs font-mono border border-destructive/20">
-        {error}
-        <pre className="mt-2 text-[10px] opacity-70 whitespace-pre-wrap">{chart}</pre>
+      <div className="p-4 rounded-lg bg-destructive/10 text-destructive text-xs font-mono border border-destructive/20 my-4">
+        <p className="font-bold flex items-center gap-2">
+           Rendering Error
+        </p>
+        <pre className="mt-2 text-[10px] opacity-70 whitespace-pre-wrap p-2 bg-black/20 rounded">{chart}</pre>
       </div>
     );
   }
 
   return (
-    <div className="my-4 space-y-2">
+    <div className="my-6 space-y-3 animate-in fade-in duration-500">
       <div 
-        className="flex justify-center p-4 rounded-lg bg-slate-900/50 border border-slate-700/50 overflow-x-auto"
-        dangerouslySetInnerHTML={{ __html: svg }}
-      />
-      <div className="flex flex-col rounded-lg border border-slate-700/50 overflow-hidden bg-slate-950">
+        className={cn(
+          "group flex justify-center p-6 rounded-xl bg-slate-900/40 border border-slate-700/30 overflow-x-auto min-h-[150px] transition-all duration-300 relative",
+          isLoading && "animate-pulse flex items-center"
+        )}
+      >
+        {isLoading ? (
+          <div className="flex flex-col items-center gap-2 text-slate-500">
+            <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
+            <span className="text-[10px] font-medium tracking-wider uppercase">Generating Diagram...</span>
+          </div>
+        ) : (
+          <>
+            <div 
+              className="w-full flex justify-center" 
+              dangerouslySetInnerHTML={{ __html: svg }} 
+            />
+            <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
+              <Dialog open={isZoomed} onOpenChange={setIsZoomed}>
+                <DialogTrigger asChild>
+                  <Button variant="secondary" size="icon" className="h-8 w-8 rounded-full bg-slate-800/80 hover:bg-slate-700 backdrop-blur-sm border border-slate-600/50">
+                    <Maximize2 className="h-4 w-4" />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-[95vw] max-h-[95vh] w-full h-full flex flex-col p-0 border-slate-700 bg-slate-950">
+                  <DialogHeader className="p-4 border-b border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <DialogTitle className="text-sm font-semibold flex items-center gap-2">
+                        Full View Diagram
+                      </DialogTitle>
+                    </div>
+                  </DialogHeader>
+                  <div className="flex-1 overflow-auto p-8 flex items-center justify-center bg-slate-900/50">
+                    <div 
+                      className="w-full h-full flex items-center justify-center min-w-min"
+                      dangerouslySetInnerHTML={{ __html: svg.replace(/max-width:\d+px/, 'max-width:100%') }} 
+                    />
+                  </div>
+                </DialogContent>
+              </Dialog>
+            </div>
+          </>
+        )}
+      </div>
+      
+      <div className="flex flex-col rounded-lg border border-slate-700/30 overflow-hidden bg-slate-950/50 backdrop-blur-sm">
         <button 
           onClick={() => setShowSource(!showSource)}
-          className="flex items-center justify-between px-3 py-1.5 text-[10px] font-medium text-slate-400 hover:bg-slate-800 transition-colors"
+          className="flex items-center justify-between px-3 py-2 text-[10px] font-semibold text-slate-400 hover:bg-slate-800/50 hover:text-slate-200 transition-all"
         >
-          <span className="flex items-center gap-1.5">
-             Diagram Source
+          <span className="flex items-center gap-2">
+            <Copy className="h-3 w-3" />
+            DIAGRAM SOURCE
           </span>
           {showSource ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
         </button>
         {showSource && (
-          <div className="p-3 border-t border-slate-700/50">
-            <pre className="text-[11px] font-mono text-slate-300 whitespace-pre-wrap">{chart}</pre>
+          <div className="p-4 border-t border-slate-700/30 bg-black/20 animate-in slide-in-from-top-2 duration-200">
+            <pre className="text-[11px] font-mono text-slate-300 whitespace-pre-wrap leading-relaxed">{chart}</pre>
           </div>
         )}
       </div>

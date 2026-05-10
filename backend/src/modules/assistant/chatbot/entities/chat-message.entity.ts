@@ -62,6 +62,9 @@ export class ChatMessage {
   @Column({ type: 'timestamptz', nullable: true, name: 'feedback_given_at' })
   feedbackGivenAt!: Date | null;
 
+  @Column({ type: 'varchar', length: 100, nullable: true, name: 'langfuse_trace_id' })
+  langfuseTraceId!: string | null;
+
   @Column({ type: 'uuid', name: 'tenant_id', default: '00000000-0000-0000-0000-000000000001' })
   tenantId!: string;
 
