@@ -70,10 +70,13 @@ export class ExtractNode {
       return { rawRequirement };
     } catch (err: any) {
       this.logger.error(`Extract node failed: ${err.message}`);
+      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       return {
         errors: [...state.errors, `Extract failed: ${err.message}`],
         lastError: err.message,
       };
+    } finally {
+      this.langfuse.endSpan(spanId);
     }
   }
 }

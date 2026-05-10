@@ -20,6 +20,12 @@ export class ScoreNode {
       };
     }
 
+    const spanId = this.langfuse.span({
+      name: 'score_node',
+      traceId: state.langfuseTraceId ?? 'no-trace',
+      input: { jiraTicketId: state.jiraTicketId },
+    });
+
     try {
       // Delegate to the existing hybrid scoring service
       const result = await this.scoringService.scoreTicket(
@@ -66,11 +72,14 @@ export class ScoreNode {
       return { scoringResult, nextAction };
     } catch (err: any) {
       this.logger.error(`Score node failed: ${err.message}`);
+      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       return {
         errors: [...state.errors, `Scoring failed: ${err.message}`],
         lastError: err.message,
         nextAction: 'hitl', // Route to HITL on score failure rather than hard reject
       };
+    } finally {
+      this.langfuse.endSpan(spanId);
     }
   }
 }

@@ -16,6 +16,12 @@ export class ExportNode {
   ) {}
 
   async execute(state: RequirementState): Promise<Partial<RequirementState>> {
+    const spanId = this.langfuse.span({
+      name: 'export_node',
+      traceId: state.langfuseTraceId ?? 'no-trace',
+      input: { jiraTicketId: state.jiraTicketId },
+    });
+
     try {
       const testCases = await this.testCaseRepo.find({
         where: { ticketId: state.jiraTicketId } as any,
@@ -33,11 +39,14 @@ export class ExportNode {
       };
     } catch (err: any) {
       this.logger.error(`Export node failed: ${err.message}`);
+      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       return {
         exportStatus: 'failed',
         errors: [...state.errors, `Export failed: ${err.message}`],
         lastError: err.message,
       };
+    } finally {
+      this.langfuse.endSpan(spanId);
     }
   }
 }

@@ -40,6 +40,7 @@ export class LangfuseService implements OnModuleDestroy {
   private readonly logger = new Logger(LangfuseService.name);
   private client: Langfuse | null = null;
   private readonly enabled: boolean;
+  private activeSpans = new Map<string, any>();
 
   constructor(private readonly configService: ConfigService) {
     const secretKey = configService.get<string>('LANGFUSE_SECRET_KEY');
@@ -95,10 +96,32 @@ export class LangfuseService implements OnModuleDestroy {
         input: options.input,
         metadata: options.metadata,
       });
+      this.activeSpans.set(span.id, span);
       return span.id;
     } catch (err: any) {
       this.logger.warn(`Langfuse span failed: ${err.message}`);
       return 'no-span';
+    }
+  }
+
+  /**
+   * End an active span.
+   */
+  endSpan(spanId: string, options?: { output?: any; metadata?: Record<string, any>; level?: 'DEBUG' | 'DEFAULT' | 'WARNING' | 'ERROR'; statusMessage?: string }): void {
+    if (!this.client || spanId === 'no-span') return;
+    try {
+      const span = this.activeSpans.get(spanId);
+      if (span) {
+        span.end({
+          output: options?.output,
+          metadata: options?.metadata,
+          level: options?.level,
+          statusMessage: options?.statusMessage,
+        });
+        this.activeSpans.delete(spanId);
+      }
+    } catch (err: any) {
+      this.logger.warn(`Langfuse endSpan failed: ${err.message}`);
     }
   }
 

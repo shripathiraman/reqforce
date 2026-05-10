@@ -13,6 +13,12 @@ export class GenerateNode {
   ) {}
 
   async execute(state: RequirementState): Promise<Partial<RequirementState>> {
+    const spanId = this.langfuse.span({
+      name: 'generate_node',
+      traceId: state.langfuseTraceId ?? 'no-trace',
+      input: { jiraTicketId: state.jiraTicketId },
+    });
+
     try {
       // Determine priority from score
       const priority = (state.scoringResult?.score ?? 0) >= 80 ? 'high' : 'normal';
@@ -40,10 +46,13 @@ export class GenerateNode {
       return { generationJobId: String(jobId) };
     } catch (err: any) {
       this.logger.error(`Generate node failed: ${err.message}`);
+      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       return {
         errors: [...state.errors, `Generation failed: ${err.message}`],
         lastError: err.message,
       };
+    } finally {
+      this.langfuse.endSpan(spanId);
     }
   }
 }

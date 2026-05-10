@@ -63,10 +63,27 @@ export function MonitoringPage() {
               </div>
             </div>
 
-            <Button onClick={openLangfuse} className="w-full gap-2">
+            <Button onClick={openLangfuse} className="w-full gap-2 mb-3">
               <ExternalLink className="h-4 w-4" />
               Open Langfuse
             </Button>
+            
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                className="w-full gap-2 text-xs"
+                onClick={() => window.open(`${LANGFUSE_URL}/project/proj-reqforge/generations`, '_blank')}
+              >
+                View Generations
+              </Button>
+              <Button
+                variant="secondary"
+                className="w-full gap-2 text-xs"
+                onClick={() => window.open(`${LANGFUSE_URL}/project/proj-reqforge/scores`, '_blank')}
+              >
+                View Scores
+              </Button>
+            </div>
           </CardContent>
         </Card>
 

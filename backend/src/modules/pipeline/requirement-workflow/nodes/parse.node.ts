@@ -45,6 +45,12 @@ export class ParseNode {
       };
     }
 
+    const spanId = this.langfuse.span({
+      name: 'parse_node',
+      traceId: state.langfuseTraceId ?? 'no-trace',
+      input: { jiraTicketId: state.jiraTicketId },
+    });
+
     try {
       const prompt = PARSE_USER_PROMPT(state.rawRequirement);
 
@@ -97,6 +103,7 @@ export class ParseNode {
       return { extractedFields: parsed };
     } catch (err: any) {
       this.logger.error(`Parse node failed: ${err.message}`);
+      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       // Soft fallback — use raw data rather than blocking the pipeline
       return {
         extractedFields: {
@@ -106,6 +113,8 @@ export class ParseNode {
         },
         errors: [...state.errors, `Parse LLM failed (using raw): ${err.message}`],
       };
+    } finally {
+      this.langfuse.endSpan(spanId);
     }
   }
 }

@@ -14,6 +14,7 @@ import { GenerationOutputSchema, GenerationOutput } from './schemas/test-case.sc
 import { GENERATOR_SYSTEM_PROMPT, buildGeneratorUserPrompt } from './generator-prompt.template';
 import { LlmActionType, RelatedEntityType } from '../../platform/llm/entities/token-usage.entity';
 import { SettingsService } from '../../platform/settings/settings.service';
+import { LangfuseService } from '../../../infrastructure/langfuse/langfuse.service';
 import type { LlmConfig } from '../../../config/llm.config';
 import { NotificationsService } from '../../platform/notifications/notifications.service';
 import { NotificationType } from '../../platform/notifications/entities/notification.entity';
@@ -82,6 +83,7 @@ export class GeneratorWorkerProcessor extends WorkerHost {
     private readonly notificationsService: NotificationsService,
     private readonly eventEmitter: EventEmitter2,
     private readonly settingsService: SettingsService,
+    private readonly langfuse: LangfuseService,
   ) {
     super();
   }
@@ -249,6 +251,12 @@ export class GeneratorWorkerProcessor extends WorkerHost {
         message: `Generation complete for ${ticketKey}`,
         testCases: savedTestCases.length,
         coverage: generationOutput.coverageSummary,
+      });
+
+      this.langfuse.event('no-trace', 'generation_complete', {
+        jobId: generationJobId,
+        ticketKey,
+        testCasesGenerated: savedTestCases.length,
       });
 
       return {

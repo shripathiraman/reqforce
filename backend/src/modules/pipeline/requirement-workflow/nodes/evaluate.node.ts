@@ -18,6 +18,12 @@ export class EvaluateNode {
   ) {}
 
   async execute(state: RequirementState): Promise<Partial<RequirementState>> {
+    const spanId = this.langfuse.span({
+      name: 'evaluate_node',
+      traceId: state.langfuseTraceId ?? 'no-trace',
+      input: { jiraTicketId: state.jiraTicketId },
+    });
+
     try {
       // Fetch generated test cases for this ticket (field is `ticketId` in the entity)
       const testCases = await this.testCaseRepo.find({
@@ -58,11 +64,14 @@ export class EvaluateNode {
       };
     } catch (err: any) {
       this.logger.error(`Evaluate node failed: ${err.message}`);
+      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       // Soft fail — proceed to export anyway
       return {
         errors: [...state.errors, `Evaluation failed: ${err.message}`],
         nextAction: 'approve',
       };
+    } finally {
+      this.langfuse.endSpan(spanId);
     }
   }
 }

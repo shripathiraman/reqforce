@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Sparkles,
   Zap,
+  ExternalLink,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -257,19 +258,36 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
               </span>
             )}
           </div>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-7 w-7 text-muted-foreground hover:text-foreground"
-            onClick={handleRescore}
-            disabled={isBusy}
-            title={score === null ? 'Score' : 'Re-score'}
-          >
-            {isScoring
-              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              : <RefreshCw className="h-3.5 w-3.5" />
-            }
-          </Button>
+          <div className="flex items-center gap-2">
+            {evaluation?.langfuseTraceId && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-[10px] px-2 text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  const url = import.meta.env.VITE_LANGFUSE_URL || 'http://localhost:3001';
+                  window.open(`${url}/project/proj-reqforge/traces/${evaluation.langfuseTraceId}`, '_blank');
+                }}
+                title="View Trace in Langfuse"
+              >
+                <ExternalLink className="mr-1 h-3 w-3" />
+                View Trace
+              </Button>
+            )}
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              onClick={handleRescore}
+              disabled={isBusy}
+              title={score === null ? 'Score' : 'Re-score'}
+            >
+              {isScoring
+                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                : <RefreshCw className="h-3.5 w-3.5" />
+              }
+            </Button>
+          </div>
         </div>
 
         {/* Ring + score text */}
