@@ -46,7 +46,7 @@ export function runConfigurableRuleEngine(
   };
 }
 
-function resolveField(input: ConfigurableRuleInput, field: string): string | number {
+function resolveField(input: ConfigurableRuleInput, field: string): string | number | string[] {
   switch (field) {
     case 'title':
       return input.title;
@@ -54,19 +54,37 @@ function resolveField(input: ConfigurableRuleInput, field: string): string | num
     case 'businessValue':
       return input.businessValue;
     case 'acceptanceCriteria':
-      return input.acceptanceCriteria.filter(ac => ac?.trim()).length;
+      return input.acceptanceCriteria;
     case 'constraints':
-      return input.constraints.filter(c => c?.trim()).length;
+      return input.constraints;
     default:
       return '';
   }
 }
 
 function evaluateCondition(
-  fieldValue: string | number,
+  fieldValue: string | number | string[],
   operator: string,
   conditionValue: string,
 ): boolean {
+  if (Array.isArray(fieldValue)) {
+    const validItems = fieldValue.filter(x => x && x.trim().length > 0);
+    switch (operator) {
+      case 'equals':
+        return validItems.length === Number(conditionValue);
+      case 'greaterThan':
+        return validItems.length > Number(conditionValue);
+      case 'lessThan':
+        return validItems.length < Number(conditionValue);
+      case 'contains':
+        return validItems.some(item => 
+          item.toLowerCase().includes(conditionValue.toLowerCase())
+        );
+      default:
+        return false;
+    }
+  }
+
   switch (operator) {
     case 'equals':
       return String(fieldValue).toLowerCase() === conditionValue.toLowerCase();
