@@ -32,14 +32,19 @@ export interface InstructionTag {
   promptAddition: string;
 }
 
+export type TemplateTier = 'standard' | 'premium';
+
 export interface ScoringTemplate {
   id: string;
   name: string;
   description: string;
   isBuiltin: boolean;
+  parentTemplateId: string | null;
+  industry: string | null;
+  tier: TemplateTier;
   rules: ScoringRule[];
-  basePrompt: string;
-  instructionTags: InstructionTag[];
+  llmPromptBase: string;
+  llmInstructionTags: InstructionTag[];
   strategyMapping: Record<string, string>;
   version: number;
   createdBy: string | null;

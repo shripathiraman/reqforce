@@ -5,6 +5,7 @@ import {
   Put,
   Delete,
   Param,
+  Query,
   Body,
   UseGuards,
   Request,
@@ -17,6 +18,7 @@ import {
   ApiOperation,
   ApiResponse,
   ApiParam,
+  ApiQuery,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
@@ -35,24 +37,52 @@ export class TemplatesController {
 
   @Get()
   @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
-  @ApiOperation({ 
+  @ApiOperation({
     summary: 'List all scoring templates',
-    description: 'Returns a list of all scoring templates, including both system-provided built-in templates and user-created custom templates.'
+    description: 'Returns all scoring templates. Optionally filter by industry (e.g. financial_services, healthcare, gaming, ecommerce, generic) and/or tier (standard | premium).'
   })
-  @ApiResponse({ status: 200, description: 'List of all scoring templates', type: [TemplateResponseDto] })
-  findAll() {
-    return this.templatesService.findAll();
+  @ApiQuery({ name: 'industry', required: false, type: String, example: 'healthcare' })
+  @ApiQuery({ name: 'tier', required: false, enum: ['standard', 'premium'] })
+  @ApiResponse({ status: 200, description: 'List of scoring templates', type: [TemplateResponseDto] })
+  findAll(
+    @Query('industry') industry?: string,
+    @Query('tier') tier?: string,
+  ) {
+    return this.templatesService.findAll(industry, tier);
   }
 
   @Get('builtin')
   @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
-  @ApiOperation({ 
+  @ApiOperation({
     summary: 'List built-in scoring templates',
     description: 'Returns only the system-provided (read-only) scoring templates that cannot be deleted or modified.'
   })
   @ApiResponse({ status: 200, description: 'List of built-in scoring templates', type: [TemplateResponseDto] })
   findBuiltin() {
     return this.templatesService.findBuiltin();
+  }
+
+  @Get('premium')
+  @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
+  @ApiOperation({
+    summary: 'List premium scoring templates',
+    description: 'Returns compliance-grade and industry-specific premium templates (HIPAA, PCI-DSS, Financial Services, etc.).'
+  })
+  @ApiResponse({ status: 200, description: 'List of premium templates', type: [TemplateResponseDto] })
+  findPremium() {
+    return this.templatesService.findPremium();
+  }
+
+  @Get('industry/:industry')
+  @Roles('admin', 'qa_lead', 'qa_tester', 'viewer')
+  @ApiOperation({
+    summary: 'List templates for a specific industry',
+    description: 'Returns templates scoped to an industry vertical. Valid values: financial_services, healthcare, gaming, ecommerce, generic.'
+  })
+  @ApiParam({ name: 'industry', type: String, example: 'financial_services' })
+  @ApiResponse({ status: 200, description: 'Templates for the requested industry', type: [TemplateResponseDto] })
+  findByIndustry(@Param('industry') industry: string) {
+    return this.templatesService.findByIndustry(industry);
   }
 
   @Get(':id')

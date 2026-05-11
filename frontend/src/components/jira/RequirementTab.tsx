@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -8,6 +9,8 @@ import {
   Loader2,
   RefreshCw,
   Sparkles,
+  TrendingDown,
+  TrendingUp,
   Zap,
   ExternalLink,
 } from 'lucide-react';
@@ -148,6 +151,13 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
   const [draftDescription, setDraftDescription] = useState(parseADFToText(ticket.description));
   const [isDirty, setIsDirty] = useState(false);
 
+  // Real (committed) score kept separately so simulate can show a delta
+  const realScoreRef = useRef<{ score: number | null; pct: number | null }>({
+    score: ticket.requirementScore ?? null,
+    pct: ticket.requirementScorePct ?? null,
+  });
+  const [scoreDelta, setScoreDelta] = useState<number | null>(null);
+
   const descRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -159,11 +169,14 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
     setDraftDescription(parseADFToText(ticket.description));
     setIsDirty(false);
     setIsSimulated(false);
+    setScoreDelta(null);
+    realScoreRef.current = { score: ticket.requirementScore ?? null, pct: ticket.requirementScorePct ?? null };
   }, [ticket.id]);
 
   const handleRescore = useCallback(async () => {
     setIsScoring(true);
     setIsSimulated(false);
+    setScoreDelta(null);
     try {
       const result = await requirementScoringService.scoreTicket(ticket.id);
       setScore(result.requirementScore);
@@ -171,6 +184,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
       setScoreLabel(result.requirementScoreLabel);
       setScoredAt(result.requirementScoredAt);
       setEvaluation(result.requirementEvaluation);
+      realScoreRef.current = { score: result.requirementScore, pct: result.requirementScorePct };
       if (result.requirementEvaluation.autoGenerateTriggered) {
         toast.success(`${ticket.jiraKey} scored ${result.requirementScorePct}% — test cases queued automatically.`);
       } else {
@@ -188,13 +202,20 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
     setIsSimulating(true);
     try {
       const result = await requirementScoringService.simulateTicket(ticket.id, draftDescription);
+      const delta = realScoreRef.current.score !== null
+        ? result.requirementScore - realScoreRef.current.score
+        : null;
       setScore(result.requirementScore);
       setScorePct(result.requirementScorePct);
       setScoreLabel(result.requirementScoreLabel);
       setScoredAt(result.requirementScoredAt);
       setEvaluation(result.requirementEvaluation);
       setIsSimulated(true);
-      toast.success(`Simulated score: ${result.requirementScorePct}% — preview only, not saved.`);
+      setScoreDelta(delta);
+      const deltaStr = delta !== null && delta !== 0
+        ? ` (${delta > 0 ? '+' : ''}${delta} vs current)`
+        : '';
+      toast.success(`Simulated score: ${result.requirementScorePct}%${deltaStr} — preview only, not saved.`);
     } catch {
       toast.error('Simulation failed. Please try again.');
     } finally {
@@ -249,12 +270,21 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
       <div className={cn('rounded-xl border p-4 space-y-4 transition-all', isBusy && 'opacity-60 pointer-events-none')}>
         {/* Header row */}
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground/70">Requirement Score</p>
             {isSimulated && (
               <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[10px] font-semibold text-violet-600 dark:bg-violet-950 dark:border-violet-800 dark:text-violet-400">
                 <FlaskConical className="h-2.5 w-2.5" />
                 Simulated
+              </span>
+            )}
+            {evaluation?.hitlRequired && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-300 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950 dark:border-amber-700 dark:text-amber-400 cursor-help"
+                title={evaluation.hitlReason ?? 'LLM confidence below threshold — human review required'}
+              >
+                <AlertTriangle className="h-2.5 w-2.5" />
+                HITL Required
               </span>
             )}
           </div>
@@ -302,14 +332,39 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
           <div className="min-w-0 flex-1">
             {score !== null ? (
               <>
-                <div className="flex items-baseline gap-1">
+                <div className="flex items-baseline gap-2 flex-wrap">
                   <span className="text-4xl font-bold leading-none text-foreground">{score}</span>
                   <span className="text-base font-medium text-muted-foreground">/ 9</span>
+                  {/* Score delta pill — shown only during simulation */}
+                  {isSimulated && scoreDelta !== null && scoreDelta !== 0 && (
+                    <span className={cn(
+                      'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold border',
+                      scoreDelta > 0
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
+                        : 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800',
+                    )}>
+                      {scoreDelta > 0
+                        ? <TrendingUp className="h-3 w-3" />
+                        : <TrendingDown className="h-3 w-3" />
+                      }
+                      {scoreDelta > 0 ? '+' : ''}{scoreDelta}
+                    </span>
+                  )}
+                  {isSimulated && scoreDelta === 0 && (
+                    <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold border bg-muted text-muted-foreground border-border">
+                      No change
+                    </span>
+                  )}
                 </div>
                 <p className={cn('mt-1 text-sm font-semibold', labelColorClass)}>{scoreLabel}</p>
                 {scoredAt && !isSimulated && (
                   <p className="mt-1 text-[10px] text-muted-foreground/60">
                     Scored {new Date(scoredAt).toLocaleString()}
+                  </p>
+                )}
+                {isSimulated && realScoreRef.current.score !== null && (
+                  <p className="mt-1 text-[10px] text-muted-foreground/60">
+                    Current real score: {realScoreRef.current.score}/9
                   </p>
                 )}
               </>
@@ -360,6 +415,62 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
                 />
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* ── Section 2b: Hybrid Scoring Detail ── */}
+      {evaluation && evaluation.rulesScore !== undefined && (
+        <div className="rounded-lg border overflow-hidden">
+          <div className="px-3 py-2 bg-muted/30 border-b">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">Scoring Engine Detail</p>
+          </div>
+          <div className="divide-y">
+            <div className="flex items-center justify-between px-3 py-2">
+              <span className="text-xs text-muted-foreground">Rule Engine Score</span>
+              <span className="text-xs font-semibold tabular-nums">{evaluation.rulesScore}/9</span>
+            </div>
+            {evaluation.llmAdjustment !== undefined && (
+              <div className="flex items-center justify-between px-3 py-2">
+                <span className="text-xs text-muted-foreground">LLM Adjustment</span>
+                <span className={cn(
+                  'text-xs font-semibold tabular-nums',
+                  evaluation.llmAdjustment > 0 ? 'text-emerald-600 dark:text-emerald-400'
+                  : evaluation.llmAdjustment < 0 ? 'text-red-600 dark:text-red-400'
+                  : 'text-muted-foreground',
+                )}>
+                  {evaluation.llmAdjustment > 0 ? '+' : ''}{evaluation.llmAdjustment}
+                </span>
+              </div>
+            )}
+            {evaluation.confidence !== undefined && (
+              <div className="flex items-center justify-between px-3 py-2">
+                <span className="text-xs text-muted-foreground">LLM Confidence</span>
+                <div className="flex items-center gap-2">
+                  <div className="h-1.5 w-16 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className={cn(
+                        'h-full rounded-full',
+                        evaluation.confidence >= 70 ? 'bg-emerald-500' : 'bg-amber-500',
+                      )}
+                      style={{ width: `${evaluation.confidence}%` }}
+                    />
+                  </div>
+                  <span className={cn(
+                    'text-xs font-semibold tabular-nums',
+                    evaluation.confidence >= 70 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400',
+                  )}>
+                    {evaluation.confidence}%
+                  </span>
+                </div>
+              </div>
+            )}
+            {evaluation.hitlRequired && evaluation.hitlReason && (
+              <div className="flex items-start gap-2 px-3 py-2 bg-amber-50/50 dark:bg-amber-950/20">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-400">{evaluation.hitlReason}</p>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -494,6 +605,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
                 setDraftDescription(ticket.description ?? '');
                 setIsDirty(false);
                 setIsSimulated(false);
+                setScoreDelta(null);
               }}
             >
               Reset

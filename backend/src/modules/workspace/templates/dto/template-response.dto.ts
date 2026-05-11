@@ -13,6 +13,15 @@ export class TemplateResponseDto {
   @ApiProperty()
   isBuiltin!: boolean;
 
+  @ApiProperty({ nullable: true, description: 'UUID of parent template this inherits from; null for root templates' })
+  parentTemplateId!: string | null;
+
+  @ApiProperty({ nullable: true, example: 'financial_services', description: 'Industry vertical: financial_services | healthcare | gaming | ecommerce | generic' })
+  industry!: string | null;
+
+  @ApiProperty({ enum: ['standard', 'premium'], example: 'standard' })
+  tier!: string;
+
   @ApiProperty()
   rules!: any[];
 

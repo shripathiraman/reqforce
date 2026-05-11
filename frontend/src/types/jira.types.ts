@@ -62,6 +62,16 @@ export interface RequirementEvaluation {
   improvements: string[];
   revisedStoryProposal: string;
   autoGenerateTriggered: boolean;
+  // Hybrid scoring details (populated when hybrid engine is active)
+  rulesScore?: number;
+  llmAdjustment?: number;
+  confidence?: number;
+  improvementStrategy?: 'QUICK_FIX' | 'MAJOR_REVISION' | 'READY';
+  llmAnalysis?: string;
+  langfuseTraceId?: string;
+  // HITL flag — set when LLM confidence dropped below the configured threshold
+  hitlRequired?: boolean;
+  hitlReason?: string;
 }
 
 export type RequirementScoreLabel = 'Auto-Generate Ready' | 'Needs Improvement' | 'Poor' | 'Unscored';

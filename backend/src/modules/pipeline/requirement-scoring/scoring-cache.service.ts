@@ -55,16 +55,35 @@ export class ScoringCacheService implements OnModuleInit {
   }
 
   private async loadOne(config: ProjectScoringConfig): Promise<void> {
-    const template = await this.templateRepository.findOne({
-      where: { id: config.templateId },
-    });
-    if (!template) {
+    const chain = await this.buildTemplateChain(config.templateId);
+    if (!chain.length) {
       this.logger.warn(
         `Template ${config.templateId} not found for project ${config.projectId} — skipping cache entry`,
       );
       return;
     }
-    const effective = this.inheritanceService.computeEffectiveConfig(template, config);
+    const effective = this.inheritanceService.computeEffectiveConfig(chain, config);
     this.cache.set(config.projectId, effective);
+  }
+
+  /**
+   * Walk up the parentTemplateId chain from the assigned template to the root,
+   * then reverse so the array is ordered base → most-specific.
+   * Guards against circular references with a depth limit.
+   */
+  private async buildTemplateChain(templateId: string): Promise<import('../../workspace/templates/entities/template.entity').Template[]> {
+    const chain: import('../../workspace/templates/entities/template.entity').Template[] = [];
+    let currentId: string | null = templateId;
+    const visited = new Set<string>();
+
+    while (currentId && !visited.has(currentId)) {
+      visited.add(currentId);
+      const template = await this.templateRepository.findOne({ where: { id: currentId } });
+      if (!template) break;
+      chain.unshift(template); // prepend so chain is base → leaf order
+      currentId = template.parentTemplateId;
+    }
+
+    return chain;
   }
 }

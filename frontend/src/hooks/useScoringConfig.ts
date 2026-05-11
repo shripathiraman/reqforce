@@ -27,6 +27,15 @@ export const useBuiltinTemplates = (): UseQueryResult<ScoringTemplate[]> =>
     staleTime: 10 * 60 * 1000,
   });
 
+export const useFilteredTemplates = (
+  params: { industry?: string; tier?: string },
+): UseQueryResult<ScoringTemplate[]> =>
+  useQuery({
+    queryKey: queryKeys.templates.filtered(params),
+    queryFn: () => templatesService.getFiltered(params),
+    staleTime: 10 * 60 * 1000,
+  });
+
 // ── Scoring Config ───────────────────────────────────────
 
 export const useScoringConfig = (

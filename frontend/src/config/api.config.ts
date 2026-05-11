@@ -193,6 +193,8 @@ export const endpoints = {
   templates: {
     list: '/templates',
     builtin: '/templates/builtin',
+    premium: '/templates/premium',
+    byIndustry: (industry: string) => `/templates/industry/${industry}`,
     detail: (id: string) => `/templates/${id}`,
     create: '/templates',
     update: (id: string) => `/templates/${id}`,

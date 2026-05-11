@@ -9,6 +9,7 @@ import {
   Max,
   IsIn,
   IsNotEmpty,
+  IsUUID,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
@@ -87,6 +88,21 @@ export class CreateTemplateDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @ApiProperty({ example: 'uuid-of-parent', required: false, nullable: true, description: 'Optional parent template to inherit rules and tags from' })
+  @IsOptional()
+  @IsUUID()
+  parentTemplateId?: string | null;
+
+  @ApiProperty({ example: 'financial_services', required: false, nullable: true })
+  @IsOptional()
+  @IsString()
+  industry?: string | null;
+
+  @ApiProperty({ enum: ['standard', 'premium'], required: false, default: 'standard' })
+  @IsOptional()
+  @IsIn(['standard', 'premium'])
+  tier?: 'standard' | 'premium';
 
   @ApiProperty({ type: [ScoringRuleDto] })
   @IsArray()

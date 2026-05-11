@@ -218,10 +218,12 @@ export class JiraDedupService {
   // Triggers full re-process: title, description, or AC changed
   private hasContentFieldChanged(existing: JiraTicket, rawIssue: any, project: JiraProject): boolean {
     const newSummary = rawIssue.fields?.summary || '';
+    const existingSummary = existing.summary || '';
     const rawDesc = rawIssue.fields?.description;
     const newDescription = typeof rawDesc === 'object' && rawDesc !== null
       ? JSON.stringify(rawDesc)
       : rawDesc || '';
+    const existingDescription = existing.description || '';
 
     // Compare raw Jira AC vs raw Jira AC (from stored rawContent) — never compare against
     // ticket.acceptanceCriteria which gets overwritten by LLM-parsed values after parse.
@@ -232,8 +234,8 @@ export class JiraDedupService {
     const existingAC = JSON.stringify(Array.isArray(existingAcRaw) ? existingAcRaw : existingAcRaw ? [existingAcRaw] : []);
 
     return (
-      existing.summary !== newSummary ||
-      existing.description !== newDescription ||
+      existingSummary !== newSummary ||
+      existingDescription !== newDescription ||
       existingAC !== newAC
     );
   }

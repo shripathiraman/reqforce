@@ -180,6 +180,7 @@ export const queryKeys = {
     all: ['templates'] as const,
     list: () => [...queryKeys.templates.all, 'list'] as const,
     builtin: () => [...queryKeys.templates.all, 'builtin'] as const,
+    filtered: (params: { industry?: string; tier?: string }) => [...queryKeys.templates.all, 'filtered', params] as const,
     detail: (id: string) => [...queryKeys.templates.all, 'detail', id] as const,
   },
 

@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import {
-  Save,
-  RotateCcw,
   FlaskConical,
   Settings2,
   ListChecks,
@@ -12,9 +10,9 @@ import {
   BarChart2,
   ToggleLeft,
   ToggleRight,
-  Clock,
-  ChevronRight,
   History,
+  Crown,
+  Filter,
 } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
@@ -26,7 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/utils/cn';
 import { formatRelative } from 'date-fns';
 import {
-  useTemplates,
+  useFilteredTemplates,
   useScoringConfig,
   useScoringConfigHistory,
   useSaveScoringConfig,
@@ -103,6 +101,14 @@ function TabButton({
   );
 }
 
+const INDUSTRY_LABELS: Record<string, string> = {
+  financial_services: 'FinServ',
+  healthcare: 'Healthcare',
+  gaming: 'Gaming',
+  ecommerce: 'E-commerce',
+  generic: 'Generic',
+};
+
 function TemplateCard({
   template,
   selected,
@@ -124,16 +130,27 @@ function TemplateCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <span className="font-semibold text-sm text-foreground">{template.name}</span>
+            {template.tier === 'premium' && (
+              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+                <Crown className="w-2.5 h-2.5" />
+                Premium
+              </span>
+            )}
             {template.isBuiltin && (
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-purple-500/30 bg-purple-500/10 text-purple-600 dark:text-purple-400 uppercase tracking-wider">
                 Built-in
               </span>
             )}
           </div>
+          {template.industry && template.industry !== 'generic' && (
+            <span className="inline-block mt-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase tracking-wider">
+              {INDUSTRY_LABELS[template.industry] ?? template.industry}
+            </span>
+          )}
           <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{template.description}</p>
-          <p className="text-xs text-muted-foreground mt-2">{template.rules.length} rules</p>
+          <p className="text-xs text-muted-foreground mt-1.5">{template.rules.length} rules</p>
         </div>
         {selected && <CheckCircle2 className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />}
       </div>
@@ -288,14 +305,33 @@ interface JiraProjectScoringDrawerProps {
   onClose: () => void;
 }
 
+const INDUSTRY_ALL = '__all__';
+
+const INDUSTRY_OPTIONS = [
+  { value: INDUSTRY_ALL, label: 'All Industries' },
+  { value: 'generic', label: 'Generic' },
+  { value: 'financial_services', label: 'Financial Services' },
+  { value: 'healthcare', label: 'Healthcare / HIPAA' },
+  { value: 'gaming', label: 'Gaming' },
+  { value: 'ecommerce', label: 'E-commerce' },
+];
+
 export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProjectScoringDrawerProps) {
   const [activeTab, setActiveTab] = useState<Tab>('rules');
   const [changeSummary, setChangeSummary] = useState('');
+  const [industryFilter, setIndustryFilter] = useState(INDUSTRY_ALL);
+  const [tierFilter, setTierFilter] = useState<'' | 'standard' | 'premium'>('');
 
   const projectId = project?.id || '';
-  
+
+  // Translate the sentinel back to undefined so the API sees no filter
+  const industryParam = industryFilter === INDUSTRY_ALL ? undefined : industryFilter;
+
   // Remote data
-  const { data: templates = [], isLoading: templatesLoading } = useTemplates();
+  const { data: templates = [], isLoading: templatesLoading } = useFilteredTemplates({
+    industry: industryParam,
+    tier: tierFilter || undefined,
+  });
   const {
     data: existingConfig,
     isLoading: configLoading,
@@ -448,11 +484,49 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
             <div className="space-y-8">
               <div className="space-y-3">
                 <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">1. Choose Template</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {templates.map((t) => (
-                    <TemplateCard key={t.id} template={t} selected={t.id === selectedTemplateId} onSelect={() => handleTemplateChange(t.id, t.rules)} />
-                  ))}
+
+                {/* Filter bar */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Filter className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
+                  <Select value={industryFilter} onValueChange={setIndustryFilter}>
+                    <SelectTrigger className="h-7 text-xs w-44">
+                      <SelectValue placeholder="All Industries" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {INDUSTRY_OPTIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <div className="flex items-center rounded-lg border border-border bg-muted/20 p-0.5 gap-0.5">
+                    {(['', 'standard', 'premium'] as const).map((t) => (
+                      <button
+                        key={t}
+                        onClick={() => setTierFilter(t)}
+                        className={cn(
+                          'px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md transition-colors',
+                          tierFilter === t
+                            ? 'bg-background text-foreground shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        {t === '' ? 'All' : t === 'premium' ? '★ Premium' : 'Standard'}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+
+                {templates.length === 0 && !templatesLoading ? (
+                  <p className="text-xs text-muted-foreground text-center py-6 border border-dashed border-border rounded-lg">
+                    No templates match the selected filters.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {templates.map((t) => (
+                      <TemplateCard key={t.id} template={t} selected={t.id === selectedTemplateId} onSelect={() => handleTemplateChange(t.id, t.rules)} />
+                    ))}
+                  </div>
+                )}
               </div>
 
               {effectiveRules.length > 0 && (

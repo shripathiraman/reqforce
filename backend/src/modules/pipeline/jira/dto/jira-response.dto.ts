@@ -63,6 +63,15 @@ export class JiraTicketResponseDto {
   status!: JiraTicketStatus;
 
   @ApiPropertyOptional({ nullable: true })
+  requirementScore!: number | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  requirementScorePct!: number | null;
+
+  @ApiPropertyOptional({ example: 'Auto-Generate Ready', nullable: true })
+  requirementScoreLabel?: string;
+
+  @ApiPropertyOptional({ nullable: true })
   fetchedAt!: Date | null;
 
   @ApiProperty({ example: '2026-04-16T15:00:00.000Z' })

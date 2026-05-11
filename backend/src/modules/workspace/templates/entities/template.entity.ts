@@ -28,8 +28,11 @@ export interface InstructionTag {
   promptAddition: string; // Text appended to base prompt when tag is selected
 }
 
+export type TemplateTier = 'standard' | 'premium';
+
 @Entity('scoring_templates')
 @Index(['isBuiltin'])
+@Index(['industry'])
 export class Template {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -42,6 +45,19 @@ export class Template {
 
   @Column({ type: 'boolean', default: false, name: 'is_builtin' })
   isBuiltin!: boolean;
+
+  // Null means this is a root template; non-null means this template inherits from a parent.
+  // Rules and tags from the parent chain are merged at cache-load time.
+  @Column({ type: 'uuid', nullable: true, name: 'parent_template_id' })
+  parentTemplateId!: string | null;
+
+  // Industry vertical this template targets. Used for filtering and discovery.
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  industry!: string | null;
+
+  // 'premium' templates require an upgraded workspace tier.
+  @Column({ type: 'varchar', length: 50, default: 'standard' })
+  tier!: TemplateTier;
 
   @Column({ type: 'jsonb', name: 'rules' })
   rules!: ScoringRule[];

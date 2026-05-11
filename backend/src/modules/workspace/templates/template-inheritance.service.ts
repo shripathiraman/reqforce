@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Template, ScoringRule } from './entities/template.entity';
+import { Template, ScoringRule, InstructionTag } from './entities/template.entity';
 import { ProjectScoringConfig } from '../../platform/project-config/entities/project-scoring-config.entity';
 
 export interface EffectiveConfig {
@@ -20,27 +20,31 @@ export interface EffectiveConfig {
 @Injectable()
 export class TemplateInheritanceService {
   /**
-   * Merge a template with a project's overrides to produce the final scoring config
-   * used at runtime. Called once per project on cache load / config update.
+   * Merge an ordered chain of templates (base → ... → most-specific) with a project's overrides
+   * to produce the final scoring config used at runtime.
+   *
+   * Chain is ordered from root ancestor to the directly-assigned template.
+   * Rules from each level override parent rules of the same id, and add new ids.
+   * Tags are merged across all levels so project configs can select from the full set.
+   * The most-specific template's llmPromptBase is used as the prompt foundation.
    */
-  computeEffectiveConfig(template: Template, config: ProjectScoringConfig): EffectiveConfig {
-    // Rules: project overrides replace the template's rule set entirely when set.
-    // The UI always sends the full modified array, never a partial patch.
-    const rules: ScoringRule[] = config.ruleOverrides ?? template.rules;
+  computeEffectiveConfig(templateChain: Template[], config: ProjectScoringConfig): EffectiveConfig {
+    const { mergedRules, mergedTags, promptBase } = this.mergeTemplateChain(templateChain);
 
-    // LLM prompt: custom prompt wins, otherwise base + selected tag additions
+    // Project rule overrides replace the chain-merged rule set entirely when set.
+    const rules: ScoringRule[] = config.ruleOverrides ?? mergedRules;
+
+    // LLM prompt: custom prompt wins; otherwise base + selected tag additions from the merged tag set
     let llmSystemPrompt: string;
     if (config.customPrompt) {
       llmSystemPrompt = config.customPrompt;
     } else {
       const selectedTagIds: string[] = config.promptOverrideTags ?? [];
-      const additions = template.llmInstructionTags
+      const additions = mergedTags
         .filter(tag => selectedTagIds.includes(tag.id))
         .map(tag => tag.promptAddition)
         .join('\n\n');
-      llmSystemPrompt = additions
-        ? `${template.llmPromptBase}\n\n${additions}`
-        : template.llmPromptBase;
+      llmSystemPrompt = additions ? `${promptBase}\n\n${additions}` : promptBase;
     }
 
     return {
@@ -61,8 +65,37 @@ export class TemplateInheritanceService {
   }
 
   /**
+   * Merge an ordered chain of templates (base → most-specific).
+   * Rules: later templates win on ID conflict; new IDs are appended.
+   * Tags: deduplicated by ID across all levels; later definitions win.
+   * Prompt: most-specific (last) template's llmPromptBase is used.
+   */
+  mergeTemplateChain(chain: Template[]): { mergedRules: ScoringRule[]; mergedTags: InstructionTag[]; promptBase: string } {
+    const ruleMap = new Map<string, ScoringRule>();
+    const tagMap = new Map<string, InstructionTag>();
+    let promptBase = '';
+
+    for (const template of chain) {
+      for (const rule of template.rules) {
+        ruleMap.set(rule.id, rule);
+      }
+      for (const tag of template.llmInstructionTags) {
+        tagMap.set(tag.id, tag);
+      }
+      // Most specific template's prompt wins
+      promptBase = template.llmPromptBase;
+    }
+
+    return {
+      mergedRules: Array.from(ruleMap.values()),
+      mergedTags: Array.from(tagMap.values()),
+      promptBase,
+    };
+  }
+
+  /**
    * Determine the improvement strategy from a score using the project's strategy mapping.
-   * Falls back to the built-in thresholds if no range matches.
+   * Falls back to built-in thresholds if no range matches.
    */
   resolveStrategy(
     score: number,
@@ -74,7 +107,6 @@ export class TemplateInheritanceService {
         return strategy as 'QUICK_FIX' | 'MAJOR_REVISION' | 'READY';
       }
     }
-    // built-in fallback
     if (score <= 3) return 'MAJOR_REVISION';
     if (score <= 6) return 'QUICK_FIX';
     return 'READY';

@@ -5,8 +5,8 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { Template } from './entities/template.entity';
+import { FindOptionsWhere, Repository } from 'typeorm';
+import { Template, TemplateTier } from './entities/template.entity';
 import { CreateTemplateDto } from './dto/create-template.dto';
 import { UpdateTemplateDto } from './dto/update-template.dto';
 
@@ -19,13 +19,30 @@ export class TemplatesService {
     private readonly templateRepository: Repository<Template>,
   ) {}
 
-  async findAll(): Promise<Template[]> {
-    return this.templateRepository.find({ order: { isBuiltin: 'DESC', name: 'ASC' } });
+  async findAll(industry?: string, tier?: string): Promise<Template[]> {
+    const where: FindOptionsWhere<Template> = {};
+    if (industry) where.industry = industry;
+    if (tier) where.tier = tier as TemplateTier;
+    return this.templateRepository.find({ where, order: { isBuiltin: 'DESC', name: 'ASC' } });
   }
 
   async findBuiltin(): Promise<Template[]> {
     return this.templateRepository.find({
       where: { isBuiltin: true },
+      order: { name: 'ASC' },
+    });
+  }
+
+  async findByIndustry(industry: string): Promise<Template[]> {
+    return this.templateRepository.find({
+      where: { industry },
+      order: { tier: 'ASC', name: 'ASC' },
+    });
+  }
+
+  async findPremium(): Promise<Template[]> {
+    return this.templateRepository.find({
+      where: { tier: 'premium' },
       order: { name: 'ASC' },
     });
   }

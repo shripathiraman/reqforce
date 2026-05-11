@@ -26,9 +26,10 @@ const HYBRID_VALIDATION_SYSTEM_PROMPT = `You are a Senior QA Analyst validating 
 
 Your task:
 1. Review the RULE ENGINE score (0-9) produced by deterministic rules.
-2. Validate whether the score is fair given the story's context.
-3. Adjust if needed (e.g., if rules are too harsh or lenient for this specific domain).
-4. Produce ONLY valid JSON output.
+2. Validate whether the score is fair given the story's <primary_fields> and <context_fields>.
+3. When validating the score, consider the ticket's complexity and priority from the <context_fields>. High-point or high-priority tickets require stricter, more comprehensive acceptance criteria. Low-point/low-priority tickets can be graded more leniently.
+4. Adjust if needed (e.g., if rules are too harsh or lenient for this specific context).
+5. Produce ONLY valid JSON output.
 
 You MUST respond with ONLY valid JSON, no markdown, no backticks, no preamble.
 
@@ -273,16 +274,20 @@ export class RequirementScoringService {
       throw new NotFoundException(`Ticket ${ticketId} not found`);
     }
 
-    // Stage 1: rule engine using the overridden description as businessValue
+    // Stage 1: rule engine using the overridden description as businessValue.
+    // Mirror scoreTicket: use configurable rules when a project config exists.
     const projectConfig = this.scoringCacheService.getProjectConfig(ticket.projectId);
 
-    const ruleInput: RuleEngineInput = {
+    const baseInput: RuleEngineInput & ConfigurableRuleInput = {
       title: ticket.summary ?? '',
       businessValue: descriptionOverride,
       acceptanceCriteria: ticket.acceptanceCriteria ?? [],
       constraints: [],
     };
-    const ruleResult = runRuleEngine(ruleInput);
+
+    const ruleResult = projectConfig
+      ? this.runConfigurableAsRuleResult(baseInput, projectConfig.rules)
+      : runRuleEngine(baseInput);
 
     // Stage 2: LLM validation
     const simulatedTicket = { ...ticket, description: descriptionOverride };
@@ -311,7 +316,7 @@ export class RequirementScoringService {
       'simple',
     );
 
-    const evaluation = this.parseHybridResponse(response.content, ruleResult);
+    const evaluation = this.parseHybridResponse(response.content, ruleResult, projectConfig ?? undefined);
     const evalRecord: RequirementEvaluation = { ...evaluation, autoGenerateTriggered: false };
 
     return {
@@ -375,19 +380,32 @@ export class RequirementScoringService {
 
   private buildHybridValidationPrompt(ticket: JiraTicket, ruleResult: ReturnType<typeof runRuleEngine>): string {
     const acText = ticket.acceptanceCriteria?.length
-      ? ticket.acceptanceCriteria.map((ac, i) => `${i + 1}. ${ac}`).join('\n')
-      : 'Not provided';
+      ? ticket.acceptanceCriteria.map((ac, i) => `      <criterion>${this.escapeXml(ac)}</criterion>`).join('\n')
+      : '      <!-- No criteria provided -->';
+
+    const descText = this.escapeXml(ticket.description ?? 'Not provided');
+    const titleText = this.escapeXml(ticket.summary ?? 'Not provided');
+
+    let contextXml = '';
+    if (ticket.storyPoints != null) contextXml += `    <story_points>${ticket.storyPoints}</story_points>\n`;
+    if (ticket.priority) contextXml += `    <priority>${this.escapeXml(ticket.priority)}</priority>\n`;
+    if (ticket.labels && ticket.labels.length) contextXml += `    <labels>${this.escapeXml(ticket.labels.join(', '))}</labels>\n`;
+    if (ticket.customFields?.sprint) contextXml += `    <sprint>${this.escapeXml(ticket.customFields.sprint)}</sprint>\n`;
 
     return `Rule Engine Score: ${ruleResult.score}/9
 
-Story:
-- Title: "${ticket.summary ?? 'Not provided'}"
-- Business Value: "${ticket.description ?? 'Not provided'}"
-- AC Count: ${ticket.acceptanceCriteria?.length ?? 0}
-- Constraints Count: 0
-
-Acceptance Criteria:
+<ticket>
+  <key>${this.escapeXml(ticket.jiraKey)}</key>
+  <summary>${titleText}</summary>
+  <primary_fields>
+    <description>${descText}</description>
+    <acceptance_criteria>
 ${acText}
+    </acceptance_criteria>
+  </primary_fields>
+  <context_fields>
+${contextXml || '    <!-- No context fields -->\n'  }  </context_fields>
+</ticket>
 
 Breakdown:
 ${JSON.stringify(ruleResult.breakdown, null, 2)}
@@ -398,6 +416,13 @@ ${ruleResult.improvements.map((imp, i) => `${i + 1}. ${imp}`).join('\n') || 'Non
 Question: Is this score fair? Should it be adjusted? What are the top 3 improvements needed?
 
 Respond ONLY with valid JSON (no markdown, no code blocks).`;
+  }
+
+  private escapeXml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   }
 
   private parseHybridResponse(
