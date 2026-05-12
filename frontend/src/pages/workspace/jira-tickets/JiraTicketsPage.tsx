@@ -16,6 +16,7 @@ import {
   SearchX,
   Sparkles,
   Ticket,
+  ClipboardCheck,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { PageContainer } from '@/components/shared/PageContainer';
@@ -32,7 +33,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/utils/cn';
 import { useJiraTickets, useJiraTicket, useJiraTicketStats, useJiraProjects } from '@/hooks/useJira';
-import { useSyncJiraTickets } from '@/hooks/useJiraMutations';
+import { useSyncJiraTickets, useProcessJiraTickets, useResyncSelectedTickets } from '@/hooks/useJiraMutations';
 import { useGenerationQueueStats, useQueueBatchGeneration, useQueueGeneration } from '@/hooks/useGenerationQueue';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { jiraService } from '@/services';
@@ -202,7 +203,10 @@ export function JiraTicketsPage() {
   const { data: detailedTicket } = useJiraTicket(selectedTicketId ?? '', !!selectedTicketId);
   const { data: generationStats } = useGenerationQueueStats();
   const syncMutation = useSyncJiraTickets();
+  const { mutate: resyncTickets, isPending: isResyncing } = useResyncSelectedTickets();
+  const { mutate: processTickets, isPending: isProcessingTickets } = useProcessJiraTickets();
   const queueGeneration = useQueueGeneration();
+  const isQueueing = queueGeneration.isPending;
   const queueBatchGeneration = useQueueBatchGeneration();
   const isMobile = useMediaQuery('(max-width: 767px)');
   const ticketDrawerEnabled = useFeatureFlag('ticket_detail_drawer');
@@ -528,35 +532,80 @@ export function JiraTicketsPage() {
       header: 'Actions',
       size: 140,
       enableSorting: false,
-      cell: ({ row }) => (
-        <div className="flex items-center gap-1">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={(event) => {
-              event.stopPropagation();
-              queueTickets([row.original.id]);
-            }}
-            disabled={queueGeneration.isPending}
-          >
-            <Play className="mr-1 h-3.5 w-3.5" /> Generate
-          </Button>
-          {row.original.externalUrl && (
-            <a
-              href={row.original.externalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={(event) => event.stopPropagation()}
-              aria-label="Open in Jira"
-            >
-              <ExternalLink className="h-4 w-4" />
-            </a>
-          )}
-        </div>
-      ),
+      cell: ({ row }) => {
+        const ticket = row.original;
+        const score = ticket.requirementScorePct ?? 0;
+        const isUnscored = ticket.requirementScore === null;
+        
+        return (
+          <div className="flex items-center gap-1">
+            {isUnscored ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-blue-600 border-blue-200 hover:bg-blue-50 dark:text-blue-400 dark:border-blue-800 dark:hover:bg-blue-950"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  processTickets([ticket.id]);
+                }}
+                disabled={isProcessingTickets}
+              >
+                <RefreshCw className="mr-1 h-3.5 w-3.5" /> Process
+              </Button>
+            ) : score >= 80 ? (
+              <Button
+                size="sm"
+                variant="default"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  queueTickets([ticket.id]);
+                }}
+                disabled={isQueueing}
+              >
+                <Play className="mr-1 h-3.5 w-3.5" /> Auto-Generate
+              </Button>
+            ) : score >= 60 ? (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-amber-600 border-amber-200 hover:bg-amber-50 dark:text-amber-400 dark:border-amber-800 dark:hover:bg-amber-950"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  processTickets([ticket.id]);
+                }}
+                disabled={isProcessingTickets}
+              >
+                <ClipboardCheck className="mr-1 h-3.5 w-3.5" /> Request Review
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-red-600 border-red-200 opacity-70 dark:text-red-400 dark:border-red-800"
+                disabled
+              >
+                Fix Requirement
+              </Button>
+            )}
+
+            {ticket.externalUrl && (
+              <a
+                href={ticket.externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
+                onClick={(event) => event.stopPropagation()}
+                aria-label="Open in Jira"
+              >
+                <ExternalLink className="h-4 w-4" />
+              </a>
+            )}
+          </div>
+        );
+      },
     },
-  ], [queueGeneration.isPending, queueTickets]);
+  ], [isProcessingTickets, isQueueing, processTickets, queueTickets]);
 
   const handleSearch = useCallback((search: string) => {
     setSearch(search);
@@ -566,7 +615,7 @@ export function JiraTicketsPage() {
 
   return (
     <PageContainer
-      title="Jira Tickets"
+      title="Requirements"
       description="Browse synced Jira tickets and queue test case generation."
       actions={
         <div className="flex items-center gap-2">
@@ -856,7 +905,7 @@ export function JiraTicketsPage() {
         open={ticketDrawerEnabled && !!selectedTicketId}
         onClose={() => setSelectedTicketId(null)}
         onQueue={(ticketId) => queueTickets([ticketId])}
-        isQueuing={queueGeneration.isPending}
+        isQueuing={isQueueing}
         tickets={tickets}
         onNavigate={(id) => setSelectedTicketId(id)}
         isMobile={isMobile}
@@ -866,11 +915,12 @@ export function JiraTicketsPage() {
       {bulkOpsEnabled && selectedTickets.length > 0 && (
         <JiraBulkActionBar
           selectedCount={selectedTickets.length}
-          isMutating={queueGeneration.isPending || syncMutation.isPending}
-          onGenerate={() => queueTickets(selectedTickets.map((t) => t.id))}
+          isMutating={isProcessingTickets || isQueueing || isResyncing}
+          onGenerate={() => processTickets(selectedTickets.map((t) => t.id))}
           onResync={() => {
-            syncMutation.mutate();
-            setSelectedTickets([]);
+            resyncTickets(selectedTickets.map((t) => t.id), {
+              onSuccess: () => setSelectedTickets([]),
+            });
           }}
           onClearSelection={() => setSelectedTickets([])}
         />

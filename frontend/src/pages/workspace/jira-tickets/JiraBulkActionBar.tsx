@@ -35,7 +35,7 @@ export function JiraBulkActionBar({
             onClick={onGenerate}
           >
             <Play className="mr-1.5 h-4 w-4" />
-            Generate Test Cases
+            Process Selected
           </Button>
           <Button
             size="sm"

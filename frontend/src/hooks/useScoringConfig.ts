@@ -36,6 +36,39 @@ export const useFilteredTemplates = (
     staleTime: 10 * 60 * 1000,
   });
 
+// ── Template Mutations ───────────────────────────────────
+
+export const useCreateTemplate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Partial<ScoringTemplate>) => templatesService.create(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
+    },
+  });
+};
+
+export const useUpdateTemplate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Partial<ScoringTemplate> }) =>
+      templatesService.update(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
+    },
+  });
+};
+
+export const useDeleteTemplate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => templatesService.delete(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
+    },
+  });
+};
+
 // ── Scoring Config ───────────────────────────────────────
 
 export const useScoringConfig = (

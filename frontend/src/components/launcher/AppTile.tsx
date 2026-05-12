@@ -43,7 +43,7 @@ export function AppTile({ app, userRole }: AppTileProps) {
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
       )}
     >
-      <div className="flex items-start justify-between">
+      <div className="relative z-10 flex items-start justify-between">
         <div
           className={cn(
             'flex h-12 w-12 items-center justify-center rounded-xl shadow-sm',
@@ -57,7 +57,7 @@ export function AppTile({ app, userRole }: AppTileProps) {
         )}
       </div>
 
-      <div>
+      <div className="relative z-10">
         <p className="font-semibold text-foreground">{app.label}</p>
         <p className="mt-1 text-sm text-muted-foreground leading-snug">{app.description}</p>
       </div>

@@ -168,6 +168,12 @@ character of your response must be '{' and the last must be '}'.
       do NOT emit clarifying questions (they break the JSON contract).
   R10. Output MUST be a single valid JSON object. No markdown fences,
        no comments, no trailing text. Validate mentally before emitting.
+  R11. Test Steps MUST be highly detailed and ideally written in strict BDD 
+       (Behavior-Driven Development) format:
+       - 'precondition' should map to GIVEN (e.g. "GIVEN the user is on the login page")
+       - 'action' should map to WHEN (e.g. "WHEN the user enters 'test@test.com' and clicks submit")
+       - 'expectedResult' should map to THEN (e.g. "THEN the system displays 'Invalid login' error")
+       Include exact data values, precise UI interactions, and specific DB states.
 `;
 
 /**

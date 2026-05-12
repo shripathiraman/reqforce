@@ -19,6 +19,7 @@ import {
   Flag,
   BarChart3,
   ClipboardCheck,
+  Sliders,
 } from 'lucide-react';
 import type { UserRole } from '@/providers/AuthProvider';
 
@@ -55,7 +56,7 @@ export const navSections: NavSection[] = [
     id: 'workspace',
     label: 'Workspace',
     items: [
-      { path: '/jira-tickets', label: 'Jira Tickets', icon: Ticket },
+      { path: '/jira-tickets', label: 'Requirements', icon: Ticket },
       { path: '/generation-queue', label: 'Generation Queue', icon: ListOrdered },
       { path: '/test-cases', label: 'Test Cases', icon: FlaskConical },
     ],
@@ -66,7 +67,7 @@ export const navSections: NavSection[] = [
     items: [
       { path: '/exports', label: 'Exports', icon: Download },
       { path: '/chatbot', label: 'Smart Helper', icon: MessageSquareMore },
-      { path: '/hitl', label: 'HITL Workbench', icon: ClipboardCheck },
+      { path: '/hitl', label: 'Review Queue', icon: ClipboardCheck },
     ],
   },
   {
@@ -76,8 +77,9 @@ export const navSections: NavSection[] = [
     items: [
       { path: '/audit', label: 'Audit Management', icon: ShieldCheck },
       { path: '/admin/users', label: 'User Management', icon: Users },
-      { path: '/admin/jira', label: 'Jira Configuration', icon: Link2 },
+      { path: '/admin/jira', label: 'Connector Settings', icon: Link2 },
       { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain },
+      { path: '/admin/rule-engine', label: 'Rule Engine', icon: Sliders },
       { path: '/admin/budget', label: 'Budget', icon: Wallet },
       { path: '/admin/flags', label: 'Feature Flags', icon: Flag },
     ],
@@ -91,20 +93,21 @@ export const mainNavItems: NavItem[] = navSections.flatMap((s) => s.items);
 export const routeLabels: Record<string, string> = {
   '/apps': 'App Launcher',
   '/dashboard': 'Dashboard',
-  '/jira-tickets': 'Jira Tickets',
+  '/jira-tickets': 'Requirements',
   '/coverage': 'Coverage Intelligence',
   '/generation-queue': 'Generation Queue',
   '/test-cases': 'Test Cases',
   '/exports': 'Exports',
   '/chatbot': 'Smart Helper',
-  '/hitl': 'HITL Workbench',
+  '/hitl': 'Review Queue',
   '/audit': 'Audit Management',
   '/notifications': 'Notifications',
   '/admin': 'Admin',
   '/admin/users': 'User Management',
-  '/admin/jira': 'Jira Configuration',
+  '/admin/jira': 'Connector Settings',
   '/admin/llm': 'LLM Orchestration',
   '/admin/budget': 'Budget',
   '/admin/token-usage': 'Token Usage',
+  '/admin/rule-engine': 'Rule Engine',
   '/admin/flags': 'Feature Flags',
 };

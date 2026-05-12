@@ -9,6 +9,7 @@ import { JiraDedupService } from './jira-dedup.service';
 import { UsersService } from '../../identity/users/users.service';
 import { NotificationsService } from '../../platform/notifications/notifications.service';
 import { NotificationType } from '../../platform/notifications/entities/notification.entity';
+import { RequirementWorkflowService } from '../requirement-workflow/requirement-workflow.service';
 import { RequirementScoringService } from '../requirement-scoring/requirement-scoring.service';
 import { SettingsService } from '../../platform/settings/settings.service';
 import { ProjectConfigResponseDto } from './dto/project-config.dto';
@@ -70,7 +71,9 @@ export class JiraSyncService {
     @Optional()
     @Inject(forwardRef(() => ParserService))
     private readonly parserService: ParserService | null,
-
+    @Optional()
+    @Inject(forwardRef(() => RequirementWorkflowService))
+    private readonly requirementWorkflowService: RequirementWorkflowService | null,
   ) {}
 
   private async resolveJiraCreds(userId: string): Promise<{ email: string; token: string; jiraBaseUrl: string }> {
@@ -167,36 +170,38 @@ export class JiraSyncService {
         syncedProjects.push(project.projectKey);
 
         // Step 4: Trigger AI Parsing (which leads to Scoring)
-        if (this.parserService) {
-          const changedTicketIds = [...result.newTickets, ...result.updatedTickets].map((t) => t.id);
-          
-          // Sweep for any tickets in READY_FOR_PARSING status for this project that might have been missed/stuck
-          const stuckTickets = await this.ticketRepository.find({
-            where: {
-              projectId: project.id,
-              status: JiraTicketStatus.READY_FOR_PARSING,
-              parsedFields: IsNull(),
-            },
-            select: ['id'],
-          });
-          const stuckTicketIds = stuckTickets.map(t => t.id);
-          
-          const toParse = [...new Set([...changedTicketIds, ...stuckTicketIds])];
-          
-          if (toParse.length > 0) {
+        const changedTicketIds = [...result.newTickets, ...result.updatedTickets].map((t) => t.id);
+        
+        // Sweep for any tickets in READY_FOR_PARSING status for this project that might have been missed/stuck
+        const stuckTickets = await this.ticketRepository.find({
+          where: {
+            projectId: project.id,
+            status: JiraTicketStatus.READY_FOR_PARSING,
+            parsedFields: IsNull(),
+          },
+          select: ['id'],
+        });
+        const stuckTicketIds = stuckTickets.map(t => t.id);
+        
+        const toProcess = [...new Set([...changedTicketIds, ...stuckTicketIds])];
+
+        if (toProcess.length > 0 && config.syncMode === 'auto') {
+          if (this.requirementWorkflowService) {
+            for (const ticketId of toProcess) {
+              this.requirementWorkflowService
+                .startWorkflow({
+                  jiraTicketId: ticketId,
+                  tenantId: 'default-tenant', // Tenant ID would ideally come from context
+                  projectId: project.id,
+                  userId,
+                  userRole,
+                })
+                .catch((err) => this.logger.warn(`Workflow start failed for ${ticketId}: ${err.message}`));
+            }
+          } else if (this.parserService) {
             this.parserService
-              .enqueueParseForTickets(toParse, userId, userRole)
+              .enqueueParseForTickets(toProcess, userId, userRole)
               .catch((err) => this.logger.warn(`Parsing enqueue failed: ${err.message}`));
-          }
-        } else if (this.requirementScoringService) {
-          // Fallback if parser is missing: go straight to scoring
-          const toScore = [...result.newTickets, ...result.updatedTickets]
-            .filter((t) => t.requirementScore === null || t.requirementScore === undefined)
-            .map((t) => t.id);
-          if (toScore.length > 0) {
-            this.requirementScoringService
-              .enqueueScoreForTickets(toScore, userId, userRole)
-              .catch((err) => this.logger.warn(`Req scoring enqueue failed: ${err.message}`));
           }
         }
 
@@ -216,6 +221,91 @@ export class JiraSyncService {
     }
 
     return { synced: totalSynced, projects: syncedProjects, errors };
+  }
+
+  async processTickets(ticketIds: string[], userId: string, userRole: string) {
+    if (!this.requirementWorkflowService) {
+      throw new BadRequestException('Requirement Workflow Service is not available');
+    }
+    
+    let processedCount = 0;
+    const errors: { ticketId: string; error: string }[] = [];
+    
+    for (const ticketId of ticketIds) {
+      try {
+        const ticket = await this.ticketRepository.findOne({ where: { id: ticketId } });
+        if (!ticket) {
+          errors.push({ ticketId, error: 'Ticket not found' });
+          continue;
+        }
+        
+        await this.requirementWorkflowService.startWorkflow({
+          jiraTicketId: ticket.id,
+          tenantId: 'default-tenant',
+          projectId: ticket.projectId,
+          userId,
+          userRole,
+        });
+        processedCount++;
+      } catch (err: any) {
+        errors.push({ ticketId, error: err.message });
+      }
+    }
+    
+    return { processed: processedCount, errors };
+  }
+
+  async resyncTickets(ticketIds: string[], userId: string) {
+    const tickets = await this.ticketRepository.findByIds(ticketIds);
+    if (tickets.length === 0) return { synced: 0, errors: [] };
+
+    const jiraCreds = await this.resolveJiraCreds(userId);
+    const normalizedUrl = jiraCreds.jiraBaseUrl.replace(/\/$/, '');
+    const authHeader = `Basic ${Buffer.from(`${jiraCreds.email}:${jiraCreds.token}`).toString('base64')}`;
+    const timeoutMs = this.configService.get<number>('jira.requestTimeoutMs', 15000);
+
+    // Group by project to use correct config
+    const ticketsByProject = tickets.reduce((acc, ticket) => {
+      if (!acc[ticket.projectId]) acc[ticket.projectId] = [];
+      acc[ticket.projectId].push(ticket.jiraKey);
+      return acc;
+    }, {} as Record<string, string[]>);
+
+    let totalSynced = 0;
+    for (const [projectId, keys] of Object.entries(ticketsByProject)) {
+      const project = await this.projectRepository.findOne({ where: { id: projectId } });
+      if (!project) continue;
+
+      const jql = `issueKey IN (${keys.join(',')})`;
+      const fields = ['summary', 'description', 'status', 'priority', 'issuetype', 'assignee', 'reporter', 'labels', 'components', 'created', 'updated', 'customfield_10074', 'customfield_10109', 'customfield_10072', 'customfield_10020', 'customfield_10016', 'comment'];
+      
+      const config = await this.getProjectSyncConfig(project.projectKey);
+      for (const a of config.fieldsToExtract || []) {
+        if (typeof a !== 'string' && a.id && !fields.includes(a.id)) fields.push(a.id);
+      }
+
+      try {
+        const response = await fetch(`${normalizedUrl}/rest/api/3/search/jql`, {
+          method: 'POST',
+          headers: { Authorization: authHeader, Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jql, maxResults: keys.length, fields }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const issues = data.issues || [];
+          
+          // Use forceReExtract=true to guarantee it resets the parsed status if content changed
+          const result = await this.dedupService.deduplicate(issues, project, userId, true);
+          totalSynced += result.updatedTickets.length + result.newTickets.length;
+        }
+      } catch (err: any) {
+        this.logger.error(`Targeted resync failed for project ${project.projectKey}: ${err.message}`);
+      }
+    }
+
+    return { synced: totalSynced };
   }
 
   async getProjectMeta(projectKey: string, userId: string) {

@@ -21,7 +21,7 @@ import { DashboardPage, CoverageIntelligencePage } from './apps/dashboard/routes
 import { JiraTicketsPage, HITLWorkbenchPage, GenerationQueuePage, TestCasesPage, ExportsPage } from './apps/workspace/routes';
 import { ChatbotPage } from './apps/assistant/routes';
 import { AuditPage } from './apps/audit/routes';
-import { UsersPage, JiraPage, LLMPage, BudgetPage, TokenUsagePage, FlagsPage } from './apps/admin/routes';
+import { UsersPage, JiraPage, LLMPage, BudgetPage, TokenUsagePage, FlagsPage, RuleEnginePage } from './apps/admin/routes';
 import { MonitoringPage } from './apps/monitoring/routes';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -78,6 +78,7 @@ export default function App() {
                     <Route path="/admin/llm" element={<LLMPage />} />
                     <Route path="/admin/budget" element={<BudgetPage />} />
                     <Route path="/admin/flags" element={<FlagsPage />} />
+                    <Route path="/admin/rule-engine" element={<RuleEnginePage />} />
                     <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
                   </Route>
                 </Route>

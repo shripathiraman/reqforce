@@ -183,8 +183,13 @@ export class GeneratorWorkerProcessor extends WorkerHost {
         generationOutput = GenerationOutputSchema.parse(retryParsed);
       }
 
-      // Step 5: Store test cases and steps
+      // Step 5: Delete existing test cases and store new ones
       await this.updateJobProgress(generationJobId, 'storing', 85);
+
+      // Remove existing test cases and their associated steps (cascade delete should handle steps)
+      await this.testCaseRepository.delete({ ticketId });
+      this.logger.log(`Cleared existing test cases for ticket ${ticketKey} before saving new generation`);
+
       const savedTestCases = await this.storeTestCases(
         generationOutput,
         ticketId,

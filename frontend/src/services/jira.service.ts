@@ -89,6 +89,22 @@ export const jiraService = {
     return response.data;
   },
 
+  processTickets: async (ticketIds: string[]): Promise<{ processed: number; errors: { ticketId: string; error: string }[] }> => {
+    const response = await apiClient.post<{ processed: number; errors: { ticketId: string; error: string }[] }>(
+      endpoints.jira.process,
+      { ticketIds }
+    );
+    return response.data;
+  },
+
+  resyncTickets: async (ticketIds: string[]): Promise<{ synced: number }> => {
+    const response = await apiClient.post<{ synced: number }>(
+      endpoints.jira.resync,
+      { ticketIds }
+    );
+    return response.data;
+  },
+
   validateToken: async (): Promise<{ valid: boolean; message?: string }> => {
     const response = await apiClient.post<{ valid: boolean; message?: string }>(
       endpoints.jira.validateToken,

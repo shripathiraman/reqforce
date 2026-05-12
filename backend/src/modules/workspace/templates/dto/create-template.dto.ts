@@ -104,20 +104,23 @@ export class CreateTemplateDto {
   @IsIn(['standard', 'premium'])
   tier?: 'standard' | 'premium';
 
-  @ApiProperty({ type: [ScoringRuleDto] })
+  @ApiProperty({ type: [ScoringRuleDto], required: false })
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => ScoringRuleDto)
-  rules!: ScoringRuleDto[];
+  rules?: ScoringRuleDto[];
 
-  @ApiProperty({ example: 'You are a Senior QA Analyst validating a requirement...' })
+  @ApiProperty({ example: 'You are a Senior QA Analyst validating a requirement...', required: false })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  llmPromptBase!: string;
+  llmPromptBase?: string;
 
-  @ApiProperty({ type: [InstructionTagDto] })
+  @ApiProperty({ type: [InstructionTagDto], required: false })
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => InstructionTagDto)
-  llmInstructionTags!: InstructionTagDto[];
+  llmInstructionTags?: InstructionTagDto[];
 }

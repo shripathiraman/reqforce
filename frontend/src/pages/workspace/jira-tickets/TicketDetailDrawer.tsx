@@ -532,7 +532,7 @@ export function TicketDetailDrawer({
                           <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-medium text-primary">
                             {index + 1}
                           </span>
-                          <span className="text-muted-foreground">{criteria}</span>
+                          <span className="text-muted-foreground whitespace-pre-wrap">{parseADFToText(criteria)}</span>
                         </li>
                       ))}
                     </ul>

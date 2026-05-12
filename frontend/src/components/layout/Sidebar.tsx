@@ -92,10 +92,13 @@ export function Sidebar() {
         ) : (
           <button
             onClick={() => navigate('/apps')}
-            className="mb-2 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+            className="group mb-2 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-accent-foreground"
           >
-            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
-            All Apps
+            <LayoutGrid
+              className="h-5 w-5 shrink-0 text-muted-foreground/70 transition-all duration-200 group-hover:text-foreground"
+              strokeWidth={2}
+            />
+            <span className="flex-1 truncate text-left">All Apps</span>
           </button>
         )}
 

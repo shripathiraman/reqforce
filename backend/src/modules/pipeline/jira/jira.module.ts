@@ -18,7 +18,7 @@ import { AuditModule } from '../../../infrastructure/audit/audit.module';
 import { GeneratorModule } from '../generator/generator.module';
 import { RequirementScoringModule } from '../requirement-scoring/requirement-scoring.module';
 import { ParserModule } from '../parser/parser.module';
-
+import { RequirementWorkflowModule } from '../requirement-workflow/requirement-workflow.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature([JiraProject, JiraTicket, JiraWebhook, ProjectMember]),
@@ -28,6 +28,7 @@ import { ParserModule } from '../parser/parser.module';
     forwardRef(() => GeneratorModule),
     forwardRef(() => RequirementScoringModule),
     forwardRef(() => ParserModule),
+    forwardRef(() => RequirementWorkflowModule),
   ],
   controllers: [JiraController, JiraTicketsController, JiraWebhookController, JiraSyncController],
   providers: [JiraService, JiraSyncService, JiraPollerService, JiraDedupService],

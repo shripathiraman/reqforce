@@ -5,6 +5,7 @@ import { SyncJiraDto } from './dto/sync-jira.dto';
 import { ProjectConfigResponseDto, ProjectMetaResponseDto } from './dto/project-config.dto';
 import { UpdateJiraSyncConfigDto, FieldAssignmentDto } from './dto/update-jira-sync-config.dto';
 import { PromptPreviewDto } from './dto/jira-sync-requests.dto';
+import { ProcessTicketsDto } from './dto/process-tickets.dto';
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
@@ -85,5 +86,25 @@ export class JiraSyncController {
   @ApiResponse({ status: 403, description: 'Forbidden' })
   async syncProject(@Param('key') key: string, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
     return this.jiraSyncService.syncProject(key, userId, userRole);
+  }
+
+  @Post('process')
+  @Roles('admin', 'qa_lead')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Process specific tickets through the workflow' })
+  @ApiBody({ type: ProcessTicketsDto })
+  @ApiResponse({ status: 200, description: 'Processing started' })
+  async processTickets(@Body() dto: ProcessTicketsDto, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
+    return this.jiraSyncService.processTickets(dto.ticketIds, userId, userRole);
+  }
+
+  @Post('resync')
+  @Roles('admin', 'qa_lead')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resync specific tickets from Jira' })
+  @ApiBody({ type: ProcessTicketsDto })
+  @ApiResponse({ status: 200, description: 'Resync complete' })
+  async resyncTickets(@Body() dto: ProcessTicketsDto, @CurrentUser('sub') userId: string) {
+    return this.jiraSyncService.resyncTickets(dto.ticketIds, userId);
   }
 }

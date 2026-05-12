@@ -45,6 +45,47 @@ export const useSyncJiraTickets = (): UseMutationResult<{ synced: number; projec
 };
 
 /**
+ * Hook for processing specific Jira tickets through the LangGraph workflow
+ */
+export const useProcessJiraTickets = (): UseMutationResult<{ processed: number; errors: { ticketId: string; error: string }[] }, Error, string[]> => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (ticketIds: string[]) => jiraService.processTickets(ticketIds),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
+      if (data.errors.length > 0) {
+        toast.error(`Processing failed for ${data.errors.length} ticket(s)`);
+      }
+      if (data.processed > 0) {
+        toast.success(`Started processing ${data.processed} ticket(s)`);
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Failed to process tickets.');
+    },
+  });
+};
+
+/**
+ * Hook for resyncing specific Jira tickets
+ */
+export const useResyncSelectedTickets = (): UseMutationResult<{ synced: number }, Error, string[]> => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (ticketIds: string[]) => jiraService.resyncTickets(ticketIds),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
+      toast.success(`Resynced ${data.synced} ticket(s) from Jira`);
+    },
+    onError: (error) => {
+      toast.error(error.message || 'Failed to resync tickets.');
+    },
+  });
+};
+
+/**
  * Hook for registering a Jira webhook
  */
 export const useRegisterWebhook = (): UseMutationResult<JiraWebhookRegistration, Error, RegisterWebhookPayload> => {

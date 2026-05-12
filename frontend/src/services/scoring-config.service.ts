@@ -39,6 +39,20 @@ export const templatesService = {
     const response = await apiClient.get<ScoringTemplate>(endpoints.templates.detail(id));
     return response.data;
   },
+
+  create: async (payload: Partial<ScoringTemplate>): Promise<ScoringTemplate> => {
+    const response = await apiClient.post<ScoringTemplate>(endpoints.templates.create, payload);
+    return response.data;
+  },
+
+  update: async (id: string, payload: Partial<ScoringTemplate>): Promise<ScoringTemplate> => {
+    const response = await apiClient.put<ScoringTemplate>(endpoints.templates.update(id), payload);
+    return response.data;
+  },
+
+  delete: async (id: string): Promise<void> => {
+    await apiClient.delete(endpoints.templates.delete(id));
+  },
 };
 
 export const scoringConfigService = {

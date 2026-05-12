@@ -4,3 +4,4 @@ export { LLMPage } from '@/pages/admin/llm/LlmOrchestrationPage';
 export { BudgetPage } from '@/pages/admin/budget/BudgetPage';
 export { TokenUsagePage } from '@/pages/admin/token-usage/TokenUsagePage';
 export { FlagsPage } from '@/pages/admin/flags/FlagsPage';
+export { RuleEnginePage } from '@/pages/admin/rule-engine/RuleEnginePage';

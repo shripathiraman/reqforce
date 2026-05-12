@@ -54,11 +54,43 @@ export class TemplatesService {
   }
 
   async create(dto: CreateTemplateDto, createdBy: string): Promise<Template> {
-    if (!dto.rules.length) {
-      throw new BadRequestException('A template must have at least one rule');
-    }
+    const rules = dto.rules || [];
+    const llmInstructionTags = dto.llmInstructionTags || [];
+    const llmPromptBase = dto.llmPromptBase || `You are a Senior QA Analyst validating a user story against its rule engine score.
+
+Your task:
+1. Review the RULE ENGINE score (0-9) produced by deterministic rules.
+2. Validate whether the score is fair given the story's intent, context, and completeness.
+3. Adjust if the rules were too harsh or too lenient for this specific story.
+4. Provide concrete, actionable improvement suggestions.
+
+Rules:
+- adjustment must be exactly -1, 0, or +1
+- improvementStrategy: "QUICK_FIX" if 1-2 improvements needed, "MAJOR_REVISION" if 3+ needed, "READY" if score >= 8
+- confidence is 0-100 reflecting your certainty in the final score
+- Respond ONLY with valid JSON — no markdown, no code blocks, no preamble
+
+Response format:
+{
+  "validated": true,
+  "adjustment": 0,
+  "reasoning": "explanation of any adjustment",
+  "improvements": ["improvement 1", "improvement 2", "improvement 3"],
+  "improvementStrategy": "QUICK_FIX",
+  "confidence": 85,
+  "revisedStory": {
+    "title": "improved title",
+    "businessValue": "improved value with metric",
+    "acceptanceCriteria": ["AC 1", "AC 2", "AC 3"],
+    "constraints": ["constraint 1"]
+  }
+}`;
+
     const template = this.templateRepository.create({
       ...dto,
+      rules,
+      llmInstructionTags,
+      llmPromptBase,
       isBuiltin: false,
       createdBy,
       version: 1,
@@ -73,9 +105,6 @@ export class TemplatesService {
 
     if (template.isBuiltin) {
       throw new BadRequestException('Built-in templates cannot be modified');
-    }
-    if (dto.rules !== undefined && dto.rules.length === 0) {
-      throw new BadRequestException('A template must have at least one rule');
     }
 
     Object.assign(template, dto);

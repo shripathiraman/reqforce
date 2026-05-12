@@ -16,6 +16,7 @@ import {
   Flag,
   BarChart3,
   Activity,
+  Sliders,
 } from 'lucide-react';
 import type { UserRole } from '@/providers/AuthProvider';
 
@@ -89,8 +90,8 @@ export const APPS: AppDefinition[] = [
     allowedRoles: [],
     matchPaths: ['/jira-tickets', '/hitl', '/generation-queue', '/test-cases', '/exports'],
     navItems: [
-      { path: '/jira-tickets', label: 'Jira Tickets', icon: Ticket },
-      { path: '/hitl', label: 'HITL Queue', icon: ClipboardCheck },
+      { path: '/jira-tickets', label: 'Requirements', icon: Ticket },
+      { path: '/hitl', label: 'Review Queue', icon: ClipboardCheck },
       { path: '/generation-queue', label: 'Generation Queue', icon: ListOrdered },
       { path: '/test-cases', label: 'Test Cases', icon: FlaskConical },
       { path: '/exports', label: 'Exports', icon: Download },
@@ -123,14 +124,15 @@ export const APPS: AppDefinition[] = [
   {
     id: 'admin',
     label: 'Admin Console',
-    description: 'Users, JIRA, LLM and system configuration',
+    description: 'Users, Connectors, LLM and system configuration',
     icon: Settings2,
     color: 'slate',
     allowedRoles: ['admin', 'qa_lead'],
     matchPaths: ['/admin'],
     navItems: [
-      { path: '/admin/jira', label: 'JIRA Config', icon: Link2, allowedRoles: ['admin', 'qa_lead'] },
+      { path: '/admin/jira', label: 'Connector Settings', icon: Link2, allowedRoles: ['admin', 'qa_lead'] },
       { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain, allowedRoles: ['admin', 'qa_lead'] },
+      { path: '/admin/rule-engine', label: 'Rule Engine', icon: Sliders, allowedRoles: ['admin', 'qa_lead'] },
       { path: '/admin/users', label: 'User Management', icon: Users, allowedRoles: ['admin'] },
       { path: '/admin/budget', label: 'Budget', icon: Wallet, allowedRoles: ['admin'] },
       { path: '/admin/flags', label: 'Feature Flags', icon: Flag, allowedRoles: ['admin'] },
