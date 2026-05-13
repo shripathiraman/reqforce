@@ -76,6 +76,7 @@ export class RequirementScoringService {
     ticketId: string,
     requestingUserId: string,
     requestingUserRole: string,
+    langfuseTraceId?: string,
   ): Promise<ScoreTicketResponseDto> {
     const ticket = await this.ticketRepository.findOne({ where: { id: ticketId } });
     if (!ticket) {
@@ -130,6 +131,7 @@ export class RequirementScoringService {
             actionType: LlmActionType.REQUIREMENT_SCORING,
             relatedEntityType: RelatedEntityType.TICKET,
             relatedEntityId: ticketId,
+            langfuseTraceId,
           },
           'simple',
         );

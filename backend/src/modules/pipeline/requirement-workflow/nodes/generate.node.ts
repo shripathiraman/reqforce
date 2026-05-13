@@ -19,6 +19,7 @@ export class GenerateNode {
       input: { jiraTicketId: state.jiraTicketId },
     });
 
+    let caughtError: Error | undefined;
     try {
       // Determine priority from score
       const priority = (state.scoringResult?.score ?? 0) >= 80 ? 'high' : 'normal';
@@ -45,14 +46,17 @@ export class GenerateNode {
       this.logger.log(`Generation queued for ${state.jiraTicketId}, jobId=${jobId}`);
       return { generationJobId: String(jobId) };
     } catch (err: any) {
+      caughtError = err;
       this.logger.error(`Generate node failed: ${err.message}`);
-      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       return {
         errors: [...state.errors, `Generation failed: ${err.message}`],
         lastError: err.message,
       };
     } finally {
-      this.langfuse.endSpan(spanId);
+      this.langfuse.endSpan(spanId, caughtError
+        ? { level: 'ERROR', statusMessage: caughtError.message }
+        : undefined,
+      );
     }
   }
 }

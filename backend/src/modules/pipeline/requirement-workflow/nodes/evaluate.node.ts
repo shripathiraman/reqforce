@@ -24,6 +24,7 @@ export class EvaluateNode {
       input: { jiraTicketId: state.jiraTicketId },
     });
 
+    let caughtError: Error | undefined;
     try {
       // Fetch generated test cases for this ticket (field is `ticketId` in the entity)
       const testCases = await this.testCaseRepo.find({
@@ -63,15 +64,18 @@ export class EvaluateNode {
         nextAction: 'approve',
       };
     } catch (err: any) {
+      caughtError = err;
       this.logger.error(`Evaluate node failed: ${err.message}`);
-      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       // Soft fail — proceed to export anyway
       return {
         errors: [...state.errors, `Evaluation failed: ${err.message}`],
         nextAction: 'approve',
       };
     } finally {
-      this.langfuse.endSpan(spanId);
+      this.langfuse.endSpan(spanId, caughtError
+        ? { level: 'ERROR', statusMessage: caughtError.message }
+        : undefined,
+      );
     }
   }
 }

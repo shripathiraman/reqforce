@@ -22,6 +22,7 @@ export class ExtractNode {
       input: { jiraTicketId: state.jiraTicketId },
     });
 
+    let caughtError: Error | undefined;
     try {
       const ticket = await this.ticketRepo.findOne({
         where: { id: state.jiraTicketId },
@@ -69,14 +70,17 @@ export class ExtractNode {
       this.logger.log(`Extract complete for ${ticket.jiraKey}`);
       return { rawRequirement };
     } catch (err: any) {
+      caughtError = err;
       this.logger.error(`Extract node failed: ${err.message}`);
-      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       return {
         errors: [...state.errors, `Extract failed: ${err.message}`],
         lastError: err.message,
       };
     } finally {
-      this.langfuse.endSpan(spanId);
+      this.langfuse.endSpan(spanId, caughtError
+        ? { level: 'ERROR', statusMessage: caughtError.message }
+        : undefined,
+      );
     }
   }
 }

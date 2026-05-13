@@ -51,6 +51,7 @@ export class ParseNode {
       input: { jiraTicketId: state.jiraTicketId },
     });
 
+    let caughtError: Error | undefined;
     try {
       const prompt = PARSE_USER_PROMPT(state.rawRequirement);
 
@@ -63,19 +64,10 @@ export class ParseNode {
           actionType: LlmActionType.PARSING,
           relatedEntityType: RelatedEntityType.TICKET,
           relatedEntityId: state.jiraTicketId,
+          langfuseTraceId: state.langfuseTraceId ?? undefined,
         },
         'simple',
       );
-
-      // Track the LLM call in Langfuse
-      this.langfuse.generation({
-        name: 'parse_requirement',
-        traceId: state.langfuseTraceId ?? 'no-trace',
-        model: response.model,
-        input: prompt,
-        output: response.content,
-        usage: { input: response.usage.inputTokens, output: response.usage.outputTokens },
-      });
 
       let parsed: ParsedRequirement;
       try {
@@ -102,8 +94,8 @@ export class ParseNode {
       this.logger.log(`Parse complete: ${state.jiraTicketId}`);
       return { extractedFields: parsed };
     } catch (err: any) {
+      caughtError = err;
       this.logger.error(`Parse node failed: ${err.message}`);
-      this.langfuse.endSpan(spanId, { level: 'ERROR', statusMessage: err.message });
       // Soft fallback — use raw data rather than blocking the pipeline
       return {
         extractedFields: {
@@ -114,7 +106,10 @@ export class ParseNode {
         errors: [...state.errors, `Parse LLM failed (using raw): ${err.message}`],
       };
     } finally {
-      this.langfuse.endSpan(spanId);
+      this.langfuse.endSpan(spanId, caughtError
+        ? { level: 'ERROR', statusMessage: caughtError.message }
+        : undefined,
+      );
     }
   }
 }

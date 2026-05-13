@@ -329,11 +329,15 @@ export class LlmService {
           },
         });
 
+        const generationInput = options.systemPrompt
+          ? [{ role: 'system', content: options.systemPrompt }, { role: 'user', content: prompt }]
+          : prompt;
+
         this.langfuse.generation({
           name: callOptions.actionType,
           traceId,
           model: response.model,
-          input: prompt,
+          input: generationInput,
           output: response.content,
           usage: { input: response.usage.inputTokens, output: response.usage.outputTokens },
           metadata: {
@@ -344,7 +348,7 @@ export class LlmService {
             activeProvider: activeProviderName,
           },
         });
-        
+
         response.traceId = traceId;
 
         return response;
@@ -410,6 +414,40 @@ export class LlmService {
         response.costEuro = cost;
         await this.llmCache.set(prompt, fallbackOptions, response, cacheEnabled, cacheTtlMs);
         await this.recordUsage(callOptions, response, LlmCallStatus.SUCCESS);
+
+        const fallbackTraceId = callOptions.langfuseTraceId ?? this.langfuse.trace({
+          name: callOptions.actionType,
+          userId: callOptions.userId,
+          input: prompt,
+          output: response.content,
+          metadata: {
+            relatedEntityType: callOptions.relatedEntityType,
+            relatedEntityId: callOptions.relatedEntityId,
+          },
+        });
+
+        const fallbackInput = options.systemPrompt
+          ? [{ role: 'system', content: options.systemPrompt }, { role: 'user', content: prompt }]
+          : prompt;
+
+        this.langfuse.generation({
+          name: `${callOptions.actionType}_fallback`,
+          traceId: fallbackTraceId,
+          model: response.model,
+          input: fallbackInput,
+          output: response.content,
+          usage: { input: response.usage.inputTokens, output: response.usage.outputTokens },
+          metadata: {
+            provider: response.provider,
+            latencyMs: response.latencyMs,
+            costEuro: response.costEuro,
+            isCached: response.isCached ?? false,
+            activeProvider: fallbackProviderName,
+            fallback: true,
+          },
+        });
+
+        response.traceId = fallbackTraceId;
         return response;
       } catch (fallbackError: any) {
         this.logger.error(`Fallback to ${fallbackProviderName} also failed: ${fallbackError.message}`);
@@ -448,7 +486,7 @@ export class LlmService {
     options: LLMOptions,
     callOptions: LlmCallOptions,
     modelTier: ModelTier = 'large',
-  ): Promise<{ data: T; usage: { inputTokens: number; outputTokens: number; cachedInputTokens?: number }; costEuro: number; isCached?: boolean }> {
+  ): Promise<{ data: T; usage: { inputTokens: number; outputTokens: number; cachedInputTokens?: number }; costEuro: number; isCached?: boolean; traceId?: string }> {
     const llmSettings = await this.settingsService.getLlmSettings();
     this.limiter.updateMaxConcurrency((llmSettings as any).maxConcurrency ?? 5);
     const cacheEnabled: boolean = (llmSettings as any).cacheEnabled ?? false;
@@ -541,11 +579,15 @@ export class LlmService {
           },
         });
 
+        const structuredInput = options.systemPrompt
+          ? [{ role: 'system', content: options.systemPrompt }, { role: 'user', content: prompt }]
+          : prompt;
+
         this.langfuse.generation({
           name: callOptions.actionType,
           traceId,
           model: activeModel || 'unknown',
-          input: prompt,
+          input: structuredInput,
           output: result.raw,
           usage: { input: result.usage.inputTokens, output: result.usage.outputTokens },
           metadata: {
@@ -557,7 +599,7 @@ export class LlmService {
 
         result.traceId = traceId;
 
-        return { data: result.data, usage: result.usage, costEuro: cost, isCached: false };
+        return { data: result.data, usage: result.usage, costEuro: cost, isCached: false, traceId };
       } catch (error: any) {
         lastError = error;
         
