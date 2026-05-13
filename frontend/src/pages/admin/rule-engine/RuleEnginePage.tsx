@@ -19,7 +19,7 @@ export function RuleEnginePage() {
   const deleteMutation = useDeleteTemplate();
 
   const [formTemplate, setFormTemplate] = useState<ScoringTemplate | null | 'new'>(null);
-  const [builderTemplate, setBuilderTemplate] = useState<ScoringTemplate | null>(null);
+  const [builderState, setBuilderState] = useState<{ template: ScoringTemplate; mode: 'view' | 'edit' } | null>(null);
 
   const handleDelete = (template: ScoringTemplate) => {
     if (!confirm(`Delete template "${template.name}"? This cannot be undone.`)) return;
@@ -108,10 +108,10 @@ export function RuleEnginePage() {
               variant="outline"
               size="sm"
               className="h-8 text-xs font-semibold text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-900 bg-transparent hover:bg-violet-50 dark:hover:bg-violet-900/20"
-              onClick={() => setBuilderTemplate(t)}
+              onClick={() => setBuilderState({ template: t, mode: 'view' })}
             >
               <Sliders className="w-3.5 h-3.5 mr-1.5" />
-              Rules
+              View Rules
             </Button>
             <Button
               variant="outline"
@@ -197,7 +197,7 @@ export function RuleEnginePage() {
           <TabsContent value="rules">
             <RuleBuilderInline
               templates={templates}
-              onEditTemplate={(t) => setBuilderTemplate(t)}
+              onEditTemplate={(t) => setBuilderState({ template: t, mode: 'edit' })}
             />
           </TabsContent>
 
@@ -217,9 +217,10 @@ export function RuleEnginePage() {
 
       {/* Rule builder sheet */}
       <RuleBuilderSheet
-        open={builderTemplate !== null}
-        template={builderTemplate}
-        onClose={() => setBuilderTemplate(null)}
+        open={builderState !== null}
+        template={builderState?.template ?? null}
+        readOnly={builderState?.mode === 'view'}
+        onClose={() => setBuilderState(null)}
       />
     </PageContainer>
   );

@@ -255,7 +255,7 @@ export function HITLWorkbenchPage() {
   const reviews = activeQuery.data ?? [];
 
   return (
-    <PageContainer title="HITL Workbench" description="Review and resolve human-in-the-loop workflow tasks">
+    <PageContainer title="Review Queue" description="Review and resolve human-in-the-loop workflow tasks">
       {/* Stats */}
       {isAdmin && statsQuery.data && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 mb-6">

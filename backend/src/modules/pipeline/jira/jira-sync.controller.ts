@@ -72,8 +72,13 @@ export class JiraSyncController {
   @ApiResponse({ status: 200, description: 'Sync triggered' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden' })
-  async syncTickets(@Body() dto: SyncJiraDto, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
-    return this.jiraSyncService.syncTickets(userId, userRole, dto.projectKeys, dto.fullSync);
+  async syncTickets(
+    @Body() dto: SyncJiraDto,
+    @CurrentUser('sub') userId: string,
+    @CurrentUser('role') userRole: string,
+    @CurrentUser('tenantId') tenantId: string,
+  ) {
+    return this.jiraSyncService.syncTickets(userId, userRole, dto.projectKeys, dto.fullSync, tenantId);
   }
 
   @Post(':key/sync')
@@ -84,8 +89,13 @@ export class JiraSyncController {
   @ApiResponse({ status: 200, description: 'Sync triggered' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden' })
-  async syncProject(@Param('key') key: string, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
-    return this.jiraSyncService.syncProject(key, userId, userRole);
+  async syncProject(
+    @Param('key') key: string,
+    @CurrentUser('sub') userId: string,
+    @CurrentUser('role') userRole: string,
+    @CurrentUser('tenantId') tenantId: string,
+  ) {
+    return this.jiraSyncService.syncProject(key, userId, userRole, tenantId);
   }
 
   @Post('process')
@@ -94,8 +104,13 @@ export class JiraSyncController {
   @ApiOperation({ summary: 'Process specific tickets through the workflow' })
   @ApiBody({ type: ProcessTicketsDto })
   @ApiResponse({ status: 200, description: 'Processing started' })
-  async processTickets(@Body() dto: ProcessTicketsDto, @CurrentUser('sub') userId: string, @CurrentUser('role') userRole: string) {
-    return this.jiraSyncService.processTickets(dto.ticketIds, userId, userRole);
+  async processTickets(
+    @Body() dto: ProcessTicketsDto,
+    @CurrentUser('sub') userId: string,
+    @CurrentUser('role') userRole: string,
+    @CurrentUser('tenantId') tenantId: string,
+  ) {
+    return this.jiraSyncService.processTickets(dto.ticketIds, userId, userRole, tenantId);
   }
 
   @Post('resync')

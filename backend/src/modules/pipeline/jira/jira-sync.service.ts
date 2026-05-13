@@ -119,6 +119,7 @@ export class JiraSyncService {
     userRole: string,
     projectKeys?: string[],
     fullSync?: boolean,
+    tenantId?: string,
   ): Promise<{ synced: number; projects: string[]; errors: { projectKey: string; error: string }[] }> {
     let projects: JiraProject[];
 
@@ -191,7 +192,7 @@ export class JiraSyncService {
               this.requirementWorkflowService
                 .startWorkflow({
                   jiraTicketId: ticketId,
-                  tenantId: 'default-tenant', // Tenant ID would ideally come from context
+                  tenantId: tenantId ?? '00000000-0000-0000-0000-000000000001',
                   projectId: project.id,
                   userId,
                   userRole,
@@ -223,7 +224,7 @@ export class JiraSyncService {
     return { synced: totalSynced, projects: syncedProjects, errors };
   }
 
-  async processTickets(ticketIds: string[], userId: string, userRole: string) {
+  async processTickets(ticketIds: string[], userId: string, userRole: string, tenantId?: string) {
     if (!this.requirementWorkflowService) {
       throw new BadRequestException('Requirement Workflow Service is not available');
     }
@@ -241,7 +242,7 @@ export class JiraSyncService {
         
         await this.requirementWorkflowService.startWorkflow({
           jiraTicketId: ticket.id,
-          tenantId: 'default-tenant',
+          tenantId: tenantId ?? '00000000-0000-0000-0000-000000000001',
           projectId: ticket.projectId,
           userId,
           userRole,
@@ -549,8 +550,8 @@ export class JiraSyncService {
     return { xml, systemPrompt: PARSER_SYSTEM_PROMPT, sampleTicketKey, fieldBreakdown, emptyFields };
   }
 
-  async syncProject(projectKey: string, userId: string, userRole: string) {
-    return this.syncTickets(userId, userRole, [projectKey.toUpperCase()], true);
+  async syncProject(projectKey: string, userId: string, userRole: string, tenantId?: string) {
+    return this.syncTickets(userId, userRole, [projectKey.toUpperCase()], true, tenantId);
   }
 
   private async fetchJiraIssues(

@@ -321,6 +321,8 @@ export class LlmService {
         const traceId = callOptions.langfuseTraceId ?? this.langfuse.trace({
           name: callOptions.actionType,
           userId: callOptions.userId,
+          input: prompt,
+          output: response.content,
           metadata: {
             relatedEntityType: callOptions.relatedEntityType,
             relatedEntityId: callOptions.relatedEntityId,
@@ -531,6 +533,8 @@ export class LlmService {
         const traceId = callOptions.langfuseTraceId ?? this.langfuse.trace({
           name: callOptions.actionType,
           userId: callOptions.userId,
+          input: prompt,
+          output: result.raw,
           metadata: {
             relatedEntityType: callOptions.relatedEntityType,
             relatedEntityId: callOptions.relatedEntityId,

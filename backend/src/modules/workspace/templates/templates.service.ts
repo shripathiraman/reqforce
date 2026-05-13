@@ -103,10 +103,6 @@ Response format:
   async update(id: string, dto: UpdateTemplateDto): Promise<Template> {
     const template = await this.findOne(id);
 
-    if (template.isBuiltin) {
-      throw new BadRequestException('Built-in templates cannot be modified');
-    }
-
     Object.assign(template, dto);
     template.version += 1;
 

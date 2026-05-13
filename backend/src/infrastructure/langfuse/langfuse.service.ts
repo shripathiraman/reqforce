@@ -6,7 +6,8 @@ export interface TraceOptions {
   name: string;
   userId?: string;
   sessionId?: string;
-  input?: Record<string, any>;
+  input?: any;
+  output?: any;
   metadata?: Record<string, any>;
 }
 
@@ -75,6 +76,7 @@ export class LangfuseService implements OnModuleDestroy {
         userId: options.userId,
         sessionId: options.sessionId,
         input: options.input,
+        output: options.output,
         metadata: options.metadata,
       });
       return trace.id;

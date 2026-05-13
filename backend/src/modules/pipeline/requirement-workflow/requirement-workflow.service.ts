@@ -63,6 +63,11 @@ export class RequirementWorkflowService {
       name: 'requirement_workflow',
       userId: dto.userId,
       sessionId: workflowStateId,
+      input: {
+        jiraTicketId: dto.jiraTicketId,
+        projectId: dto.projectId,
+        tenantId: dto.tenantId,
+      },
       metadata: {
         tenantId: dto.tenantId,
         jiraTicketId: dto.jiraTicketId,
