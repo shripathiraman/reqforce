@@ -22,6 +22,7 @@ import { UsersModule } from '../../identity/users/users.module';
 import { RequirementScoringModule } from '../requirement-scoring/requirement-scoring.module';
 import { GeneratorModule } from '../generator/generator.module';
 import { EvaluationModule } from '../evaluation/evaluation.module';
+import { ParserModule } from '../parser/parser.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { EvaluationModule } from '../evaluation/evaluation.module';
     RequirementScoringModule,
     GeneratorModule,
     EvaluationModule,
+    ParserModule,
   ],
   providers: [
     RequirementWorkflowService,

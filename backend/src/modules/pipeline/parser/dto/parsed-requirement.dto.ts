@@ -10,5 +10,8 @@ export interface ParsedRequirementDto {
   module: string;
   description: string;
   acceptanceCriteria: string[];
+  preconditions: string[];
+  constraints: string[];
+  priority: string;
   headers: string[];
 }

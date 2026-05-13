@@ -486,6 +486,7 @@ export class JiraService {
     parsedFields: Record<string, any>,
     userId?: string,
     userRole?: string,
+    skipScoringTrigger = false,
   ): Promise<JiraTicket> {
     const ticket = await this.getTicketById(ticketId);
 
@@ -498,8 +499,8 @@ export class JiraService {
     const saved = await this.ticketRepository.save(ticket);
     this.invalidateStatsCache();
 
-    // Immediately trigger scoring after successful parse
-    if (userId && userRole && this.requirementScoringService) {
+    // Immediately trigger scoring after successful parse (unless skipped)
+    if (!skipScoringTrigger && userId && userRole && this.requirementScoringService) {
       setImmediate(async () => {
         try {
           await this.requirementScoringService!.scoreTicket(ticketId, userId, userRole);

@@ -31,7 +31,9 @@ const ParsedRequirementSchema = z.object({
   module: z.string().min(1),
   description: z.string().min(10),
   acceptanceCriteria: z.array(z.string().min(5)).min(1),
-  headers: z.array(z.string()),
+  preconditions: z.array(z.string()),
+  constraints: z.array(z.string()),
+  priority: z.string(),
 });
 
 @Injectable()
@@ -109,6 +111,8 @@ export class ParserService {
     ticket: JiraTicket,
     userId: string,
     userRole: string,
+    langfuseTraceId?: string,
+    skipScoringTrigger = false,
   ): Promise<ParsedRequirementDto> {
     this.logger.log(`Parsing ticket: ${ticket.jiraKey}`);
 
@@ -194,6 +198,7 @@ export class ParserService {
       actionType: LlmActionType.PARSING,
       relatedEntityType: undefined,
       relatedEntityId: ticket.id,
+      langfuseTraceId,
     };
 
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -215,8 +220,8 @@ export class ParserService {
           'simple',
         );
 
-        // On success: updateParsedFields sets SCORING and triggers scoreTicket
-        await this.jiraService.updateParsedFields(ticket.id, result.data as any, userId, userRole);
+        // On success: updateParsedFields sets SCORING and optionally triggers scoreTicket
+        await this.jiraService.updateParsedFields(ticket.id, result.data as any, userId, userRole, skipScoringTrigger);
 
         this.logger.log({
           message: `Ticket parsed: ${ticket.jiraKey}`,

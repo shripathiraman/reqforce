@@ -1,39 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { LlmService } from '../../../platform/llm/llm.service';
-import { LlmActionType, RelatedEntityType } from '../../../platform/llm/entities/token-usage.entity';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { JiraTicket } from '../../jira/entities/jira-ticket.entity';
+import { ParserService } from '../../parser/parser.service';
 import { LangfuseService } from '../../../../infrastructure/langfuse/langfuse.service';
 import type { RequirementState, ParsedRequirement } from '../requirement-state.interface';
-
-const PARSE_SYSTEM_PROMPT = `You are a QA analyst parsing Jira requirements into structured format.
-Extract and standardize the requirement fields.
-Respond ONLY with valid JSON, no markdown, no code blocks.`;
-
-const PARSE_USER_PROMPT = (raw: RequirementState['rawRequirement']) => `
-Parse this Jira requirement into structured fields:
-
-Title: "${raw?.summary}"
-Description: "${raw?.description}"
-Acceptance Criteria:
-${raw?.acceptanceCriteria?.map((ac, i) => `${i + 1}. ${ac}`).join('\n')}
-
-Respond with this exact JSON:
-{
-  "title": "concise title",
-  "description": "clear business value statement",
-  "acceptanceCriteria": ["AC 1", "AC 2"],
-  "preconditions": ["precondition 1"],
-  "constraints": ["constraint 1"],
-  "priority": "${raw?.priority ?? 'Medium'}",
-  "module": "${raw?.module ?? 'General'}",
-  "issueType": "${raw?.issueType ?? 'Story'}"
-}`;
 
 @Injectable()
 export class ParseNode {
   private readonly logger = new Logger(ParseNode.name);
 
   constructor(
-    private readonly llmService: LlmService,
+    @InjectRepository(JiraTicket)
+    private readonly ticketRepo: Repository<JiraTicket>,
+    private readonly parserService: ParserService,
     private readonly langfuse: LangfuseService,
   ) {}
 
@@ -53,57 +33,52 @@ export class ParseNode {
 
     let caughtError: Error | undefined;
     try {
-      const prompt = PARSE_USER_PROMPT(state.rawRequirement);
+      // Fetch the full ticket entity for the parser service
+      const ticket = await this.ticketRepo.findOne({
+        where: { id: state.jiraTicketId },
+      });
 
-      const response = await this.llmService.generate(
-        prompt,
-        { systemPrompt: PARSE_SYSTEM_PROMPT, maxTokens: 1000, temperature: 0.1 },
-        {
-          userId: state.userId,
-          userRole: state.userRole,
-          actionType: LlmActionType.PARSING,
-          relatedEntityType: RelatedEntityType.TICKET,
-          relatedEntityId: state.jiraTicketId,
-          langfuseTraceId: state.langfuseTraceId ?? undefined,
-        },
-        'simple',
-      );
-
-      let parsed: ParsedRequirement;
-      try {
-        let json = response.content.trim();
-        if (json.startsWith('```json')) json = json.slice(7);
-        if (json.startsWith('```')) json = json.slice(3);
-        if (json.endsWith('```')) json = json.slice(0, -3);
-        parsed = JSON.parse(json.trim());
-      } catch {
-        // Fallback to raw content if JSON parse fails
-        parsed = {
-          title: state.rawRequirement.summary,
-          description: state.rawRequirement.description ?? '',
-          acceptanceCriteria: state.rawRequirement.acceptanceCriteria ?? [],
-          preconditions: [],
-          constraints: [],
-          priority: state.rawRequirement.priority ?? 'Medium',
-          module: state.rawRequirement.module ?? 'General',
-          issueType: state.rawRequirement.issueType ?? 'Story',
-          rawJiraKey: undefined,
-        };
+      if (!ticket) {
+        throw new Error(`Ticket ${state.jiraTicketId} not found`);
       }
 
-      this.logger.log(`Parse complete: ${state.jiraTicketId}`);
+      // Delegate to the centralized ParserService
+      // This uses Set A prompts (XML-based) and handles Langfuse tracing internally
+      const parsedDto = await this.parserService.parseTicket(
+        ticket,
+        state.userId,
+        state.userRole,
+        state.langfuseTraceId ?? undefined,
+        true, // skipScoringTrigger: the workflow handles scoring in the next node
+      );
+
+      const parsed: ParsedRequirement = {
+        title: parsedDto.title,
+        description: parsedDto.description,
+        acceptanceCriteria: parsedDto.acceptanceCriteria,
+        preconditions: parsedDto.preconditions,
+        constraints: parsedDto.constraints,
+        priority: parsedDto.priority,
+        module: parsedDto.module,
+        rawJiraKey: ticket.jiraKey,
+      };
+
+      this.logger.log(`Parse complete via ParserService: ${state.jiraTicketId}`);
       return { extractedFields: parsed };
     } catch (err: any) {
       caughtError = err;
       this.logger.error(`Parse node failed: ${err.message}`);
+      
       // Soft fallback — use raw data rather than blocking the pipeline
       return {
         extractedFields: {
           title: state.rawRequirement.summary,
           description: state.rawRequirement.description ?? '',
           acceptanceCriteria: state.rawRequirement.acceptanceCriteria ?? [],
+          priority: state.rawRequirement.priority ?? 'Medium',
+          module: state.rawRequirement.module ?? 'General',
         },
-        errors: [...state.errors, `Parse LLM failed (using raw): ${err.message}`],
+        errors: [...state.errors, `Parse failed (using raw): ${err.message}`],
       };
     } finally {
       this.langfuse.endSpan(spanId, caughtError

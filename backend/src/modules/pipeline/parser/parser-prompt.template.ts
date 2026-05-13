@@ -21,19 +21,20 @@ Schema:
 {
   "storyId": "string — the Jira ticket key (e.g., PROJ-123)",
   "title": "string — a clear, concise title for the requirement",
-  "module": "string — the software module or feature area this belongs to (e.g., Authentication, Payments, User Profile)",
-  "description": "string — a clean, well-structured description of the requirement",
+  "description": "string — a clean, clear well-structured description of the requirement", 
   "acceptanceCriteria": ["string — each acceptance criterion as a separate item"],
-  "headers": ["string — key section headers or categories found in the ticket"]
+  "preconditions": ["string — required state before testing this requirement"],
+  "constraints": ["string — any technical or business constraints"],
+  "priority": "string — the priority of the ticket (e.g., High, Medium, Low)",
+  "module": "string — the software module or feature area this belongs to (e.g., Authentication, Payments, User Profile)"
 }
 
 Rules:
 1. Extract acceptance criteria from bullet points, numbered lists, or "Given/When/Then" patterns.
 2. If no explicit acceptance criteria are found, derive them from the description.
-3. The module should be inferred from the ticket content — group by feature area.
-4. Keep the description clean — remove Jira formatting, HTML tags, and metadata noise.
-5. The storyId should be the Jira ticket key as provided.
-6. Return a minimum of 2 acceptance criteria.`;
+3. Keep the description clean — remove Jira formatting, HTML tags, and metadata noise.
+4. The storyId should be the Jira ticket key as provided.
+5. Return all the acceptance criteria.`;
 
 function escapeXml(value: string): string {
   return value
