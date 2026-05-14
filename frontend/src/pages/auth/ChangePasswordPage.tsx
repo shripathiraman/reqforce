@@ -16,9 +16,10 @@ export function ChangePasswordPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const state = location.state as { userId?: string; email?: string } | null;
+  const state = location.state as { userId?: string; email?: string; changePasswordToken?: string } | null;
   const userId = state?.userId;
   const email = state?.email;
+  const changePasswordToken = state?.changePasswordToken;
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -36,10 +37,10 @@ export function ChangePasswordPage() {
 
   // If user navigates here directly without state, send to login
   useEffect(() => {
-    if (!userId) {
+    if (!changePasswordToken) {
       navigate('/login', { replace: true });
     }
-  }, [userId, navigate]);
+  }, [changePasswordToken, navigate]);
 
   const validate = () => {
     const newErrors: typeof errors = {};
@@ -64,7 +65,7 @@ export function ChangePasswordPage() {
 
     try {
       const response: AuthResponse = await authService.changePassword({
-        userId: userId!,
+        changePasswordToken: changePasswordToken!,
         currentPassword,
         newPassword,
       });
@@ -92,7 +93,7 @@ export function ChangePasswordPage() {
     }
   };
 
-  if (!userId) return null;
+  if (!changePasswordToken) return null;
 
   return (
     <AuthLayout>

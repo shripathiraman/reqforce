@@ -18,6 +18,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/query-keys.config';
 import { parseADFToText } from '@/utils/parse-adf';
+import { formatActionType } from '@/utils/action-type';
 import { DataTable } from '@/components/shared/DataTable';
 import { AuditDetailDrawer } from './AuditDetailDrawer';
 import { PageContainer } from '@/components/shared/PageContainer';
@@ -55,40 +56,11 @@ import type {
   AuditEntityType,
 } from '@/types/audit.types';
 
+const formatEntityType = (type: string): string => {
+  return type.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+};
+
 // ─── Constants ───────────────────────────────────────────
-const ACTION_TYPES: { value: AuditActionType; label: string }[] = [
-  { value: 'login', label: 'Login' },
-  { value: 'generate', label: 'Generate' },
-  { value: 'approve', label: 'Approve' },
-  { value: 'reject', label: 'Reject' },
-  { value: 'new', label: 'New' },
-  { value: 'edit', label: 'Edit' },
-  { value: 'delete', label: 'Delete' },
-  { value: 'regenerate', label: 'Regenerate' },
-  { value: 'export', label: 'Export' },
-  { value: 'config_change', label: 'Config Change' },
-  { value: 'user_create', label: 'User Create' },
-  { value: 'user_update', label: 'User Update' },
-  { value: 'parse', label: 'Parse' },
-];
-
-const ENTITY_TYPES: { value: AuditEntityType; label: string }[] = [
-  { value: 'test_case', label: 'Test Case' },
-  { value: 'test_step', label: 'Test Step' },
-  { value: 'jira_ticket', label: 'Jira Ticket' },
-  { value: 'user', label: 'User' },
-  { value: 'settings', label: 'Settings' },
-  { value: 'configuration', label: 'Configuration' },
-  { value: 'template', label: 'Template' },
-  { value: 'scoring_config', label: 'Scoring Config' },
-  { value: 'export', label: 'Export' },
-];
-
-const USER_ROLES = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'qa_lead', label: 'QA Lead' },
-  { value: 'qa_tester', label: 'QA Tester' },
-];
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
@@ -180,9 +152,15 @@ function StatsCards({ onFilter }: { onFilter: (f: Partial<AuditFilters>) => void
 // ─── Filters ─────────────────────────────────────────────
 function AuditFiltersBar({
   filters,
+  actionTypes,
+  entityTypes,
+  roles,
   onChange,
 }: {
   filters: AuditFilters;
+  actionTypes: { value: string; label: string }[];
+  entityTypes: { value: string; label: string }[];
+  roles: { value: string; label: string }[];
   onChange: (f: Partial<AuditFilters>) => void;
 }) {
   const [searchInput, setSearchInput] = useState(filters.search || '');
@@ -215,7 +193,7 @@ function AuditFiltersBar({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="_all">All Actions</SelectItem>
-              {ACTION_TYPES.map((a) => (
+              {actionTypes.map((a) => (
                 <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>
               ))}
             </SelectContent>
@@ -231,7 +209,7 @@ function AuditFiltersBar({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="_all">All Entities</SelectItem>
-              {ENTITY_TYPES.map((e) => (
+              {entityTypes.map((e) => (
                 <SelectItem key={e.value} value={e.value}>{e.label}</SelectItem>
               ))}
             </SelectContent>
@@ -247,7 +225,7 @@ function AuditFiltersBar({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="_all">All Roles</SelectItem>
-              {USER_ROLES.map((r) => (
+              {roles.map((r) => (
                 <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
               ))}
             </SelectContent>
@@ -496,6 +474,28 @@ export function AuditPage() {
   const [filters, setFilters] = useState<AuditFilters>({ page: 1, pageSize: 25 });
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
   const { data, isLoading, isFetching } = useAuditLogs(filters);
+  const { data: stats } = useAuditStats();
+
+  const actionTypes = useMemo(() => {
+    return (stats?.availableActions || []).map((type) => ({
+      value: type,
+      label: formatActionType(type),
+    }));
+  }, [stats?.availableActions]);
+
+  const entityTypes = useMemo(() => {
+    return (stats?.availableEntityTypes || []).map((type) => ({
+      value: type,
+      label: formatEntityType(type),
+    }));
+  }, [stats?.availableEntityTypes]);
+
+  const roles = useMemo(() => {
+    return (stats?.availableRoles || []).map((role) => ({
+      value: role,
+      label: role.charAt(0).toUpperCase() + role.slice(1),
+    }));
+  }, [stats?.availableRoles]);
 
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.audit.all });
@@ -545,7 +545,13 @@ export function AuditPage() {
     >
       <div className="space-y-4">
         <StatsCards onFilter={updateFilters} />
-        <AuditFiltersBar filters={filters} onChange={updateFilters} />
+        <AuditFiltersBar
+          filters={filters}
+          actionTypes={actionTypes}
+          entityTypes={entityTypes}
+          roles={roles}
+          onChange={updateFilters}
+        />
 
         {/* Desktop */}
         <Card className="border-border/50 overflow-hidden hidden md:block">

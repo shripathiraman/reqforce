@@ -44,13 +44,6 @@ const config: CategoryPageConfig = {
       filterOnClick: { startDate: todayStr, endDate: todayStr, page: 1 },
     },
   ],
-  allowedActionTypes: [
-    { value: 'new', label: 'New' },
-    { value: 'edit', label: 'Edit' },
-    { value: 'delete', label: 'Delete' },
-    { value: 'config_change', label: 'Config Change' },
-    { value: 'integration_connected', label: 'Integration' },
-  ],
   emptyStateMessage: 'No configuration events found',
 };
 

@@ -182,6 +182,21 @@ export class UsersService {
   }
 
   /**
+   * Find user by ID including passwordHash (for internal auth flows).
+   */
+  async findByIdWithPassword(id: string): Promise<User> {
+    const user = await this.userRepository.findOne({
+      where: { id },
+    });
+
+    if (!user) {
+      throw new NotFoundException(`User with ID ${id} not found`);
+    }
+
+    return user;
+  }
+
+  /**
    * Find user by email (includes passwordHash for auth).
    */
   async findByEmail(email: string): Promise<User | null> {

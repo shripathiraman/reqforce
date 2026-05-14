@@ -54,6 +54,7 @@ export interface AuthResponse {
   user?: User;
   mustChangePassword?: boolean;
   userId?: string;
+  changePasswordToken?: string;
 }
 
 export interface LoginCredentials {

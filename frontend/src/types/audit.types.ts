@@ -51,6 +51,9 @@ export interface AuditStats {
   todayActivity: number;
   configChangesToday: number;
   uniqueUsers: number;
+  availableActions: string[];
+  availableRoles: string[];
+  availableEntityTypes: string[];
 }
 
 export interface AuditFilters {

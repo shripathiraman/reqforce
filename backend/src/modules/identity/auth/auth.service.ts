@@ -117,6 +117,8 @@ export class AuthService {
       return {
         mustChangePassword: true,
         changePasswordToken,
+        userId: user.id,
+        email: user.email,
       };
     }
 
@@ -150,7 +152,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired change-password token');
     }
 
-    const user = await this.usersService.findById(userId);
+    const user = await this.usersService.findByIdWithPassword(userId);
 
     if (!user) {
       throw new UnauthorizedException('Invalid request');

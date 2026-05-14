@@ -21,17 +21,29 @@ export class AuthUserResponseDto {
 }
 
 export class LoginResponseDto {
-  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIs...', description: 'JWT access token (short-lived)' })
-  accessToken!: string;
+  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIs...', description: 'JWT access token (short-lived)', required: false })
+  accessToken?: string;
 
-  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIs...', description: 'JWT refresh token (long-lived, rotated on use)' })
-  refreshToken!: string;
+  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIs...', description: 'JWT refresh token (long-lived, rotated on use)', required: false })
+  refreshToken?: string;
 
-  @ApiProperty({ example: 900, description: 'Access token expiry in seconds' })
-  expiresIn!: number;
+  @ApiProperty({ example: 900, description: 'Access token expiry in seconds', required: false })
+  expiresIn?: number;
 
-  @ApiProperty({ type: AuthUserResponseDto })
-  user!: AuthUserResponseDto;
+  @ApiProperty({ type: AuthUserResponseDto, required: false })
+  user?: AuthUserResponseDto;
+
+  @ApiProperty({ example: true, description: 'Whether the user must change their password', required: false })
+  mustChangePassword?: boolean;
+
+  @ApiProperty({ example: 'eyJhbGciOiJIUzI1NiIs...', description: 'Token to be used for the change-password flow', required: false })
+  changePasswordToken?: string;
+
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000', description: 'User UUID for context', required: false })
+  userId?: string;
+
+  @ApiProperty({ example: 'john.doe@company.com', description: 'User email for context', required: false })
+  email?: string;
 }
 
 export class RegisterResponseDto extends LoginResponseDto {}

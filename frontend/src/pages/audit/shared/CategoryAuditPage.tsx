@@ -14,6 +14,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/query-keys.config';
 import { toast } from 'sonner';
+import { formatActionType } from '@/utils/action-type';
 import { DataTable } from '@/components/shared/DataTable';
 import { AuditDetailDrawer } from '@/pages/audit/AuditDetailDrawer';
 import { PageContainer } from '@/components/shared/PageContainer';
@@ -73,12 +74,6 @@ export interface CategoryPageConfig {
   comingSoon?: boolean;
 }
 
-const USER_ROLES = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'qa_lead', label: 'QA Lead' },
-  { value: 'qa_tester', label: 'QA Tester' },
-];
-
 // ─── Stats Cards ─────────────────────────────────────────
 
 function CategoryStatsCards({
@@ -132,11 +127,13 @@ function CategoryStatsCards({
 
 function CategoryFiltersBar({
   filters,
-  allowedActionTypes,
+  actionTypes,
+  roles,
   onChange,
 }: {
   filters: AuditFilters;
-  allowedActionTypes: { value: AuditActionType; label: string }[];
+  actionTypes: { value: string; label: string }[];
+  roles: { value: string; label: string }[];
   onChange: (f: Partial<AuditFilters>) => void;
 }) {
   const [searchInput, setSearchInput] = useState(filters.search || '');
@@ -160,22 +157,20 @@ function CategoryFiltersBar({
           </div>
 
           {/* Action Type */}
-          {allowedActionTypes.length > 0 && (
-            <Select
-              value={filters.actionType || '_all'}
-              onValueChange={(v) => onChange({ actionType: v === '_all' ? undefined : (v as AuditActionType), page: 1 })}
-            >
-              <SelectTrigger className="w-[165px] h-9">
-                <SelectValue placeholder="Action Type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="_all">All Actions</SelectItem>
-                {allowedActionTypes.map((a) => (
-                  <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+          <Select
+            value={filters.actionType || '_all'}
+            onValueChange={(v) => onChange({ actionType: v === '_all' ? undefined : (v as AuditActionType), page: 1 })}
+          >
+            <SelectTrigger className="w-[165px] h-9">
+              <SelectValue placeholder="Action Type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_all">All Actions</SelectItem>
+              {actionTypes.map((a) => (
+                <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
           {/* User Role */}
           <Select
@@ -187,7 +182,7 @@ function CategoryFiltersBar({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="_all">All Roles</SelectItem>
-              {USER_ROLES.map((r) => (
+              {roles.map((r) => (
                 <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
               ))}
             </SelectContent>
@@ -445,6 +440,27 @@ export function CategoryAuditPage({ config }: { config: CategoryPageConfig }) {
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
 
   const { data, isLoading, isFetching } = useAuditLogs(filters);
+  const { data: stats } = useAuditStats(config.entityType);
+
+  const actionTypes = useMemo(() => {
+    if (stats?.availableActions?.length) {
+      return stats.availableActions.map((type) => ({
+        value: type,
+        label: formatActionType(type),
+      }));
+    }
+    return config.allowedActionTypes || [];
+  }, [stats?.availableActions, config.allowedActionTypes]);
+
+  const roles = useMemo(() => {
+    if (stats?.availableRoles?.length) {
+      return stats.availableRoles.map((role) => ({
+        value: role,
+        label: role.charAt(0).toUpperCase() + role.slice(1),
+      }));
+    }
+    return [];
+  }, [stats?.availableRoles]);
 
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.audit.all });
@@ -507,7 +523,8 @@ export function CategoryAuditPage({ config }: { config: CategoryPageConfig }) {
           <>
             <CategoryFiltersBar
               filters={filters}
-              allowedActionTypes={config.allowedActionTypes}
+              actionTypes={actionTypes}
+              roles={roles}
               onChange={updateFilters}
             />
 

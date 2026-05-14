@@ -78,4 +78,13 @@ export class AuditStatsResponseDto {
 
   @ApiProperty({ example: 12, description: 'Number of distinct users who triggered actions' })
   uniqueUsers!: number;
+
+  @ApiProperty({ type: [String], example: ['new', 'edit'], description: 'List of action types available in this context' })
+  availableActions!: string[];
+
+  @ApiProperty({ type: [String], example: ['admin', 'viewer'], description: 'List of user roles available in this context' })
+  availableRoles!: string[];
+
+  @ApiProperty({ type: [String], example: ['test_case', 'user'], description: 'List of entity types available in this context' })
+  availableEntityTypes!: string[];
 }

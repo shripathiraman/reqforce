@@ -159,7 +159,11 @@ export class AuditService {
       qb.andWhere('a.created_at >= :startDate', { startDate: filters.startDate });
     }
     if (filters.endDate) {
-      qb.andWhere('a.created_at <= :endDate', { endDate: filters.endDate });
+      let finalEndDate = filters.endDate;
+      if (filters.endDate.length === 10) {
+        finalEndDate = `${filters.endDate}T23:59:59.999Z`;
+      }
+      qb.andWhere('a.created_at <= :endDate', { endDate: finalEndDate });
     }
 
     // Sorting
@@ -226,13 +230,14 @@ export class AuditService {
       [AuditEntityType.EXPORT]: AuditActionType.EXPORT,
       [AuditEntityType.TEMPLATE]: AuditActionType.TEMPLATE_CREATE,
       [AuditEntityType.SCORING_CONFIG]: AuditActionType.SCORING_CONFIG_UPDATE,
+      [AuditEntityType.CONFIGURATION]: AuditActionType.INTEGRATION_CONNECTED,
     };
 
     const notableAction = entityType
       ? (notableActionByEntity[entityType] ?? AuditActionType.CONFIG_CHANGE)
       : AuditActionType.CONFIG_CHANGE;
 
-    const [totalLogs, todayCount, uniqueUsersResult, notableCount] = await Promise.all([
+    const [totalLogs, todayCount, uniqueUsersResult, notableCount, actionTypes, roles, entities] = await Promise.all([
       base().getCount(),
       base().andWhere('a.created_at >= :todayStart', { todayStart }).getCount(),
       base().select('COUNT(DISTINCT a.user_id)', 'count').getRawOne(),
@@ -240,6 +245,9 @@ export class AuditService {
         .andWhere('a.action_type = :action', { action: notableAction })
         .andWhere('a.created_at >= :todayStart', { todayStart })
         .getCount(),
+      base().select('DISTINCT a.action_type', 'type').getRawMany(),
+      base().select('DISTINCT a.user_role', 'role').getRawMany(),
+      base().select('DISTINCT a.entity_type', 'type').getRawMany(),
     ]);
 
     return {
@@ -247,6 +255,9 @@ export class AuditService {
       todayActivity: todayCount,
       configChangesToday: notableCount,
       uniqueUsers: parseInt(uniqueUsersResult?.count || '0', 10),
+      availableActions: actionTypes.map((a) => a.type),
+      availableRoles: roles.map((r) => r.role),
+      availableEntityTypes: entities.map((e) => e.type),
     };
   }
 
