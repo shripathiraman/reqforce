@@ -20,7 +20,14 @@ import { ChangePasswordPage } from './pages/auth/ChangePasswordPage';
 import { DashboardPage, CoverageIntelligencePage } from './apps/dashboard/routes';
 import { JiraTicketsPage, HITLWorkbenchPage, GenerationQueuePage, TestCasesPage, ExportsPage } from './apps/workspace/routes';
 import { ChatbotPage } from './apps/assistant/routes';
-import { AuditPage } from './apps/audit/routes';
+import {
+  AuditPage,
+  UserActivityAuditPage,
+  ConfigurationAuditPage,
+  ExportsAuditPage,
+  TemplateAuditPage,
+  ScoringConfigAuditPage,
+} from './apps/audit/routes';
 import { UsersPage, JiraPage, LLMPage, BudgetPage, TokenUsagePage, FlagsPage, RuleEnginePage } from './apps/admin/routes';
 import { MonitoringPage } from './apps/monitoring/routes';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
@@ -66,6 +73,11 @@ export default function App() {
                 {/* Admin-only standalone routes (no AdminLayout) */}
                 <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
                   <Route path="/audit" element={<AuditPage />} />
+                  <Route path="/audit/user-activity" element={<UserActivityAuditPage />} />
+                  <Route path="/audit/configuration" element={<ConfigurationAuditPage />} />
+                  <Route path="/audit/exports" element={<ExportsAuditPage />} />
+                  <Route path="/audit/templates" element={<TemplateAuditPage />} />
+                  <Route path="/audit/scoring-config" element={<ScoringConfigAuditPage />} />
                   <Route path="/admin/token-usage" element={<TokenUsagePage />} />
                   <Route path="/monitoring" element={<MonitoringPage />} />
                 </Route>

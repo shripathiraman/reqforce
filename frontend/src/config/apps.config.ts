@@ -17,6 +17,7 @@ import {
   BarChart3,
   Activity,
   Sliders,
+  FileText,
 } from 'lucide-react';
 import type { UserRole } from '@/providers/AuthProvider';
 
@@ -118,7 +119,12 @@ export const APPS: AppDefinition[] = [
     allowedRoles: ['admin'],
     matchPaths: ['/audit'],
     navItems: [
-      { path: '/audit', label: 'Audit Logs', icon: ShieldCheck },
+      { path: '/audit', label: 'All Logs', icon: ShieldCheck },
+      { path: '/audit/user-activity', label: 'User Activity', icon: Users },
+      { path: '/audit/configuration', label: 'Configuration', icon: Settings2 },
+      { path: '/audit/exports', label: 'Exports', icon: Download },
+      { path: '/audit/templates', label: 'Templates', icon: FileText },
+      { path: '/audit/scoring-config', label: 'Scoring Config', icon: Sliders },
     ],
   },
   {

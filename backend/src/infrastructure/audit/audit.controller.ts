@@ -83,13 +83,14 @@ export class AuditController {
   @Get('logs/stats')
   @ApiOperation({
     summary: 'Get audit log summary statistics',
-    description: 'Returns aggregated statistics for the audit dashboard: total logs, today\'s activity count, configuration changes today, and unique users. Admin-only endpoint.',
+    description: 'Returns aggregated statistics for the audit dashboard. When entityType is provided, all counts are scoped to that entity category (e.g. only USER events for user activity page). Admin-only endpoint.',
   })
+  @ApiQuery({ name: 'entityType', required: false, enum: AuditEntityType, description: 'Scope stats to a specific entity type for category pages' })
   @ApiResponse({ status: 200, description: 'Audit statistics for dashboard cards', type: AuditStatsResponseDto })
   @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
   @ApiResponse({ status: 403, description: 'Insufficient permissions (admin role required)' })
-  async getStats() {
-    return this.auditService.getStats();
+  async getStats(@Query('entityType') entityType?: AuditEntityType) {
+    return this.auditService.getStats(entityType);
   }
 
   @Get('logs/:id')

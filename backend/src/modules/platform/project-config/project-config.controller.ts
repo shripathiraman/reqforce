@@ -10,6 +10,7 @@ import {
   Request,
   HttpCode,
   HttpStatus,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -23,6 +24,7 @@ import {
 import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
+import { AuditInterceptor } from '../../../infrastructure/audit/audit.interceptor';
 import { ProjectConfigService } from './project-config.service';
 import { ConfigTestingService } from './config-testing.service';
 import { UpsertProjectConfigDto } from './dto/upsert-project-config.dto';
@@ -38,6 +40,7 @@ import { ScoringRule } from '../../workspace/templates/entities/template.entity'
 @ApiBearerAuth('bearer')
 @Controller('projects/:projectId/scoring-config')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@UseInterceptors(AuditInterceptor)
 export class ProjectConfigController {
   constructor(
     private readonly projectConfigService: ProjectConfigService,

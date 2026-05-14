@@ -3,13 +3,22 @@ export type AuditActionType =
   | 'generate'
   | 'approve'
   | 'reject'
+  | 'new'
   | 'edit'
+  | 'delete'
   | 'regenerate'
   | 'export'
   | 'config_change'
   | 'user_create'
   | 'user_update'
-  | 'parse';
+  | 'parse'
+  | 'password_changed'
+  | 'integration_connected'
+  | 'template_create'
+  | 'template_update'
+  | 'template_delete'
+  | 'scoring_config_update'
+  | 'scoring_config_rollback';
 
 export type AuditEntityType =
   | 'test_case'
@@ -17,7 +26,10 @@ export type AuditEntityType =
   | 'jira_ticket'
   | 'user'
   | 'settings'
-  | 'export';
+  | 'configuration'
+  | 'export'
+  | 'template'
+  | 'scoring_config';
 
 export interface AuditLog {
   id: string;
@@ -47,7 +59,7 @@ export interface AuditFilters {
   userId?: string;
   userRole?: string;
   actionType?: AuditActionType;
-  entityType?: AuditEntityType;
+  entityType?: string;
   search?: string;
   startDate?: string;
   endDate?: string;

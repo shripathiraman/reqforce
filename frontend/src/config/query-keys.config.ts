@@ -147,7 +147,7 @@ export const queryKeys = {
   audit: {
     all: ['audit'] as const,
     logs: (filters?: AuditFilters) => [...queryKeys.audit.all, 'logs', filters] as const,
-    stats: () => [...queryKeys.audit.all, 'stats'] as const,
+    stats: (entityType?: string) => [...queryKeys.audit.all, 'stats', entityType ?? 'all'] as const,
     detail: (id: string) => [...queryKeys.audit.all, 'detail', id] as const,
   },
 

@@ -19,6 +19,8 @@ export enum AuditActionType {
   APPROVE = 'approve',
   REJECT = 'reject',
   EDIT = 'edit',
+  NEW = 'new',
+  DELETE = 'delete',
   REGENERATE = 'regenerate',
   EXPORT = 'export',
   CONFIG_CHANGE = 'config_change',
@@ -40,6 +42,7 @@ export enum AuditEntityType {
   JIRA_TICKET = 'jira_ticket',
   USER = 'user',
   SETTINGS = 'settings',
+  CONFIGURATION = 'configuration',
   EXPORT = 'export',
   TEMPLATE = 'template',
   SCORING_CONFIG = 'scoring_config',
@@ -68,7 +71,7 @@ export class AuditLog {
   @Column({ type: 'enum', enum: AuditEntityType, name: 'entity_type' })
   entityType!: AuditEntityType;
 
-  @Column({ type: 'uuid', nullable: true, name: 'entity_id' })
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'entity_id' })
   entityId!: string | null;
 
   @Column({ type: 'jsonb', nullable: true, name: 'before_snapshot' })

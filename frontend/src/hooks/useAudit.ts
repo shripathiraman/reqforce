@@ -30,11 +30,14 @@ export function useAuditLogs(filters: AuditFilters) {
   });
 }
 
-export function useAuditStats() {
+export function useAuditStats(entityType?: string) {
   return useQuery({
-    queryKey: queryKeys.audit.stats(),
+    queryKey: queryKeys.audit.stats(entityType),
     queryFn: async () => {
-      const response = await apiClient.get<AuditStats>(endpoints.audit.stats);
+      const url = entityType
+        ? `${endpoints.audit.stats}?entityType=${entityType}`
+        : endpoints.audit.stats;
+      const response = await apiClient.get<AuditStats>(url);
       return response.data;
     },
     staleTime: 60 * 1000,

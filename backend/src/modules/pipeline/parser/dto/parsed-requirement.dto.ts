@@ -13,5 +13,5 @@ export interface ParsedRequirementDto {
   preconditions: string[];
   constraints: string[];
   priority: string;
-  headers: string[];
+  headers?: string[];
 }

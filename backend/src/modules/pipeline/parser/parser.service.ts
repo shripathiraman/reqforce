@@ -34,6 +34,7 @@ const ParsedRequirementSchema = z.object({
   preconditions: z.array(z.string()),
   constraints: z.array(z.string()),
   priority: z.string(),
+  headers: z.array(z.string()).default([]),
 });
 
 @Injectable()

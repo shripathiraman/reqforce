@@ -7,6 +7,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -20,6 +21,7 @@ import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { AuditInterceptor } from '../../../infrastructure/audit/audit.interceptor';
 import {
   UpdateLlmSettingsDto,
   LlmSettingsResponseDto,
@@ -39,6 +41,7 @@ import {
 @ApiBearerAuth('bearer')
 @Controller('settings')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@UseInterceptors(AuditInterceptor)
 @Roles('admin')
 export class SettingsController {
   constructor(private readonly settingsService: SettingsService) {}

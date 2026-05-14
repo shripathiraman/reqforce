@@ -32,7 +32,7 @@ export interface AuditFiltersAdvanced {
   userId?: string;
   userRole?: string;
   actionType?: AuditActionType;
-  entityType?: AuditEntityType;
+  entityType?: AuditEntityType | string;
   entityId?: string;
   search?: string;
   startDate?: string;
@@ -139,7 +139,12 @@ export class AuditService {
       qb.andWhere('a.action_type = :actionType', { actionType: filters.actionType });
     }
     if (filters.entityType) {
-      qb.andWhere('a.entity_type = :entityType', { entityType: filters.entityType });
+      if (typeof filters.entityType === 'string' && filters.entityType.includes(',')) {
+        const types = filters.entityType.split(',').map((t) => t.trim());
+        qb.andWhere('a.entity_type IN (:...types)', { types });
+      } else {
+        qb.andWhere('a.entity_type = :entityType', { entityType: filters.entityType });
+      }
     }
     if (filters.entityId) {
       qb.andWhere('a.entity_id = :entityId', { entityId: filters.entityId });
@@ -194,36 +199,53 @@ export class AuditService {
 
   /**
    * Get summary statistics for the audit dashboard.
+   * When entityType is provided, all counts are scoped to that entity type.
+   * The `configChangesToday` field returns the most meaningful "notable action"
+   * for the given entity context (e.g. new users for USER, integrations for SETTINGS).
    */
-  async getStats() {
+  async getStats(entityType?: AuditEntityType) {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-    const [totalLogs, todayCount, uniqueUsersResult, actionBreakdown] = await Promise.all([
-      this.auditLogRepository.count(),
-      this.auditLogRepository.count({ where: { createdAt: this.gte(todayStart) as any } }),
-      this.auditLogRepository
-        .createQueryBuilder('a')
-        .select('COUNT(DISTINCT a.user_id)', 'count')
-        .getRawOne(),
-      this.auditLogRepository
-        .createQueryBuilder('a')
-        .select('a.action_type', 'actionType')
-        .addSelect('COUNT(*)', 'count')
-        .where('a.created_at >= :todayStart', { todayStart })
-        .groupBy('a.action_type')
-        .getRawMany(),
-    ]);
+    const base = () => {
+      const qb = this.auditLogRepository.createQueryBuilder('a');
+      if (entityType) {
+        if (typeof entityType === 'string' && entityType.includes(',')) {
+          const types = entityType.split(',').map((t) => t.trim());
+          qb.andWhere('a.entity_type IN (:...types)', { types });
+        } else {
+          qb.andWhere('a.entity_type = :entityType', { entityType });
+        }
+      }
+      return qb;
+    };
 
-    // Count config_change actions today as "sensitive" events
-    const configChanges = actionBreakdown.find(
-      (a: any) => a.actionType === AuditActionType.CONFIG_CHANGE,
-    );
+    const notableActionByEntity: Partial<Record<AuditEntityType, AuditActionType>> = {
+      [AuditEntityType.USER]: AuditActionType.USER_CREATE,
+      [AuditEntityType.SETTINGS]: AuditActionType.INTEGRATION_CONNECTED,
+      [AuditEntityType.EXPORT]: AuditActionType.EXPORT,
+      [AuditEntityType.TEMPLATE]: AuditActionType.TEMPLATE_CREATE,
+      [AuditEntityType.SCORING_CONFIG]: AuditActionType.SCORING_CONFIG_UPDATE,
+    };
+
+    const notableAction = entityType
+      ? (notableActionByEntity[entityType] ?? AuditActionType.CONFIG_CHANGE)
+      : AuditActionType.CONFIG_CHANGE;
+
+    const [totalLogs, todayCount, uniqueUsersResult, notableCount] = await Promise.all([
+      base().getCount(),
+      base().andWhere('a.created_at >= :todayStart', { todayStart }).getCount(),
+      base().select('COUNT(DISTINCT a.user_id)', 'count').getRawOne(),
+      base()
+        .andWhere('a.action_type = :action', { action: notableAction })
+        .andWhere('a.created_at >= :todayStart', { todayStart })
+        .getCount(),
+    ]);
 
     return {
       totalLogs,
       todayActivity: todayCount,
-      configChangesToday: parseInt(configChanges?.count || '0', 10),
+      configChangesToday: notableCount,
       uniqueUsers: parseInt(uniqueUsersResult?.count || '0', 10),
     };
   }

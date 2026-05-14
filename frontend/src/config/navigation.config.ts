@@ -20,6 +20,8 @@ import {
   BarChart3,
   ClipboardCheck,
   Sliders,
+  Settings2,
+  FileText,
 } from 'lucide-react';
 import type { UserRole } from '@/providers/AuthProvider';
 
@@ -71,11 +73,23 @@ export const navSections: NavSection[] = [
     ],
   },
   {
+    id: 'audit',
+    label: 'Audit Logs',
+    adminOnly: true,
+    items: [
+      { path: '/audit', label: 'All Logs', icon: ShieldCheck },
+      { path: '/audit/user-activity', label: 'User Activity', icon: Users },
+      { path: '/audit/configuration', label: 'Configuration', icon: Settings2 },
+      { path: '/audit/exports', label: 'Exports', icon: Download },
+      { path: '/audit/templates', label: 'Templates', icon: FileText },
+      { path: '/audit/scoring-config', label: 'Scoring Config', icon: Sliders },
+    ],
+  },
+  {
     id: 'admin',
     label: 'Admin',
     adminOnly: true,
     items: [
-      { path: '/audit', label: 'Audit Management', icon: ShieldCheck },
       { path: '/admin/users', label: 'User Management', icon: Users },
       { path: '/admin/jira', label: 'Connector Settings', icon: Link2 },
       { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain },
@@ -100,7 +114,12 @@ export const routeLabels: Record<string, string> = {
   '/exports': 'Exports',
   '/chatbot': 'Smart Helper',
   '/hitl': 'Review Queue',
-  '/audit': 'Audit Management',
+  '/audit': 'All Logs',
+  '/audit/user-activity': 'User Activity',
+  '/audit/configuration': 'Configuration',
+  '/audit/exports': 'Exports Audit',
+  '/audit/templates': 'Template Audit',
+  '/audit/scoring-config': 'Scoring Config Audit',
   '/notifications': 'Notifications',
   '/admin': 'Admin',
   '/admin/users': 'User Management',
