@@ -13,7 +13,10 @@ import {
   FileText,
   Copy,
   Check,
+  RefreshCcw,
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/config/query-keys.config';
 import { parseADFToText } from '@/utils/parse-adf';
 import { DataTable } from '@/components/shared/DataTable';
 import { AuditDetailDrawer } from './AuditDetailDrawer';
@@ -489,9 +492,15 @@ function MobileAuditCard({ log, onClick }: { log: AuditLog; onClick: () => void 
 
 // ─── Main Page ───────────────────────────────────────────
 export function AuditPage() {
+  const queryClient = useQueryClient();
   const [filters, setFilters] = useState<AuditFilters>({ page: 1, pageSize: 25 });
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
-  const { data, isLoading } = useAuditLogs(filters);
+  const { data, isLoading, isFetching } = useAuditLogs(filters);
+
+  const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.audit.all });
+    toast.success('Audit data refreshed');
+  };
 
   const updateFilters = (partial: Partial<AuditFilters>) => {
     setFilters((prev) => ({ ...prev, ...partial }));
@@ -521,6 +530,18 @@ export function AuditPage() {
     <PageContainer
       title="Audit Logs"
       description="Review, filter, and inspect activity history across the platform."
+      actions={
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleRefresh}
+          disabled={isFetching}
+          className="bg-white dark:bg-slate-900 shadow-sm border-slate-200 dark:border-slate-800"
+        >
+          <RefreshCcw className={cn("mr-2 h-4 w-4", isFetching && "animate-spin")} />
+          Refresh
+        </Button>
+      }
     >
       <div className="space-y-4">
         <StatsCards onFilter={updateFilters} />

@@ -8,8 +8,11 @@ import {
   Loader2,
   Copy,
   Shield,
+  RefreshCcw,
   type LucideIcon,
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from '@/config/query-keys.config';
 import { toast } from 'sonner';
 import { DataTable } from '@/components/shared/DataTable';
 import { AuditDetailDrawer } from '@/pages/audit/AuditDetailDrawer';
@@ -433,6 +436,7 @@ function ComingSoonOverlay({ entityType }: { entityType: AuditEntityType }) {
 // ─── Main Component ───────────────────────────────────────
 
 export function CategoryAuditPage({ config }: { config: CategoryPageConfig }) {
+  const queryClient = useQueryClient();
   const [filters, setFilters] = useState<AuditFilters>({
     page: 1,
     pageSize: 25,
@@ -440,7 +444,12 @@ export function CategoryAuditPage({ config }: { config: CategoryPageConfig }) {
   });
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
 
-  const { data, isLoading } = useAuditLogs(filters);
+  const { data, isLoading, isFetching } = useAuditLogs(filters);
+
+  const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.audit.all });
+    toast.success(`${config.title} refreshed`);
+  };
 
   const updateFilters = (partial: Partial<AuditFilters>) => {
     setFilters((prev) => ({ ...prev, ...partial, entityType: config.entityType }));
@@ -467,7 +476,22 @@ export function CategoryAuditPage({ config }: { config: CategoryPageConfig }) {
   const hasNext = currentIndex >= 0 && currentIndex < logs.length - 1;
 
   return (
-    <PageContainer title={config.title} description={config.description}>
+    <PageContainer
+      title={config.title}
+      description={config.description}
+      actions={
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleRefresh}
+          disabled={isFetching}
+          className="bg-white dark:bg-slate-900 shadow-sm border-slate-200 dark:border-slate-800"
+        >
+          <RefreshCcw className={cn("mr-2 h-4 w-4", isFetching && "animate-spin")} />
+          Refresh
+        </Button>
+      }
+    >
       <div className="space-y-4">
         <CategoryStatsCards
           cards={config.statCards}
