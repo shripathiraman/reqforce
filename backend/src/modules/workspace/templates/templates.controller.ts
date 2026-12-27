@@ -129,4 +129,20 @@ export class TemplatesController {
   remove(@Param('id') id: string) {
     return this.templatesService.remove(id);
   }
+
+  @Get(':id/prompt')
+  @Roles('admin', 'qa_lead')
+  @ApiOperation({ summary: 'Fetch the linked Langfuse prompt for this template' })
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  getPrompt(@Param('id') id: string) {
+    return this.templatesService.getPromptFromLangfuse(id);
+  }
+
+  @Post(':id/prompt/sync')
+  @Roles('admin')
+  @ApiOperation({ summary: 'Sync the local prompt text to Langfuse as a new version' })
+  @ApiParam({ name: 'id', type: String, format: 'uuid' })
+  syncPrompt(@Param('id') id: string, @Body('prompt') prompt: string) {
+    return this.templatesService.syncPromptToLangfuse(id, prompt);
+  }
 }

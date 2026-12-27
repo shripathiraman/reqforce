@@ -9,6 +9,7 @@ import { FindOptionsWhere, Repository } from 'typeorm';
 import { Template, TemplateTier } from './entities/template.entity';
 import { CreateTemplateDto } from './dto/create-template.dto';
 import { UpdateTemplateDto } from './dto/update-template.dto';
+import { LangfuseService } from '../../../infrastructure/langfuse/langfuse.service';
 
 @Injectable()
 export class TemplatesService {
@@ -17,6 +18,7 @@ export class TemplatesService {
   constructor(
     @InjectRepository(Template)
     private readonly templateRepository: Repository<Template>,
+    private readonly langfuseService: LangfuseService,
   ) {}
 
   async findAll(industry?: string, tier?: string): Promise<Template[]> {
@@ -118,5 +120,37 @@ Response format:
     }
     await this.templateRepository.remove(template);
     this.logger.log(`Template deleted: ${id}`);
+  }
+
+  async getPromptFromLangfuse(id: string): Promise<any> {
+    const template = await this.findOne(id);
+    if (!template.langfusePromptName) {
+      return { prompt: template.llmPromptBase, isDynamic: false };
+    }
+
+    const prompt = await this.langfuseService.getPrompt(template.langfusePromptName, 'production');
+    return {
+      prompt: prompt?.prompt ?? template.llmPromptBase,
+      version: prompt?.version,
+      isDynamic: !!prompt,
+    };
+  }
+
+  async syncPromptToLangfuse(id: string, prompt: string): Promise<void> {
+    const template = await this.findOne(id);
+    if (!template.langfusePromptName) {
+      throw new BadRequestException(`Template ${id} is not linked to a Langfuse prompt`);
+    }
+
+    await this.langfuseService.createPrompt({
+      name: template.langfusePromptName,
+      prompt: prompt,
+      labels: ['production'],
+    });
+
+    // Also update local fallback to keep them in sync
+    template.llmPromptBase = prompt;
+    await this.templateRepository.save(template);
+    this.logger.log(`Synced prompt for template ${id} to Langfuse [${template.langfusePromptName}]`);
   }
 }

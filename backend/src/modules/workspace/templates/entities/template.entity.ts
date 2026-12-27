@@ -7,9 +7,11 @@ import {
   Index,
 } from 'typeorm';
 
+export type RuleLogicJoin = 'AND' | 'OR';
+
 export interface RuleCondition {
   field: 'title' | 'description' | 'businessValue' | 'acceptanceCriteria' | 'constraints';
-  operator: 'equals' | 'contains' | 'greaterThan' | 'lessThan';
+  operator: 'equals' | 'contains' | 'greaterThan' | 'lessThan' | 'startsWith' | 'endsWith' | 'isEmpty' | 'isNotEmpty';
   value: string;
 }
 
@@ -17,7 +19,11 @@ export interface ScoringRule {
   id: string;
   name: string;
   enabled: boolean;
-  condition: RuleCondition;
+  // Legacy single condition support
+  condition?: RuleCondition;
+  // Chained conditions support
+  conditions?: RuleCondition[];
+  logicJoin?: RuleLogicJoin;
   points: number; // 1-9
 }
 
@@ -37,8 +43,15 @@ export class Template {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  @Index()
+  @Column({ type: 'uuid', nullable: true, name: 'tenant_id' })
+  tenantId!: string | null;
+
   @Column({ type: 'varchar', length: 255 })
   name!: string;
+
+  @Column({ type: 'varchar', length: 255, nullable: true, name: 'langfuse_prompt_name' })
+  langfusePromptName!: string | null;
 
   @Column({ type: 'text', nullable: true })
   description!: string | null;

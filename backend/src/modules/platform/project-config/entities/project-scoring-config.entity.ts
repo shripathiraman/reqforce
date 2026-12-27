@@ -28,6 +28,10 @@ export class ProjectScoringConfig {
   id!: string;
 
   @Index()
+  @Column({ type: 'uuid', nullable: true, name: 'tenant_id' })
+  tenantId!: string | null;
+
+  @Index()
   @Column({ type: 'uuid', name: 'project_id' })
   projectId!: string;
 

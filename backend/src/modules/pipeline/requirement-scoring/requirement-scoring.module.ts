@@ -11,6 +11,7 @@ import { GeneratorModule } from '../generator/generator.module';
 import { TemplatesModule } from '../../workspace/templates/templates.module';
 import { ProjectConfigModule } from '../../platform/project-config/project-config.module';
 import { NotificationsModule } from '../../platform/notifications/notifications.module';
+import { LangfuseModule } from '../../../infrastructure/langfuse/langfuse.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { NotificationsModule } from '../../platform/notifications/notifications.
     TemplatesModule,
     ProjectConfigModule,
     NotificationsModule,
+    LangfuseModule,
   ],
   controllers: [RequirementScoringController],
   providers: [RequirementScoringService, ScoringCacheService, ScoringWorkerProcessor],

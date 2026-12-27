@@ -28,14 +28,29 @@ export function runConfigurableRuleEngine(
   for (const rule of rules) {
     if (!rule.enabled) continue;
 
-    const fieldValue = resolveField(input, rule.condition.field);
-    const matches = evaluateCondition(fieldValue, rule.condition.operator, rule.condition.value);
+    let matches = false;
+    const conditions = rule.conditions || (rule.condition ? [rule.condition] : []);
+    const join = rule.logicJoin || 'AND';
+
+    if (conditions.length === 0) continue;
+
+    if (join === 'AND') {
+      matches = conditions.every(c => {
+        const val = resolveField(input, c.field);
+        return evaluateCondition(val, c.operator, c.value);
+      });
+    } else {
+      matches = conditions.some(c => {
+        const val = resolveField(input, c.field);
+        return evaluateCondition(val, c.operator, c.value);
+      });
+    }
 
     if (matches) {
       score += rule.points;
       firedRules.push({ name: rule.name, points: rule.points });
     } else {
-      improvements.push(`Rule "${rule.name}" not satisfied — check ${rule.condition.field}`);
+      improvements.push(`Rule "${rule.name}" not satisfied`);
     }
   }
 
@@ -67,6 +82,9 @@ function evaluateCondition(
   operator: string,
   conditionValue: string,
 ): boolean {
+  const strVal = String(fieldValue).toLowerCase();
+  const targetVal = String(conditionValue).toLowerCase();
+
   if (Array.isArray(fieldValue)) {
     const validItems = fieldValue.filter(x => x && x.trim().length > 0);
     switch (operator) {
@@ -77,9 +95,11 @@ function evaluateCondition(
       case 'lessThan':
         return validItems.length < Number(conditionValue);
       case 'contains':
-        return validItems.some(item => 
-          item.toLowerCase().includes(conditionValue.toLowerCase())
-        );
+        return validItems.some(item => item.toLowerCase().includes(targetVal));
+      case 'isEmpty':
+        return validItems.length === 0;
+      case 'isNotEmpty':
+        return validItems.length > 0;
       default:
         return false;
     }
@@ -87,13 +107,21 @@ function evaluateCondition(
 
   switch (operator) {
     case 'equals':
-      return String(fieldValue).toLowerCase() === conditionValue.toLowerCase();
+      return strVal === targetVal;
     case 'contains':
-      return String(fieldValue).toLowerCase().includes(conditionValue.toLowerCase());
+      return strVal.includes(targetVal);
     case 'greaterThan':
       return Number(fieldValue) > Number(conditionValue);
     case 'lessThan':
       return Number(fieldValue) < Number(conditionValue);
+    case 'startsWith':
+      return strVal.startsWith(targetVal);
+    case 'endsWith':
+      return strVal.endsWith(targetVal);
+    case 'isEmpty':
+      return strVal.trim().length === 0;
+    case 'isNotEmpty':
+      return strVal.trim().length > 0;
     default:
       return false;
   }

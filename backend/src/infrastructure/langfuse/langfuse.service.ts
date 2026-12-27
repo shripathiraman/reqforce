@@ -181,4 +181,51 @@ export class LangfuseService implements OnModuleDestroy {
       await this.client.flushAsync();
     }
   }
+
+  /**
+   * Fetch a prompt from Langfuse Prompt Management.
+   * Caching is handled internally by the SDK if configured.
+   */
+  async getPrompt(name: string, versionOrTag?: string | number): Promise<any> {
+    if (!this.client) return null;
+    try {
+      if (typeof versionOrTag === 'number') {
+        return await this.client.getPrompt(name, versionOrTag);
+      }
+      return await this.client.getPrompt(name, undefined, { label: versionOrTag });
+    } catch (err: any) {
+      this.logger.warn(`Langfuse getPrompt failed for '${name}': ${err.message}`);
+      return null;
+    }
+  }
+
+  /**
+   * Create or update a prompt version in Langfuse.
+   */
+  async createPrompt(options: {
+    name: string;
+    prompt: string;
+    config?: Record<string, any>;
+    labels?: string[];
+    type?: 'chat' | 'text';
+  }): Promise<void> {
+    if (!this.client) {
+      this.logger.warn('Langfuse client not initialized; cannot create prompt');
+      return;
+    }
+    try {
+      const body: any = {
+        name: options.name,
+        prompt: options.prompt,
+        config: options.config,
+        labels: options.labels,
+        type: options.type ?? 'text',
+      };
+      await this.client.createPrompt(body);
+      this.logger.log(`Created new prompt version for '${options.name}' in Langfuse`);
+    } catch (err: any) {
+      this.logger.error(`Langfuse createPrompt failed for '${options.name}': ${err.message}`);
+      throw err;
+    }
+  }
 }

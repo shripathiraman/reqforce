@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Sliders, Trash2, Pencil, Shield, Star, Building2, RefreshCw } from 'lucide-react';
+import { Plus, Sliders, Trash2, Pencil, Shield, Star, Building2, RefreshCw, Terminal } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
@@ -13,6 +13,7 @@ import type { ScoringTemplate } from '@/types/scoring-config.types';
 import { TemplateFormSheet } from './TemplateFormSheet';
 import { RuleBuilderSheet } from './RuleBuilderSheet';
 import { TestConsoleTab } from './TestConsoleTab';
+import { PromptEditorSheet } from './PromptEditorSheet';
 
 export function RuleEnginePage() {
   const { data: templates = [], isLoading, refetch } = useTemplates();
@@ -20,6 +21,7 @@ export function RuleEnginePage() {
 
   const [formTemplate, setFormTemplate] = useState<ScoringTemplate | null | 'new'>(null);
   const [builderState, setBuilderState] = useState<{ template: ScoringTemplate; mode: 'view' | 'edit' } | null>(null);
+  const [promptEditorTemplate, setPromptEditorTemplate] = useState<ScoringTemplate | null>(null);
 
   const handleDelete = (template: ScoringTemplate) => {
     if (!confirm(`Delete template "${template.name}"? This cannot be undone.`)) return;
@@ -112,6 +114,15 @@ export function RuleEnginePage() {
             >
               <Sliders className="w-3.5 h-3.5 mr-1.5" />
               View Rules
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900 bg-transparent hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
+              onClick={() => setPromptEditorTemplate(t)}
+            >
+              <Terminal className="w-3.5 h-3.5 mr-1.5" />
+              Prompt
             </Button>
             <Button
               variant="outline"
@@ -218,9 +229,15 @@ export function RuleEnginePage() {
       {/* Rule builder sheet */}
       <RuleBuilderSheet
         open={builderState !== null}
-        template={builderState?.template ?? null}
         readOnly={builderState?.mode === 'view'}
         onClose={() => setBuilderState(null)}
+      />
+
+      {/* Prompt editor sheet */}
+      <PromptEditorSheet
+        open={promptEditorTemplate !== null}
+        template={promptEditorTemplate}
+        onClose={() => setPromptEditorTemplate(null)}
       />
     </PageContainer>
   );

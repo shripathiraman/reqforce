@@ -9,7 +9,11 @@ export type RuleConditionOperator =
   | 'equals'
   | 'contains'
   | 'greaterThan'
-  | 'lessThan';
+  | 'lessThan'
+  | 'startsWith'
+  | 'endsWith'
+  | 'isEmpty'
+  | 'isNotEmpty';
 
 export interface RuleCondition {
   field: RuleConditionField;
@@ -21,7 +25,9 @@ export interface ScoringRule {
   id: string;
   name: string;
   enabled: boolean;
-  condition: RuleCondition;
+  condition?: RuleCondition; // Legacy
+  conditions?: RuleCondition[]; // New chained rules
+  logicJoin?: 'AND' | 'OR';
   points: number;
 }
 
@@ -44,6 +50,7 @@ export interface ScoringTemplate {
   tier: TemplateTier;
   rules: ScoringRule[];
   llmPromptBase: string;
+  langfusePromptName: string | null;
   llmInstructionTags: InstructionTag[];
   strategyMapping: Record<string, string>;
   version: number;

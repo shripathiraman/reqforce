@@ -53,6 +53,15 @@ export const templatesService = {
   delete: async (id: string): Promise<void> => {
     await apiClient.delete(endpoints.templates.delete(id));
   },
+
+  getPrompt: async (id: string): Promise<{ prompt: string; version?: number; isDynamic: boolean }> => {
+    const response = await apiClient.get(endpoints.templates.getPrompt(id));
+    return response.data;
+  },
+
+  syncPrompt: async (id: string, prompt: string): Promise<void> => {
+    await apiClient.post(endpoints.templates.syncPrompt(id), { prompt });
+  },
 };
 
 export const scoringConfigService = {

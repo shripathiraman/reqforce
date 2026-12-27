@@ -15,6 +15,7 @@ export interface EffectiveConfig {
   llmMaxTokens: number;
   llmConfidenceThreshold: number;
   strategyMapping: Record<string, string>;
+  langfusePromptName: string | null;
 }
 
 @Injectable()
@@ -61,6 +62,7 @@ export class TemplateInheritanceService {
       llmMaxTokens: config.llmMaxTokens,
       llmConfidenceThreshold: config.llmConfidenceThreshold,
       strategyMapping: config.strategyMapping as Record<string, string>,
+      langfusePromptName: templateChain[templateChain.length - 1]?.langfusePromptName ?? null,
     };
   }
 

@@ -7,7 +7,8 @@
       "Bash(pnpm run *)",
       "Bash(npm install *)",
       "Bash(gh pr *)",
-      "PowerShell(gh pr list)"
+      "PowerShell(gh pr list)",
+      "Bash(grep -E \"\\\\.\\(ts|tsx\\)$\")"
     ]
   }
 }

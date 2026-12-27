@@ -69,6 +69,26 @@ export const useDeleteTemplate = () => {
   });
 };
 
+export const useTemplatePrompt = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: ['templates', id, 'prompt'],
+    queryFn: () => templatesService.getPrompt(id),
+    enabled: !!id && enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+
+export const useSyncTemplatePrompt = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, prompt }: { id: string; prompt: string }) =>
+      templatesService.syncPrompt(id, prompt),
+    onSuccess: (_, { id }) => {
+      queryClient.invalidateQueries({ queryKey: ['templates', id, 'prompt'] });
+      queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
+    },
+  });
+};
+
 // ── Scoring Config ───────────────────────────────────────
 
 export const useScoringConfig = (

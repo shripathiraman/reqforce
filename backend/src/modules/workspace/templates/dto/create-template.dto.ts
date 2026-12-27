@@ -20,9 +20,9 @@ export class RuleConditionDto {
   @IsIn(['title', 'description', 'businessValue', 'acceptanceCriteria', 'constraints'])
   field!: string;
 
-  @ApiProperty({ enum: ['equals', 'contains', 'greaterThan', 'lessThan'] })
+  @ApiProperty({ enum: ['equals', 'contains', 'greaterThan', 'lessThan', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty'] })
   @IsString()
-  @IsIn(['equals', 'contains', 'greaterThan', 'lessThan'])
+  @IsIn(['equals', 'contains', 'greaterThan', 'lessThan', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty'])
   operator!: string;
 
   @ApiProperty({ example: '3' })
@@ -46,10 +46,23 @@ export class ScoringRuleDto {
   @IsBoolean()
   enabled!: boolean;
 
-  @ApiProperty({ type: RuleConditionDto })
+  @ApiProperty({ type: RuleConditionDto, required: false })
+  @IsOptional()
   @ValidateNested()
   @Type(() => RuleConditionDto)
-  condition!: RuleConditionDto;
+  condition?: RuleConditionDto;
+
+  @ApiProperty({ type: [RuleConditionDto], required: false })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RuleConditionDto)
+  conditions?: RuleConditionDto[];
+
+  @ApiProperty({ enum: ['AND', 'OR'], required: false })
+  @IsOptional()
+  @IsIn(['AND', 'OR'])
+  logicJoin?: 'AND' | 'OR';
 
   @ApiProperty({ example: 2, minimum: 0, maximum: 9 })
   @IsNumber()
@@ -116,6 +129,11 @@ export class CreateTemplateDto {
   @IsString()
   @IsNotEmpty()
   llmPromptBase?: string;
+
+  @ApiProperty({ example: 'requirement-scoring-v1', required: false, nullable: true })
+  @IsOptional()
+  @IsString()
+  langfusePromptName?: string | null;
 
   @ApiProperty({ type: [InstructionTagDto], required: false })
   @IsOptional()

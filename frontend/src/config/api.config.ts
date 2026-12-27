@@ -201,6 +201,8 @@ export const endpoints = {
     create: '/templates',
     update: (id: string) => `/templates/${id}`,
     delete: (id: string) => `/templates/${id}`,
+    getPrompt: (id: string) => `/templates/${id}/prompt`,
+    syncPrompt: (id: string) => `/templates/${id}/prompt/sync`,
   },
 
   // Project Scoring Config

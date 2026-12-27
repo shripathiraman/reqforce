@@ -12,6 +12,7 @@ import type { LlmConfig } from '../../../config/llm.config';
 import { GeneratorService } from '../generator/generator.service';
 import { NotificationsService } from '../../platform/notifications/notifications.service';
 import { NotificationType } from '../../platform/notifications/entities/notification.entity';
+import { LangfuseService } from '../../../infrastructure/langfuse/langfuse.service';
 import type { RequirementEvaluation, ScoreTicketResponseDto } from './dto/score-response.dto';
 import { runRuleEngine, type RuleEngineInput } from './requirement-scoring-rule-engine';
 import { ScoringCacheService } from './scoring-cache.service';
@@ -70,6 +71,7 @@ export class RequirementScoringService {
     @InjectQueue('requirement-scoring')
     private readonly scoringQueue: Queue,
     private readonly settingsService: SettingsService,
+    private readonly langfuseService: LangfuseService,
   ) {}
 
   async scoreTicket(
@@ -107,7 +109,17 @@ export class RequirementScoringService {
     this.logger.log(`[Hybrid] Rule engine score for ${ticket.jiraKey}: ${ruleResult.score}/9`);
 
     // ── Stage 2: LLM validation (contextual adjustment) ─────────
-    const llmSystemPrompt = projectConfig?.llmSystemPrompt ?? HYBRID_VALIDATION_SYSTEM_PROMPT;
+    let llmSystemPrompt = projectConfig?.llmSystemPrompt ?? HYBRID_VALIDATION_SYSTEM_PROMPT;
+
+    // Use dynamic prompt from Langfuse if configured
+    if (projectConfig?.langfusePromptName) {
+      const prompt = await this.langfuseService.getPrompt(projectConfig.langfusePromptName, 'production');
+      if (prompt) {
+        llmSystemPrompt = prompt.prompt;
+        this.logger.log(`[Langfuse] Using dynamic prompt version ${prompt.version} for ${projectConfig.langfusePromptName}`);
+      }
+    }
+
     const userPrompt = this.buildHybridValidationPrompt(ticket, ruleResult);
     let rawResponse: string | undefined;
 
@@ -293,7 +305,15 @@ export class RequirementScoringService {
 
     // Stage 2: LLM validation
     const simulatedTicket = { ...ticket, description: descriptionOverride };
-    const llmSystemPrompt = projectConfig?.llmSystemPrompt ?? HYBRID_VALIDATION_SYSTEM_PROMPT;
+    let llmSystemPrompt = projectConfig?.llmSystemPrompt ?? HYBRID_VALIDATION_SYSTEM_PROMPT;
+
+    if (projectConfig?.langfusePromptName) {
+      const prompt = await this.langfuseService.getPrompt(projectConfig.langfusePromptName, 'production');
+      if (prompt) {
+        llmSystemPrompt = prompt.prompt;
+      }
+    }
+
     const userPrompt = this.buildHybridValidationPrompt(simulatedTicket as JiraTicket, ruleResult);
 
     const llmSettings = await this.settingsService.getLlmSettings();
@@ -368,7 +388,10 @@ export class RequirementScoringService {
       if (!rule.enabled) continue;
       const fired = result.firedRules.some(f => f.name === rule.name);
       if (!fired) continue;
-      switch (rule.condition.field) {
+      const field = rule.condition?.field || rule.conditions?.[0]?.field;
+      if (!field) continue;
+
+      switch (field) {
         case 'title': breakdown.title.score += rule.points; break;
         case 'businessValue':
         case 'description': breakdown.businessValue.score += rule.points; break;
