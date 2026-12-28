@@ -75,7 +75,7 @@ async def post_test_workflow_connectivity(
 async def read_provider_statuses(
     _admin: CurrentUser = Depends(require_roles("admin")),
     db: AsyncSession = Depends(get_db),
-) -> dict[str, Any]:
+) -> list[dict[str, Any]]:
     return await get_provider_statuses(db)
 
 

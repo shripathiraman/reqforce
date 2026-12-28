@@ -20,6 +20,24 @@ FEATURE_FLAGS_KEY = "feature_flags"
 JIRA_CONFIG_KEY = "jira_workspace_config"
 
 DEFAULT_LLM_CONFIG: dict[str, Any] = {
+    "primary": {
+        "provider": "openai",
+        "model": "gpt-4o-mini",
+        "simpleModel": "gpt-4o-mini",
+        "largeModel": "gpt-4o",
+        "apiKey": "",
+    },
+    "fallback": {
+        "provider": "groq",
+        "model": "llama-3.3-70b-versatile",
+        "simpleModel": "llama-3.1-8b-instant",
+        "largeModel": "llama-3.3-70b-versatile",
+        "apiKey": "",
+    },
+    "maxConcurrency": 5,
+    "retryBackoffBaseMs": 1000,
+    "cacheEnabled": False,
+    "cacheTtlMs": 86400000,
     "primaryProvider": "openai",
     "primaryModel": "gpt-4o-mini",
     "fallbackProvider": "groq",
@@ -88,6 +106,13 @@ def _sanitize_llm_config(cfg: dict[str, Any]) -> dict[str, Any]:
             provider: _mask_secret(_safe_decrypt(val)) if val else None
             for provider, val in raw_keys.items()
         }
+    for slot, default_slot in (("primary", DEFAULT_LLM_CONFIG["primary"]), ("fallback", DEFAULT_LLM_CONFIG["fallback"])):
+        slot_cfg = dict(default_slot)
+        if isinstance(cfg.get(slot), dict):
+            slot_cfg.update(cfg[slot])
+        if slot_cfg.get("apiKey"):
+            slot_cfg["apiKey"] = _mask_secret(_safe_decrypt(str(slot_cfg["apiKey"]))) or ""
+        out[slot] = slot_cfg
     return out
 
 
@@ -135,18 +160,19 @@ async def reset_llm_settings(db: AsyncSession, user_id: str) -> dict[str, Any]:
     return _sanitize_llm_config(saved)
 
 
-async def get_provider_statuses(db: AsyncSession) -> dict[str, Any]:
+async def get_provider_statuses(db: AsyncSession) -> list[dict[str, Any]]:
     cfg = await _get_config(db, LLM_CONFIG_KEY, DEFAULT_LLM_CONFIG)
     keys = cfg.get("apiKeys") or {}
     providers = ["openai", "groq", "gemini", "anthropic"]
-    return {
-        p: {
+    return [
+        {
             "provider": p,
             "configured": bool(keys.get(p)),
+            "hasKey": bool(keys.get(p)),
             "status": "configured" if keys.get(p) else "not_configured",
         }
         for p in providers
-    }
+    ]
 
 
 async def test_llm_connection(provider: str, api_key: str) -> ConnectionTestResponse:
