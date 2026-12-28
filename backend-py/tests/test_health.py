@@ -21,8 +21,11 @@ async def test_readiness_ok(client: AsyncClient) -> None:
         response = await client.get("/api/v1/health")
     assert response.status_code == 200
     body = response.json()
-    assert body["status"] == "ok"
+    assert body["status"] == "healthy"
     assert body["dependencies"] == {"database": True, "redis": True}
+    assert body["checks"]["database"]["status"] == "up"
+    assert body["checks"]["redis"]["status"] == "up"
+    assert body["checks"]["deepeval"]["status"] == "up"
 
 
 async def test_readiness_degraded(client: AsyncClient) -> None:
@@ -34,4 +37,5 @@ async def test_readiness_degraded(client: AsyncClient) -> None:
     assert response.status_code == 503
     body = response.json()
     assert body["status"] == "degraded"
-    assert body["dependencies"] == {"database": True, "redis": False}
+    assert body["checks"]["database"]["status"] == "up"
+    assert body["checks"]["redis"]["status"] == "down"
