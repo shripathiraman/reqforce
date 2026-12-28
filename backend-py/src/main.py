@@ -17,6 +17,11 @@ from src.identity.profile.router import router as profile_router
 from src.identity.tenants.router import router as tenants_router
 from src.identity.users.router import router as users_router
 from src.logging import configure_logging
+from src.platform.dashboard.router import router as dashboard_router
+from src.platform.notifications.router import router as notifications_router
+from src.platform.project_config.router import router as project_config_router
+from src.platform.settings.router import router as settings_router
+from src.platform.token_usage.router import router as token_usage_router
 from src.redis import close_redis_client
 from src.socketio_app import sio
 
@@ -62,6 +67,12 @@ def create_app() -> FastAPI:
     app.include_router(profile_router, prefix=settings.api_prefix)
     app.include_router(tenants_router, prefix=settings.api_prefix)
     app.include_router(audit_router, prefix=settings.api_prefix)
+    # Phase 3: Platform
+    app.include_router(settings_router, prefix=settings.api_prefix)
+    app.include_router(notifications_router, prefix=settings.api_prefix)
+    app.include_router(token_usage_router, prefix=settings.api_prefix)
+    app.include_router(dashboard_router, prefix=settings.api_prefix)
+    app.include_router(project_config_router, prefix=settings.api_prefix)
 
     return app
 
