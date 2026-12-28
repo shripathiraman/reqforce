@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+import asyncio
 
 import socketio
 from fastapi import FastAPI
@@ -42,8 +43,11 @@ from src.workspace.test_cases.router import router as test_cases_router
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     configure_logging()
-    await initialize_langfuse()
+    # Verify/seed Langfuse prompts in background so API startup is never blocked
+    langfuse_task = asyncio.create_task(initialize_langfuse())
     yield
+    if not langfuse_task.done():
+        langfuse_task.cancel()
     flush_langfuse()
     await close_redis_client()
 
