@@ -25,8 +25,16 @@ class TokenUsageItem(BaseModel):
     createdAt: datetime
 
 
+class PaginationMetadata(BaseModel):
+    page: int
+    limit: int
+    total: int
+    totalPages: int
+
+
 class PaginatedTokenUsageResponse(BaseModel):
     data: list[TokenUsageItem]
+    pagination: PaginationMetadata
     total: int
     page: int
     limit: int
@@ -48,10 +56,12 @@ class TokenUsageSummaryResponse(BaseModel):
     totalTokens: int
     avgLatencyMs: float
     totalTokensSaved: int
+    cacheHitRate: float
     totalCostEuro: float
     totalInputTokens: int
     totalOutputTokens: int
     totalCalls: int
     byActionType: dict[str, Any]
     byProvider: dict[str, Any]
+    dailyCost: list[DailyCostPoint]
     dailyTrend: list[DailyCostPoint]

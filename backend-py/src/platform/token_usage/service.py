@@ -18,6 +18,7 @@ from src.platform.token_usage.models import (
 from src.platform.token_usage.schemas import (
     DailyCostPoint,
     PaginatedTokenUsageResponse,
+    PaginationMetadata,
     TokenUsageItem,
     TokenUsageSummaryResponse,
 )
@@ -114,12 +115,16 @@ async def list_token_usage(
     stmt = stmt.order_by(order).offset((page - 1) * limit).limit(limit)
 
     rows = (await db.execute(stmt)).scalars().all()
+    total_pages = math.ceil(total / limit) if total > 0 else 0
     return PaginatedTokenUsageResponse(
         data=[_to_item(r) for r in rows],
+        pagination=PaginationMetadata(
+            page=page, limit=limit, total=total, totalPages=total_pages
+        ),
         total=total,
         page=page,
         limit=limit,
-        totalPages=math.ceil(total / limit) if total > 0 else 0,
+        totalPages=total_pages,
     )
 
 
@@ -178,12 +183,28 @@ async def get_token_usage_summary(
     total_cost = float(cost_sum or 0)
     total_in = int(in_sum or 0)
     total_out = int(out_sum or 0)
+    total_tokens = total_in + total_out
+    total_saved = int(saved_sum or 0)
+    cache_hit_rate = round((total_saved / total_tokens) * 100, 1) if total_tokens > 0 else 0.0
+    daily_points = [
+        DailyCostPoint(
+            date=str(day),
+            cost=float(c),
+            costEuro=float(c),
+            totalTokens=int(i) + int(o),
+            inputTokens=int(i),
+            outputTokens=int(o),
+            calls=int(cnt),
+        )
+        for day, c, i, o, cnt in trend_rows
+    ]
 
     return TokenUsageSummaryResponse(
         totalCost=total_cost,
-        totalTokens=total_in + total_out,
+        totalTokens=total_tokens,
         avgLatencyMs=round(float(avg_lat or 0), 1),
-        totalTokensSaved=int(saved_sum or 0),
+        totalTokensSaved=total_saved,
+        cacheHitRate=cache_hit_rate,
         totalCostEuro=total_cost,
         totalInputTokens=total_in,
         totalOutputTokens=total_out,
@@ -204,18 +225,8 @@ async def get_token_usage_summary(
             }
             for k, c, t, cnt in provider_rows
         },
-        dailyTrend=[
-            DailyCostPoint(
-                date=str(day),
-                cost=float(c),
-                costEuro=float(c),
-                totalTokens=int(i) + int(o),
-                inputTokens=int(i),
-                outputTokens=int(o),
-                calls=int(cnt),
-            )
-            for day, c, i, o, cnt in trend_rows
-        ],
+        dailyCost=daily_points,
+        dailyTrend=daily_points,
     )
 
 
