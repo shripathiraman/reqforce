@@ -261,16 +261,29 @@ async def get_budget_usage(db: AsyncSession) -> BudgetUsageResponse:
     spend = float(total_spend_val or 0)
     remaining = max(monthly_budget - spend, 0.0)
     pct = round((spend / monthly_budget) * 100, 2) if monthly_budget > 0 else 0.0
+    by_action_dict = {
+        (k.value if hasattr(k, "value") else str(k)): float(v) for k, v in by_action_rows
+    }
+    breakdown = {
+        action: {
+            "cost": cost,
+            "percent": round((cost / spend) * 100, 1) if spend > 0 else 0.0,
+        }
+        for action, cost in by_action_dict.items()
+    }
 
     return BudgetUsageResponse(
+        period=now.strftime("%Y-%m"),
+        totalCost=round(spend, 6),
+        limit=monthly_budget,
+        percentage=pct,
+        breakdown=breakdown,
         monthlyBudgetEuro=monthly_budget,
         currentSpendEuro=round(spend, 6),
         remainingEuro=round(remaining, 6),
         percentageUsed=pct,
         alertThresholds=thresholds,
-        byActionType={
-            (k.value if hasattr(k, "value") else str(k)): float(v) for k, v in by_action_rows
-        },
+        byActionType=by_action_dict,
         byProvider={
             (k.value if hasattr(k, "value") else str(k)): float(v) for k, v in by_provider_rows
         },

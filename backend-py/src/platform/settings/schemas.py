@@ -43,6 +43,11 @@ class GenericSettingsPayload(BaseModel):
 
 
 class BudgetUsageResponse(BaseModel):
+    period: str
+    totalCost: float
+    limit: float
+    percentage: float
+    breakdown: dict[str, dict[str, Any]]
     monthlyBudgetEuro: float
     currentSpendEuro: float
     remainingEuro: float

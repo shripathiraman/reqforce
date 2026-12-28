@@ -18,6 +18,7 @@ from src.identity.users.schemas import (
     CreateUserResponse,
     PaginatedUsersResponse,
     UserResponse,
+    UsersPaginationMeta,
 )
 
 
@@ -69,12 +70,20 @@ async def list_users(
         .scalars()
         .all()
     )
+    total_pages = math.ceil(total / page_size) if total > 0 else 0
     return PaginatedUsersResponse(
         data=[_to_user_response(u) for u in rows],
+        pagination=UsersPaginationMeta(
+            page=page,
+            pageSize=page_size,
+            limit=page_size,
+            total=total,
+            totalPages=total_pages,
+        ),
         total=total,
         page=page,
         pageSize=page_size,
-        totalPages=math.ceil(total / page_size) if total > 0 else 0,
+        totalPages=total_pages,
     )
 
 

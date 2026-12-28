@@ -44,8 +44,17 @@ class CreateUserResponse(UserResponse):
     tempPassword: str | None = None
 
 
+class UsersPaginationMeta(BaseModel):
+    page: int
+    pageSize: int
+    limit: int
+    total: int
+    totalPages: int
+
+
 class PaginatedUsersResponse(BaseModel):
     data: list[UserResponse]
+    pagination: UsersPaginationMeta
     total: int
     page: int
     pageSize: int

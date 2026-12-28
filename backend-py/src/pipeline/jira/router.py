@@ -140,12 +140,20 @@ async def list_tickets(
         .scalars()
         .all()
     )
+    total_pages = math.ceil(total / pageSize) if total > 0 else 0
     return {
         "data": [_ser_ticket(r) for r in rows],
+        "pagination": {
+            "page": page,
+            "pageSize": pageSize,
+            "limit": pageSize,
+            "total": total,
+            "totalPages": total_pages,
+        },
         "total": total,
         "page": page,
         "pageSize": pageSize,
-        "totalPages": math.ceil(total / pageSize) if total > 0 else 0,
+        "totalPages": total_pages,
     }
 
 

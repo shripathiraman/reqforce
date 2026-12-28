@@ -19,8 +19,17 @@ class NotificationResponse(BaseModel):
     readAt: datetime | None = None
 
 
+class NotificationsPaginationMeta(BaseModel):
+    page: int
+    pageSize: int
+    limit: int
+    total: int
+    totalPages: int
+
+
 class PaginatedNotificationsResponse(BaseModel):
     data: list[NotificationResponse]
+    pagination: NotificationsPaginationMeta
     total: int
     page: int
     pageSize: int

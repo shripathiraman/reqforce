@@ -12,6 +12,7 @@ from src.platform.notifications.models import Notification
 from src.platform.notifications.schemas import (
     MarkAllReadResponse,
     NotificationResponse,
+    NotificationsPaginationMeta,
     PaginatedNotificationsResponse,
     UnreadCountResponse,
 )
@@ -58,12 +59,20 @@ async def list_notifications(
         .scalars()
         .all()
     )
+    total_pages = math.ceil(total / page_size) if total > 0 else 0
     return PaginatedNotificationsResponse(
         data=[_to_response(r) for r in rows],
+        pagination=NotificationsPaginationMeta(
+            page=page,
+            pageSize=page_size,
+            limit=page_size,
+            total=total,
+            totalPages=total_pages,
+        ),
         total=total,
         page=page,
         pageSize=page_size,
-        totalPages=math.ceil(total / page_size) if total > 0 else 0,
+        totalPages=total_pages,
     )
 
 

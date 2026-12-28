@@ -124,12 +124,20 @@ async def list_test_cases(
         .scalars()
         .all()
     )
+    total_pages = math.ceil(total / pageSize) if total > 0 else 0
     return {
         "data": [_ser_tc(r) for r in rows],
+        "pagination": {
+            "page": page,
+            "pageSize": pageSize,
+            "limit": pageSize,
+            "total": total,
+            "totalPages": total_pages,
+        },
         "total": total,
         "page": page,
         "pageSize": pageSize,
-        "totalPages": math.ceil(total / pageSize) if total > 0 else 0,
+        "totalPages": total_pages,
     }
 
 
