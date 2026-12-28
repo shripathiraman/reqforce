@@ -8,9 +8,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from src.audit.router import router as audit_router
 from src.config import settings
 from src.exceptions import register_exception_handlers
 from src.health.router import router as health_router
+from src.identity.auth.router import router as auth_router
+from src.identity.profile.router import router as profile_router
+from src.identity.tenants.router import router as tenants_router
+from src.identity.users.router import router as users_router
 from src.logging import configure_logging
 from src.redis import close_redis_client
 from src.socketio_app import sio
@@ -52,6 +57,11 @@ def create_app() -> FastAPI:
 
     # API v1 routers
     app.include_router(health_router, prefix=settings.api_prefix)
+    app.include_router(auth_router, prefix=settings.api_prefix)
+    app.include_router(users_router, prefix=settings.api_prefix)
+    app.include_router(profile_router, prefix=settings.api_prefix)
+    app.include_router(tenants_router, prefix=settings.api_prefix)
+    app.include_router(audit_router, prefix=settings.api_prefix)
 
     return app
 
