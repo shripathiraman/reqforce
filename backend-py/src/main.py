@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from src.assistant.chatbot.router import router as chatbot_router
 from src.audit.router import router as audit_router
 from src.config import settings
 from src.exceptions import register_exception_handlers
@@ -30,6 +31,11 @@ from src.platform.settings.router import router as settings_router
 from src.platform.token_usage.router import router as token_usage_router
 from src.redis import close_redis_client
 from src.socketio_app import sio
+from src.workspace.coverage.router import router as coverage_router
+from src.workspace.export.router import router as export_router
+from src.workspace.hitl.router import router as hitl_router
+from src.workspace.templates.router import router as templates_router
+from src.workspace.test_cases.router import router as test_cases_router
 
 
 @asynccontextmanager
@@ -87,6 +93,13 @@ def create_app() -> FastAPI:
     app.include_router(requirement_workflow_router, prefix=settings.api_prefix)
     app.include_router(generator_router, prefix=settings.api_prefix)
     app.include_router(evaluation_router, prefix=settings.api_prefix)
+    # Phase 5: Workspace & Assistant
+    app.include_router(test_cases_router, prefix=settings.api_prefix)
+    app.include_router(templates_router, prefix=settings.api_prefix)
+    app.include_router(coverage_router, prefix=settings.api_prefix)
+    app.include_router(hitl_router, prefix=settings.api_prefix)
+    app.include_router(export_router, prefix=settings.api_prefix)
+    app.include_router(chatbot_router, prefix=settings.api_prefix)
 
     return app
 
