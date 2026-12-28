@@ -1,14 +1,17 @@
 {
   "name": "reqforge",
-  "version": "1.0.0",
-  "description": "Full-stack application with backend (NestJS) and frontend (Vite)",
+  "version": "2.0.0",
+  "description": "Full-stack AI Test Case Generator — React + Vite frontend, Python FastAPI backend, Celery + Redis, PostgreSQL, Langfuse",
   "main": "index.js",
   "author": "",
   "license": "ISC",
   "scripts": {
-    "dev:all": "concurrently \"cd backend && pnpm start:dev\" \"cd frontend && npm run dev\"",
-    "redis:up": "docker-compose up -d",
-    "redis:down": "docker-compose down"
+    "dev:all": "concurrently \"cd backend-py && uvicorn src.main:asgi_app --reload --port 3000\" \"cd frontend && npm run dev\"",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:legacy": "docker compose --profile legacy up -d",
+    "redis:up": "docker compose up -d redis postgres",
+    "redis:down": "docker compose down"
   },
   "devDependencies": {
     "concurrently": "^8.2.2"

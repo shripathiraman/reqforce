@@ -73,8 +73,9 @@ services:
       start_period: 30s
     restart: unless-stopped
 
-  # ── Evaluation sidecar ──────────────────────────────────────────────
+  # ── Evaluation sidecar (legacy — merged into backend-py in Phase 4) ─
   eval-service:
+    profiles: ["legacy"]
     build:
       context: ./eval-service
       dockerfile: Dockerfile
@@ -92,8 +93,9 @@ services:
       start_period: 15s
     restart: unless-stopped
 
-  # ── Backend ─────────────────────────────────────────────────────────
+  # ── NestJS Backend (legacy — replaced by backend-py in Phase 6) ─────
   backend:
+    profiles: ["legacy"]
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -159,12 +161,11 @@ services:
     environment:
       VITE_API_BASE_URL: http://localhost:3000/api/v1
     depends_on:
-      - backend
+      - backend-py
     restart: unless-stopped
 
-  # ── FastAPI Backend (migration target, opt-in via --profile python) ─
+  # ── FastAPI Backend (default as of Phase 6 cutover) ─────────────────
   backend-py:
-    profiles: ["python"]
     build:
       context: ./backend-py
       dockerfile: Dockerfile
@@ -204,7 +205,6 @@ services:
     restart: unless-stopped
 
   backend-py-worker:
-    profiles: ["python"]
     build:
       context: ./backend-py
       dockerfile: Dockerfile
@@ -230,7 +230,6 @@ services:
     restart: unless-stopped
 
   backend-py-beat:
-    profiles: ["python"]
     build:
       context: ./backend-py
       dockerfile: Dockerfile
