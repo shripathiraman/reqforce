@@ -136,17 +136,29 @@ async def get_token_usage_summary(
         func.coalesce(func.sum(TokenUsage.input_tokens), 0),
         func.coalesce(func.sum(TokenUsage.output_tokens), 0),
         func.count(TokenUsage.id),
+        func.coalesce(func.avg(TokenUsage.latency_ms), 0),
+        func.coalesce(func.sum(TokenUsage.cached_input_tokens), 0),
     )
     if filters:
         agg_stmt = agg_stmt.where(*filters)
-    cost_sum, in_sum, out_sum, calls = (await db.execute(agg_stmt)).one()
+    cost_sum, in_sum, out_sum, calls, avg_lat, saved_sum = (await db.execute(agg_stmt)).one()
 
-    action_stmt = select(TokenUsage.action_type, func.coalesce(func.sum(TokenUsage.cost_euro), 0))
+    action_stmt = select(
+        TokenUsage.action_type,
+        func.coalesce(func.sum(TokenUsage.cost_euro), 0),
+        func.coalesce(func.sum(TokenUsage.input_tokens + TokenUsage.output_tokens), 0),
+        func.count(TokenUsage.id),
+    )
     if filters:
         action_stmt = action_stmt.where(*filters)
     action_rows = (await db.execute(action_stmt.group_by(TokenUsage.action_type))).all()
 
-    provider_stmt = select(TokenUsage.provider, func.coalesce(func.sum(TokenUsage.cost_euro), 0))
+    provider_stmt = select(
+        TokenUsage.provider,
+        func.coalesce(func.sum(TokenUsage.cost_euro), 0),
+        func.coalesce(func.sum(TokenUsage.input_tokens + TokenUsage.output_tokens), 0),
+        func.count(TokenUsage.id),
+    )
     if filters:
         provider_stmt = provider_stmt.where(*filters)
     provider_rows = (await db.execute(provider_stmt.group_by(TokenUsage.provider))).all()
@@ -163,21 +175,41 @@ async def get_token_usage_summary(
         trend_stmt = trend_stmt.where(*filters)
     trend_rows = (await db.execute(trend_stmt.group_by(day_expr).order_by(day_expr))).all()
 
+    total_cost = float(cost_sum or 0)
+    total_in = int(in_sum or 0)
+    total_out = int(out_sum or 0)
+
     return TokenUsageSummaryResponse(
-        totalCostEuro=float(cost_sum or 0),
-        totalInputTokens=int(in_sum or 0),
-        totalOutputTokens=int(out_sum or 0),
+        totalCost=total_cost,
+        totalTokens=total_in + total_out,
+        avgLatencyMs=round(float(avg_lat or 0), 1),
+        totalTokensSaved=int(saved_sum or 0),
+        totalCostEuro=total_cost,
+        totalInputTokens=total_in,
+        totalOutputTokens=total_out,
         totalCalls=int(calls or 0),
         byActionType={
-            (k.value if hasattr(k, "value") else str(k)): float(v) for k, v in action_rows
+            (k.value if hasattr(k, "value") else str(k)): {
+                "cost": float(c),
+                "totalTokens": int(t),
+                "calls": int(cnt),
+            }
+            for k, c, t, cnt in action_rows
         },
         byProvider={
-            (k.value if hasattr(k, "value") else str(k)): float(v) for k, v in provider_rows
+            (k.value if hasattr(k, "value") else str(k)): {
+                "cost": float(c),
+                "totalTokens": int(t),
+                "calls": int(cnt),
+            }
+            for k, c, t, cnt in provider_rows
         },
         dailyTrend=[
             DailyCostPoint(
                 date=str(day),
+                cost=float(c),
                 costEuro=float(c),
+                totalTokens=int(i) + int(o),
                 inputTokens=int(i),
                 outputTokens=int(o),
                 calls=int(cnt),

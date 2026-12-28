@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -34,17 +35,23 @@ class PaginatedTokenUsageResponse(BaseModel):
 
 class DailyCostPoint(BaseModel):
     date: str
+    cost: float
     costEuro: float
+    totalTokens: int
     inputTokens: int
     outputTokens: int
     calls: int
 
 
 class TokenUsageSummaryResponse(BaseModel):
+    totalCost: float
+    totalTokens: int
+    avgLatencyMs: float
+    totalTokensSaved: int
     totalCostEuro: float
     totalInputTokens: int
     totalOutputTokens: int
     totalCalls: int
-    byActionType: dict[str, float]
-    byProvider: dict[str, float]
+    byActionType: dict[str, Any]
+    byProvider: dict[str, Any]
     dailyTrend: list[DailyCostPoint]

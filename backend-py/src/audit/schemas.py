@@ -24,8 +24,16 @@ class AuditLogItem(BaseModel):
     created_at: datetime = Field(alias="createdAt")
 
 
+class AuditPaginationMeta(BaseModel):
+    page: int
+    pageSize: int
+    total: int
+    totalPages: int
+
+
 class PaginatedAuditLogsResponse(BaseModel):
     data: list[AuditLogItem]
+    pagination: AuditPaginationMeta
     total: int
     page: int
     pageSize: int
@@ -33,6 +41,13 @@ class PaginatedAuditLogsResponse(BaseModel):
 
 
 class AuditStatsResponse(BaseModel):
+    totalLogs: int
+    todayActivity: int
+    configChangesToday: int
+    uniqueUsers: int
+    availableActions: list[str]
+    availableRoles: list[str]
+    availableEntityTypes: list[str]
     total: int
     byActionType: dict[str, int]
     byEntityType: dict[str, int]

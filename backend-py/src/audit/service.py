@@ -9,7 +9,12 @@ from sqlalchemy import String, asc, cast, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audit.models import AuditActionType, AuditEntityType, AuditLog
-from src.audit.schemas import AuditLogItem, AuditStatsResponse, PaginatedAuditLogsResponse
+from src.audit.schemas import (
+    AuditLogItem,
+    AuditPaginationMeta,
+    AuditStatsResponse,
+    PaginatedAuditLogsResponse,
+)
 from src.exceptions import NotFoundError
 
 SORT_COLUMN_MAP = {
@@ -131,6 +136,9 @@ async def list_audit_logs(
 
     return PaginatedAuditLogsResponse(
         data=[_to_item(r) for r in rows],
+        pagination=AuditPaginationMeta(
+            page=page, pageSize=page_size, total=total, totalPages=total_pages
+        ),
         total=total,
         page=page,
         pageSize=page_size,
@@ -141,12 +149,33 @@ async def list_audit_logs(
 async def get_audit_stats(
     db: AsyncSession, entity_type: AuditEntityType | None = None
 ) -> AuditStatsResponse:
+    from datetime import UTC, datetime
+
     base_filter = [AuditLog.entity_type == entity_type] if entity_type else []
+    today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
 
     total_stmt = select(func.count(AuditLog.id))
     if base_filter:
         total_stmt = total_stmt.where(*base_filter)
     total = int((await db.execute(total_stmt)).scalar_one() or 0)
+
+    today_stmt = select(func.count(AuditLog.id)).where(AuditLog.created_at >= today_start)
+    if base_filter:
+        today_stmt = today_stmt.where(*base_filter)
+    today_activity = int((await db.execute(today_stmt)).scalar_one() or 0)
+
+    cfg_today_stmt = select(func.count(AuditLog.id)).where(
+        AuditLog.created_at >= today_start,
+        AuditLog.action_type == AuditActionType.CONFIG_CHANGE,
+    )
+    if base_filter:
+        cfg_today_stmt = cfg_today_stmt.where(*base_filter)
+    config_changes_today = int((await db.execute(cfg_today_stmt)).scalar_one() or 0)
+
+    users_stmt = select(func.count(func.distinct(AuditLog.user_id)))
+    if base_filter:
+        users_stmt = users_stmt.where(*base_filter)
+    unique_users = int((await db.execute(users_stmt)).scalar_one() or 0)
 
     async def _group_counts(col):
         stmt = select(col, func.count(AuditLog.id))
@@ -160,11 +189,22 @@ async def get_audit_stats(
             if k is not None
         }
 
+    by_action = await _group_counts(AuditLog.action_type)
+    by_entity = await _group_counts(AuditLog.entity_type)
+    by_role = await _group_counts(AuditLog.user_role)
+
     return AuditStatsResponse(
+        totalLogs=total,
+        todayActivity=today_activity,
+        configChangesToday=config_changes_today,
+        uniqueUsers=unique_users,
+        availableActions=sorted(by_action.keys()),
+        availableRoles=sorted(by_role.keys()),
+        availableEntityTypes=sorted(by_entity.keys()),
         total=total,
-        byActionType=await _group_counts(AuditLog.action_type),
-        byEntityType=await _group_counts(AuditLog.entity_type),
-        byUserRole=await _group_counts(AuditLog.user_role),
+        byActionType=by_action,
+        byEntityType=by_entity,
+        byUserRole=by_role,
     )
 
 
