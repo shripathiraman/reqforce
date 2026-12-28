@@ -13,6 +13,7 @@ from src.database import get_db
 from src.exceptions import BadRequestError, NotFoundError
 from src.identity.security import CurrentUser, get_current_user, require_roles
 from src.pipeline.generator.models import GenerationJob, GenerationJobStatus
+from src.platform.token_usage.models import TokenUsage, TokenUsageActionType
 
 router = APIRouter(prefix="/generation", tags=["generation"])
 
@@ -121,10 +122,18 @@ async def get_queue_stats(
     counts = {(k.value if hasattr(k, "value") else str(k)): int(v) for k, v in rows if k}
     total = sum(counts.values())
     completed = counts.get("completed", 0)
+    cost_raw = (
+        await db.execute(
+            select(func.coalesce(func.sum(TokenUsage.cost_euro), 0)).where(
+                TokenUsage.action_type == TokenUsageActionType.GENERATION
+            )
+        )
+    ).scalar_one()
     return {
         "totalJobs": total,
         "activeJobs": counts.get("queued", 0) + counts.get("processing", 0),
         "successRate": round((completed / total) * 100, 2) if total > 0 else 0.0,
+        "totalCost": float(cost_raw or 0),
         "byStatus": counts,
     }
 
