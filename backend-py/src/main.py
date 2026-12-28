@@ -17,6 +17,7 @@ from src.identity.auth.router import router as auth_router
 from src.identity.profile.router import router as profile_router
 from src.identity.tenants.router import router as tenants_router
 from src.identity.users.router import router as users_router
+from src.langfuse_client import flush_langfuse, initialize_langfuse
 from src.logging import configure_logging
 from src.pipeline.evaluation.router import router as evaluation_router
 from src.pipeline.generator.router import router as generator_router
@@ -41,7 +42,9 @@ from src.workspace.test_cases.router import router as test_cases_router
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     configure_logging()
+    await initialize_langfuse()
     yield
+    flush_langfuse()
     await close_redis_client()
 
 

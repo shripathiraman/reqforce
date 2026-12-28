@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.database import get_db
 from src.exceptions import BadRequestError, NotFoundError
 from src.identity.security import CurrentUser, get_current_user, require_roles
+from src.langfuse_client import get_system_prompt, upsert_langfuse_prompt
 from src.workspace.templates.models import ScoringTemplate
 
 router = APIRouter(prefix="/templates", tags=["scoring-templates"])
@@ -204,6 +205,17 @@ async def get_template_prompt(
     t = await db.get(ScoringTemplate, template_id)
     if t is None:
         raise NotFoundError("Scoring template not found")
+    if t.langfuse_prompt_name:
+        lf = get_system_prompt(t.langfuse_prompt_name)
+        if not lf["isFallback"]:
+            return {
+                "templateId": str(t.id),
+                "langfusePromptName": t.langfuse_prompt_name,
+                "prompt": lf["prompt"],
+                "instructionTags": t.llm_instruction_tags,
+                "version": lf["version"],
+                "source": "langfuse",
+            }
     return {
         "templateId": str(t.id),
         "langfusePromptName": t.langfuse_prompt_name,
@@ -223,10 +235,13 @@ async def sync_template_prompt(
     t = await db.get(ScoringTemplate, template_id)
     if t is None:
         raise NotFoundError("Scoring template not found")
-    # Live Langfuse prompt sync will be wired in Phase 7 (PromptAnalyzer Langfuse pattern)
+    prompt_name = t.langfuse_prompt_name or f"template_{str(t.id)[:8]}"
+    result = upsert_langfuse_prompt(prompt_name, t.llm_prompt_base)
+    if result.get("synced") and not t.langfuse_prompt_name:
+        t.langfuse_prompt_name = prompt_name
+        await db.commit()
     return {
-        "synced": False,
+        **result,
         "templateId": str(t.id),
-        "langfusePromptName": t.langfuse_prompt_name,
-        "message": "Langfuse prompt sync will be activated in Phase 7.",
+        "langfusePromptName": prompt_name,
     }

@@ -9,6 +9,10 @@ celery_app = Celery(
     "reqforge",
     broker=settings.celery_broker_url,
     backend=settings.celery_result_backend,
+    include=[
+        "src.pipeline.jira.tasks",
+        "src.workspace.hitl.tasks",
+    ],
 )
 
 celery_app.conf.update(
