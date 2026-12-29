@@ -69,6 +69,19 @@ export const usersService = {
   },
 
   /**
+   * Get every user (admin only). The API returns at most 100 users in a page.
+   */
+  listAll: async (): Promise<User[]> => {
+    const pageSize = 100;
+    const first = await usersService.list(1, pageSize);
+    const otherPages = Array.from(
+      { length: Math.max(Math.ceil(first.total / pageSize) - 1, 0) },
+      (_, index) => usersService.list(index + 2, pageSize),
+    );
+    return [first, ...(await Promise.all(otherPages))].flatMap((page) => page.data ?? []);
+  },
+
+  /**
    * Get user by ID
    */
   getById: async (id: string): Promise<User> => {

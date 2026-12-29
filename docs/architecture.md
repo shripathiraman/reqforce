@@ -59,7 +59,8 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Test cases | Partial | List, edit, approve and reject work. Regenerate is a stub. |
 | Exports | Partial | CSV and Excel work. PDF and Zephyr requests produce a CSV. Filters are stored but not applied. |
 | Settings, budgets, templates, project scoring config | Partial | Saved and versioned, but no pipeline step reads them. |
-| Jira connection | Partial | The connection test and project metadata call Jira. |
+| Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
+| Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |
 | Jira ticket sync | Stub | Manual sync, polling and webhooks import nothing. |
 | Parsing | Stub | Copies the ticket's own fields. No LLM. |
 | Scoring | Stub | Three presence checks worth 3 points each. Ignores the project's rules, and does not route the ticket. |
@@ -79,6 +80,7 @@ The worker has two tasks, `poll_jira_projects` and `expire_stale_hitl_reviews`. 
 
 - **`alembic revision --autogenerate` proposes to drop indexes.** The SQLAlchemy models do not declare 30 indexes, 5 unique constraints and 1 check that exist in the database. Remove those lines from a generated migration.
 - **Tenant isolation is not enforced.** The API sets `app.current_tenant_id` on each session, but the database has no row-level security policies, and the queries do not filter by tenant.
+- **Project access stops at `/jira`.** Test cases, coverage, dashboard, scoring, parsing, generation and other endpoints that take a ticket ID do not check project membership. The rule is in `pipeline/jira/dependencies.py`.
 - **Endpoints without login.** `/evaluation/evaluate` and `/evaluation/evaluate/batch` are open. The Jira webhook receiver does not check its secret.
 - **`DEEPEVAL_ENABLED=true` is misleading.** With DeepEval installed, results are labelled `deepeval`, but the scores still come from the heuristics.
 - **Event names do not match.** The API would send `notification` on the `/notifications` namespace. The web app listens for `notification:new` on the default one.

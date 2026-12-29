@@ -20,6 +20,8 @@ interface MultiSelectComboboxProps {
   options: OptionItem[];
   selected: string[];
   onChange: (values: string[]) => void;
+  /** Accessible name. It is read out together with the number of selected values. */
+  label: string;
   placeholder?: string;
   emptyText?: string;
   isLoading?: boolean;
@@ -35,6 +37,7 @@ export function MultiSelectCombobox({
   options,
   selected,
   onChange,
+  label,
   placeholder = 'Select options...',
   emptyText = 'No options found.',
   isLoading = false,
@@ -88,6 +91,7 @@ export function MultiSelectCombobox({
           <Button
             variant="outline"
             role="combobox"
+            aria-label={`${label}, ${selected.length} selected`}
             aria-expanded={open}
             className={cn(
               'w-full justify-between font-normal',

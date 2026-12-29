@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from collections.abc import AsyncGenerator, Callable, Generator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 from pathlib import Path
 from uuid import uuid4
 
@@ -91,3 +91,23 @@ async def migrated_client(
     yield client
     del app.dependency_overrides[get_db]
     await engine.dispose()
+
+
+SignIn = Callable[[str, str], Awaitable[dict[str, str]]]
+
+
+@pytest.fixture
+def sign_in(migrated_client: AsyncClient, empty_database: str) -> SignIn:
+    """Create a user with a role and return the headers of a logged-in session."""
+
+    async def run(name: str, role: str) -> dict[str, str]:
+        account = {"email": f"{name}@example.com", "password": "Correct-horse-1"}
+        await migrated_client.post("/api/v1/auth/register", json={"name": name, **account})
+        with connect(empty_database) as database:
+            database.execute(
+                "UPDATE users SET role = %s WHERE email = %s", (role, account["email"])
+            )
+        session = await migrated_client.post("/api/v1/auth/login", json=account)
+        return {"Authorization": f"Bearer {session.json()['accessToken']}"}
+
+    return run

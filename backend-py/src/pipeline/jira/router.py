@@ -3,24 +3,42 @@ from __future__ import annotations
 import asyncio
 import math
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.database import get_db
 from src.exceptions import AppException, BadRequestError, ConflictError, NotFoundError
-from src.identity.security import CurrentUser, get_current_user, require_roles
+from src.identity.security import CurrentUser, require_roles
+from src.langfuse_client import get_system_prompt
+from src.pipeline.jira.dependencies import (
+    Db,
+    ProjectFilter,
+    TicketFilter,
+    User,
+    get_jira_client,
+    visible_project,
+    visible_ticket,
+)
 from src.pipeline.jira.models import (
     JiraProject,
     JiraTicket,
     JiraTicketStatus,
     JiraWebhook,
     ProjectMember,
+)
+from src.pipeline.jira.prompt_preview import fetch_sample_issue, jira_field_ids, render_preview
+from src.pipeline.jira.schemas import (
+    AddProjectMemberRequest,
+    FieldAssignment,
+    PromptPreviewRequest,
+    PromptPreviewResponse,
 )
 from src.platform.settings.service import get_jira_workspace_credentials
 
@@ -46,6 +64,15 @@ STANDARD_FIELDS: list[dict[str, Any]] = [
 
 jira_router = APIRouter(prefix="/jira", tags=["jira"])
 jira_tickets_router = APIRouter(prefix="/jira-tickets", tags=["jira"])
+
+
+async def require_jira_credentials(db: AsyncSession) -> dict[str, str]:
+    creds = await get_jira_workspace_credentials(db)
+    if not creds:
+        raise BadRequestError(
+            "No Jira workspace credentials configured. Set up a service account in Workspace Settings first."
+        )
+    return creds
 
 
 class GenericPayload(BaseModel):
@@ -117,9 +144,11 @@ def _ser_webhook(w: JiraWebhook) -> dict[str, Any]:
     }
 
 
-async def _ticket_stats(db: AsyncSession) -> dict[str, Any]:
+async def _ticket_stats(db: AsyncSession, visible: ColumnElement[bool]) -> dict[str, Any]:
     rows = (
-        await db.execute(select(JiraTicket.status, func.count()).group_by(JiraTicket.status))
+        await db.execute(
+            select(JiraTicket.status, func.count()).where(visible).group_by(JiraTicket.status)
+        )
     ).all()
     by_status = {(k.value if hasattr(k, "value") else str(k)): int(v) for k, v in rows if k}
     return {"total": sum(by_status.values()), "byStatus": by_status}
@@ -128,15 +157,15 @@ async def _ticket_stats(db: AsyncSession) -> dict[str, Any]:
 # ── Tickets ──────────────────────────────────────────────────────────
 @jira_router.get("/tickets")
 async def list_tickets(
-    page: int = Query(default=1, ge=1),
-    pageSize: int = Query(default=20, ge=1, le=100),
-    status_filter: JiraTicketStatus | None = Query(default=None, alias="status"),
-    projectId: UUID | None = Query(default=None),
-    search: str | None = Query(default=None),
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    visible: TicketFilter,
+    db: Db,
+    page: Annotated[int, Query(ge=1)] = 1,
+    pageSize: Annotated[int, Query(ge=1, le=100)] = 20,
+    status_filter: Annotated[JiraTicketStatus | None, Query(alias="status")] = None,
+    projectId: UUID | None = None,
+    search: str | None = None,
 ) -> dict[str, Any]:
-    filters = []
+    filters = [visible]
     if status_filter:
         filters.append(JiraTicket.status == status_filter)
     if projectId:
@@ -144,14 +173,10 @@ async def list_tickets(
     if search:
         filters.append(JiraTicket.summary.ilike(f"%{search}%"))
 
-    count_stmt = select(func.count(JiraTicket.id))
-    if filters:
-        count_stmt = count_stmt.where(*filters)
+    count_stmt = select(func.count(JiraTicket.id)).where(*filters)
     total = int((await db.execute(count_stmt)).scalar_one() or 0)
 
-    stmt = select(JiraTicket)
-    if filters:
-        stmt = stmt.where(*filters)
+    stmt = select(JiraTicket).where(*filters)
     rows = (
         (
             await db.execute(
@@ -182,42 +207,34 @@ async def list_tickets(
 
 @jira_router.get("/tickets/stats")
 async def get_tickets_stats(
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    visible: TicketFilter,
+    db: Db,
 ) -> dict[str, Any]:
-    return await _ticket_stats(db)
+    return await _ticket_stats(db, visible)
 
 
 @jira_tickets_router.get("/stats")
 async def get_jira_tickets_stats_alias(
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    visible: TicketFilter,
+    db: Db,
 ) -> dict[str, Any]:
-    return await _ticket_stats(db)
+    return await _ticket_stats(db, visible)
 
 
 @jira_router.get("/tickets/{ticket_id}")
 async def get_ticket(
-    ticket_id: UUID,
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
 ) -> dict[str, Any]:
-    ticket = await db.get(JiraTicket, ticket_id)
-    if ticket is None:
-        raise NotFoundError("Jira ticket not found")
     return _ser_ticket(ticket)
 
 
 @jira_router.patch("/tickets/{ticket_id}")
 async def update_ticket(
-    ticket_id: UUID,
     dto: GenericPayload,
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead", "qa_tester")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
+    db: Db,
 ) -> dict[str, Any]:
-    ticket = await db.get(JiraTicket, ticket_id)
-    if ticket is None:
-        raise NotFoundError("Jira ticket not found")
     data = dto.model_dump(exclude_unset=True)
     if "summary" in data:
         ticket.summary = data["summary"]
@@ -236,14 +253,11 @@ async def update_ticket(
 
 @jira_router.post("/tickets/{ticket_id}/review")
 async def review_ticket(
-    ticket_id: UUID,
     dto: GenericPayload,
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
+    db: Db,
 ) -> dict[str, Any]:
-    ticket = await db.get(JiraTicket, ticket_id)
-    if ticket is None:
-        raise NotFoundError("Jira ticket not found")
     decision = (dto.model_dump().get("decision") or "approved").lower()
     ticket.status = (
         JiraTicketStatus.READY_FOR_GENERATION
@@ -257,13 +271,10 @@ async def review_ticket(
 
 @jira_router.post("/tickets/{ticket_id}/cancel")
 async def cancel_ticket(
-    ticket_id: UUID,
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead", "qa_tester")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
+    db: Db,
 ) -> dict[str, Any]:
-    ticket = await db.get(JiraTicket, ticket_id)
-    if ticket is None:
-        raise NotFoundError("Jira ticket not found")
     ticket.status = JiraTicketStatus.CANCELLED
     await db.commit()
     await db.refresh(ticket)
@@ -272,13 +283,10 @@ async def cancel_ticket(
 
 @jira_router.post("/tickets/{ticket_id}/reprocess")
 async def reprocess_ticket(
-    ticket_id: UUID,
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead", "qa_tester")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
+    db: Db,
 ) -> dict[str, Any]:
-    ticket = await db.get(JiraTicket, ticket_id)
-    if ticket is None:
-        raise NotFoundError("Jira ticket not found")
     ticket.status = JiraTicketStatus.READY_FOR_PARSING
     ticket.last_error = None
     await db.commit()
@@ -288,13 +296,10 @@ async def reprocess_ticket(
 
 @jira_router.post("/tickets/{ticket_id}/requeue")
 async def requeue_ticket(
-    ticket_id: UUID,
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead", "qa_tester")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
+    db: Db,
 ) -> dict[str, Any]:
-    ticket = await db.get(JiraTicket, ticket_id)
-    if ticket is None:
-        raise NotFoundError("Jira ticket not found")
     ticket.status = JiraTicketStatus.GENERATION_QUEUED
     await db.commit()
     await db.refresh(ticket)
@@ -304,11 +309,11 @@ async def requeue_ticket(
 # ── Projects & Sync ──────────────────────────────────────────────────
 @jira_router.get("/projects")
 async def list_projects(
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    visible: ProjectFilter,
+    db: Db,
 ) -> list[dict[str, Any]]:
     rows = (
-        (await db.execute(select(JiraProject).order_by(JiraProject.created_at.desc())))
+        (await db.execute(select(JiraProject).where(visible).order_by(JiraProject.created_at.desc())))
         .scalars()
         .all()
     )
@@ -318,8 +323,8 @@ async def list_projects(
 @jira_router.post("/projects", status_code=status.HTTP_201_CREATED)
 async def create_project(
     dto: GenericPayload,
-    user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
 ) -> dict[str, Any]:
     data = dto.model_dump()
     key = str(data["projectKey"]).strip().upper()
@@ -349,8 +354,8 @@ async def create_project(
 async def update_project(
     project_id: UUID,
     dto: GenericPayload,
-    _user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
 ) -> dict[str, Any]:
     proj = await db.get(JiraProject, project_id)
     if proj is None:
@@ -382,8 +387,8 @@ async def update_project(
 @jira_router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_project(
     project_id: UUID,
-    _user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
 ) -> Response:
     proj = await db.get(JiraProject, project_id)
     if proj is None:
@@ -395,14 +400,15 @@ async def delete_project(
 
 @jira_router.get("/projects/{key}/members")
 async def list_project_members(
-    key: str,
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    proj: Annotated[JiraProject, Depends(visible_project)],
+    db: Db,
 ) -> list[dict[str, Any]]:
     rows = (
         (
             await db.execute(
-                select(ProjectMember).where(ProjectMember.project_key == key.upper())
+                select(ProjectMember)
+                .where(ProjectMember.project_key == proj.project_key)
+                .order_by(ProjectMember.added_at)
             )
         )
         .scalars()
@@ -422,19 +428,25 @@ async def list_project_members(
 
 @jira_router.post("/projects/{key}/members", status_code=status.HTTP_201_CREATED)
 async def add_project_member(
-    key: str,
-    dto: GenericPayload,
-    user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    dto: AddProjectMemberRequest,
+    user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    proj: Annotated[JiraProject, Depends(visible_project)],
+    db: Db,
 ) -> dict[str, Any]:
-    member = ProjectMember(
-        project_key=key.upper(),
-        user_id=UUID(str(dto.model_dump()["userId"])),
-        added_by=user.user_id,
+    await db.execute(
+        insert(ProjectMember)
+        .values(project_key=proj.project_key, user_id=dto.userId, added_by=user.user_id)
+        .on_conflict_do_nothing()
     )
-    db.add(member)
     await db.commit()
-    await db.refresh(member)
+    member = (
+        await db.execute(
+            select(ProjectMember).where(
+                ProjectMember.project_key == proj.project_key,
+                ProjectMember.user_id == dto.userId,
+            )
+        )
+    ).scalar_one()
     return {"id": str(member.id), "projectKey": member.project_key, "userId": str(member.user_id)}
 
 
@@ -442,8 +454,8 @@ async def add_project_member(
 async def remove_project_member(
     key: str,
     user_id: UUID,
-    _user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
 ) -> Response:
     row = (
         await db.execute(
@@ -460,22 +472,12 @@ async def remove_project_member(
 
 @jira_router.get("/projects/{key}/meta")
 async def get_project_meta(
-    key: str,
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    proj: Annotated[JiraProject, Depends(visible_project)],
+    db: Db,
 ) -> dict[str, Any]:
-    upper_key = key.upper()
-    proj = (
-        await db.execute(select(JiraProject).where(JiraProject.project_key == upper_key))
-    ).scalar_one_or_none()
-    if proj is None:
-        raise NotFoundError("Jira project not found")
+    upper_key = proj.project_key
 
-    creds = await get_jira_workspace_credentials(db)
-    if not creds:
-        raise BadRequestError(
-            "No Jira workspace credentials configured. Set up a service account in Workspace Settings first."
-        )
+    creds = await require_jira_credentials(db)
 
     base_url = creds["jiraBaseUrl"]
     auth = (creds["email"], creds["token"])
@@ -586,45 +588,41 @@ async def get_project_meta(
 
 @jira_router.get("/projects/{key}/config")
 async def get_project_sync_config(
-    key: str,
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    proj: Annotated[JiraProject, Depends(visible_project)],
 ) -> dict[str, Any]:
-    proj = (
-        await db.execute(select(JiraProject).where(JiraProject.project_key == key.upper()))
-    ).scalar_one_or_none()
-    if proj is None:
-        raise NotFoundError("Jira project not found")
     return _ser_project(proj)
 
 
 @jira_router.put("/projects/{key}/config")
 async def update_project_sync_config(
-    key: str,
     dto: GenericPayload,
-    _user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    proj: Annotated[JiraProject, Depends(visible_project)],
+    db: Db,
 ) -> dict[str, Any]:
-    proj = (
-        await db.execute(select(JiraProject).where(JiraProject.project_key == key.upper()))
-    ).scalar_one_or_none()
-    if proj is None:
-        raise NotFoundError("Jira project not found")
     return await update_project(proj.id, dto, _user=_user, db=db)
 
 
 @jira_router.post("/projects/{key}/prompt-preview")
 async def project_prompt_preview(
-    key: str,
-    dto: GenericPayload,
-    _user: CurrentUser = Depends(get_current_user),
-) -> dict[str, Any]:
-    return {"projectKey": key.upper(), "prompt": dto.model_dump().get("prompt", ""), "preview": True}
+    dto: PromptPreviewRequest,
+    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    proj: Annotated[JiraProject, Depends(visible_project)],
+    jira: Annotated[httpx.AsyncClient, Depends(get_jira_client)],
+    db: Db,
+) -> PromptPreviewResponse:
+    assignments = dto.fieldsToExtract
+    if assignments is None:
+        assignments = [FieldAssignment.model_validate(a) for a in proj.fields_to_extract if isinstance(a, dict)]
+    credentials = await require_jira_credentials(db)
+    issue = await fetch_sample_issue(jira, credentials, proj, jira_field_ids(assignments))
+    system_prompt = await run_in_threadpool(get_system_prompt, "requirement_parser_system")
+    return render_preview(proj.project_key, assignments, issue, system_prompt["prompt"])
 
 
 @jira_router.post("/projects/sync")
 async def sync_all_projects(
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead")),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
 ) -> dict[str, Any]:
     return {"synced": 0, "projects": [], "errors": [], "message": "No live Jira credentials configured"}
 
@@ -632,21 +630,21 @@ async def sync_all_projects(
 @jira_router.post("/projects/{key}/sync")
 async def sync_single_project(
     key: str,
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead")),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
 ) -> dict[str, Any]:
     return {"synced": 0, "projects": [key.upper()], "errors": []}
 
 
 @jira_router.post("/projects/process")
 async def process_synced_tickets(
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead")),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
 ) -> dict[str, Any]:
     return {"processed": 0, "message": "Queued for processing"}
 
 
 @jira_router.post("/projects/resync")
 async def resync_projects(
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead")),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
 ) -> dict[str, Any]:
     return {"resynced": 0, "message": "Resync triggered"}
 
@@ -654,7 +652,7 @@ async def resync_projects(
 @jira_router.post("/validate-token")
 async def validate_jira_token(
     dto: GenericPayload,
-    _user: CurrentUser = Depends(get_current_user),
+    _user: User,
 ) -> dict[str, Any]:
     token = str(dto.model_dump().get("token", "")).strip()
     return {"valid": bool(token), "message": "Token format checked" if token else "Empty token"}
@@ -663,8 +661,8 @@ async def validate_jira_token(
 # ── Webhooks ─────────────────────────────────────────────────────────
 @jira_router.get("/webhooks")
 async def list_webhooks(
-    _user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
 ) -> list[dict[str, Any]]:
     rows = (
         (await db.execute(select(JiraWebhook).order_by(JiraWebhook.created_at.desc())))
@@ -677,8 +675,8 @@ async def list_webhooks(
 @jira_router.post("/webhooks", status_code=status.HTTP_201_CREATED)
 async def create_webhook(
     dto: GenericPayload,
-    user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
 ) -> dict[str, Any]:
     d = dto.model_dump()
     wh = JiraWebhook(
@@ -700,8 +698,8 @@ async def create_webhook(
 async def update_webhook(
     webhook_id: UUID,
     dto: GenericPayload,
-    _user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
 ) -> dict[str, Any]:
     wh = await db.get(JiraWebhook, webhook_id)
     if wh is None:
@@ -721,8 +719,8 @@ async def update_webhook(
 @jira_router.delete("/webhooks/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_webhook(
     webhook_id: UUID,
-    _user: CurrentUser = Depends(require_roles("admin")),
-    db: AsyncSession = Depends(get_db),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
 ) -> Response:
     wh = await db.get(JiraWebhook, webhook_id)
     if wh is None:
@@ -736,7 +734,7 @@ async def delete_webhook(
 async def receive_webhook(
     webhook_id: UUID,
     _dto: GenericPayload,
-    db: AsyncSession = Depends(get_db),
+    db: Db,
 ) -> dict[str, Any]:
     wh = await db.get(JiraWebhook, webhook_id)
     if wh is None:
