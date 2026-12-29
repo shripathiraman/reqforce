@@ -1,6 +1,6 @@
 # ADR 0001: Development standards and required skills
 
-- **Status:** Accepted when the pull request that adds it is merged
+- **Status:** Accepted
 - **Date:** 2026-12-29
 - **Decider:** Shripathi
 - **Applies to:** `frontend/`, `backend-py/` and every new agent. `backend/` (NestJS) and `eval-service/` are legacy: fix them only when needed, and do not extend them.
@@ -90,7 +90,7 @@ A change to source code without a test needs a commit trailer that gives the rea
 
 The web application conforms to [WCAG 2.2](https://www.w3.org/TR/WCAG22/) **level AA**.
 
-> **Assumption:** the requirement named WCAG 2.2 without a level. AA is assumed until Shripathi says otherwise.
+Shripathi confirmed level AA on 2026-12-29. Changing the level needs a new ADR that supersedes this section.
 
 New and changed UI must meet all A and AA criteria. These six are new in 2.2, so older habits and tools miss them:
 
