@@ -23,7 +23,7 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     // Stage 1: Basic redirect on 401. 
-    // Future: implement JWT refresh rotation here as per frontend.md section 4.2
+    // Future: implement JWT refresh rotation here
     if (error.response?.status === 401) {
       localStorage.removeItem('access_token');
       localStorage.removeItem('user');

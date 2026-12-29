@@ -18,7 +18,15 @@ If a skill is not loaded, read it from `.claude/skills/<name>/SKILL.md`.
 - `frontend/`: React, TypeScript, Vite (npm)
 - `backend-py/`: FastAPI, PostgreSQL, Celery (Python 3.12)
 - `backend/`, `eval-service/`: legacy. Do not extend or remove them.
-- `md/`: older design notes, partly out of date
+- `docs/architecture.md`: how the parts fit, and what works or is a stub. Read it before you trust an endpoint.
+- `docs/legacy-behaviour.md`: rules in `backend/` that `backend-py/` must match
+- `docs/specs/`: one spec per feature
+
+## Documentation
+
+- One subject, one file. Update an existing document before you add one, and link instead of repeating.
+- When a change makes a document wrong, fix the document in the same pull request.
+- Do not commit analyses, summaries, plans you have finished, or tool output.
 
 ## Checks
 
