@@ -84,3 +84,45 @@ def test_downgrade_refuses_to_delete_data(empty_database: str, alembic: Alembic)
     assert "not empty: users" in result.stderr
     with connect(empty_database) as database:
         assert database.execute("SELECT email FROM users").fetchall() == [("ada@example.com",)]
+
+
+async def test_a_new_database_has_the_built_in_templates(migrated_client: AsyncClient) -> None:
+    session = await migrated_client.post(
+        "/api/v1/auth/register",
+        json={"name": "Ada", "email": "ada@example.com", "password": "Correct-horse-1"},
+    )
+    headers = {"Authorization": f"Bearer {session.json()['accessToken']}"}
+
+    response = await migrated_client.get("/api/v1/templates/builtin", headers=headers)
+
+    templates = {t["name"]: t for t in response.json()}
+    assert {name: (t["industry"], t["tier"], len(t["rules"])) for name, t in templates.items()} == {
+        "Generic Base": ("generic", "standard", 7),
+        "Financial Services": ("financial_services", "premium", 4),
+        "Healthcare / HIPAA": ("healthcare", "premium", 4),
+        "Gaming": ("gaming", "standard", 4),
+        "E-commerce": ("ecommerce", "standard", 4),
+    }
+    base_id = templates.pop("Generic Base")["id"]
+    assert {t["parentTemplateId"] for t in templates.values()} == {base_id}
+
+
+def test_built_in_templates_from_nestjs_are_kept(empty_database: str, alembic: Alembic) -> None:
+    alembic("upgrade", "0002_create_schema")
+    with connect(empty_database) as database:
+        database.execute(
+            "INSERT INTO scoring_templates"
+            " (name, is_builtin, rules, llm_prompt_base, llm_instruction_tags, created_by)"
+            " VALUES ('Generic Base', true, '[]', 'edited', '[]', gen_random_uuid())"
+        )
+
+    result = alembic("upgrade", "head")
+
+    assert result.returncode == 0, result.stderr
+    with connect(empty_database) as database:
+        prompts = database.execute(
+            "SELECT llm_prompt_base FROM scoring_templates WHERE name = 'Generic Base'"
+        )
+        assert prompts.fetchall() == [("edited",)]
+        total = database.execute("SELECT count(*) FROM scoring_templates")
+        assert total.fetchall() == [(5,)]
