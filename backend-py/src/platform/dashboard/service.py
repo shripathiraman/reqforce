@@ -13,7 +13,7 @@ from src.pipeline.jira.models import JiraTicket
 from src.platform.settings.service import get_budget_settings
 from src.platform.token_usage.models import TokenUsage
 from src.workspace.export.models import ExportJob
-from src.workspace.test_cases.models import TestCase, TestCaseStatus
+from src.workspace.test_cases.models import TestCase
 
 
 async def _group_count(db: AsyncSession, col) -> dict[str, int]:

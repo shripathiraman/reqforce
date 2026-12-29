@@ -32,7 +32,8 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
-.claude/
+.claude/*
+!.claude/skills/
 .claudeignore
 .claude/settings.local.json
 

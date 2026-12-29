@@ -100,7 +100,7 @@ def is_langfuse_configured() -> bool:
 
 
 def _basic_auth_header() -> str:
-    raw = f"{settings.langfuse_public_key}:{settings.langfuse_secret_key}".encode("utf-8")
+    raw = f"{settings.langfuse_public_key}:{settings.langfuse_secret_key}".encode()
     return f"Basic {base64.b64encode(raw).decode('ascii')}"
 
 

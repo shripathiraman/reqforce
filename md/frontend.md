@@ -867,7 +867,9 @@ Step 3: When 95% threshold hit:
 | Chatbot thinking | Typing indicator (animated dots) | Three-dot animation in chat window |
 | Jira token invalid | Settings page warning + toast on ticket fetch failure | Red badge on Jira Settings tab; toast on background polling failure |
 
-### 6.3 Accessibility Requirements (WCAG 2.1 AA)
+### 6.3 Accessibility Requirements (WCAG 2.2 AA)
+
+The current standard is in [ADR 0001](../docs/adr/0001-development-standards.md).
 
 | Requirement | Implementation |
 |---|---|

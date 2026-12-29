@@ -261,7 +261,7 @@ User views coverage summary per ticket
 
 1. **Performance:** p95 < 300ms for list views with pagination
 2. **Loading States:** Skeleton loaders for requests > 200ms
-3. **Accessibility:** WCAG 2.1 AA compliance
+3. **Accessibility:** WCAG 2.2 AA compliance ([ADR 0001](../docs/adr/0001-development-standards.md))
 4. **Theming:** Dark/Light mode support
 5. **Keyboard Navigation:** Full keyboard accessibility
 6. **Audit Trail:** Every mutation recorded with user, timestamp, old/new values
