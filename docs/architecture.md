@@ -67,7 +67,7 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Human review | Partial | Decisions are saved. Nothing creates reviews, and expiry does nothing. |
 | Test generation | Stub | Jobs are saved as `queued`, but no worker is sent the job. |
 | Evaluation | Partial | Runs in the request with word-overlap heuristics, not an LLM. |
-| Coverage | Partial | Reads stored rows that nothing calculates. "Generate missing" is a stub. |
+| Coverage | Partial | Counted live from tickets and test cases. The page shows a gap analysis only if the legacy backend saved one, because nothing here creates it. The `generate-missing` endpoint is a stub that no page calls. |
 | Chatbot | Stub | Saves the message and returns a fixed reply. |
 | Audit log | Partial | Only login events are recorded. |
 | Live updates | Stub | Socket.IO accepts connections, but no feature sends an event. |

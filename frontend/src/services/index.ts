@@ -6,6 +6,7 @@
 export { apiClient } from './api.client';
 export { authService } from './auth.service';
 export { chatbotService } from './chatbot.service';
+export { coverageService } from './coverage.service';
 export { dashboardService } from './dashboard.service';
 export { jiraService } from './jira.service';
 export { profileService } from './profile.service';
