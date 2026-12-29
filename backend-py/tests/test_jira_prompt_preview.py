@@ -146,6 +146,25 @@ async def test_preview_without_tickets_shows_a_marked_sample(
     assert "<description>As a user I want to reset my password" in body["xml"]
 
 
+@pytest.mark.parametrize("issues", [[ISSUE], []])
+async def test_preview_of_only_the_summary_adds_no_other_field(
+    migrated_client: AsyncClient,
+    admin: dict[str, str],
+    fake_jira: FakeJira,
+    issues: list[dict[str, Any]],
+) -> None:
+    searches = fake_jira(200, {"issues": issues})
+
+    response = await migrated_client.post(
+        URL, headers=admin, json={"fieldsToExtract": [{"id": "summary", "role": "primary"}]}
+    )
+
+    body = response.json()
+    assert "_fields>" not in body["xml"]
+    assert body["emptyFields"] == []
+    assert searches[0]["fields"] == ["summary"]
+
+
 async def test_preview_uses_the_saved_fields_when_none_are_sent(
     migrated_client: AsyncClient, admin: dict[str, str], fake_jira: FakeJira
 ) -> None:

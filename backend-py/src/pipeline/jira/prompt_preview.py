@@ -90,9 +90,15 @@ def _element(tag: str, value: Any) -> list[str]:
     return f"<{tag}>{escape(_text(value))}</{tag}>".split("\n")
 
 
+def _shown_fields(assignments: list[FieldAssignment]) -> list[FieldAssignment]:
+    """The fields in the prompt. The summary is not one: it always sits at the ticket root."""
+    chosen = assignments or [FieldAssignment(id=i, role="primary") for i in DEFAULT_FIELDS]
+    return [f for f in chosen if f.id != "summary" and f.role != "excluded"]
+
+
 def jira_field_ids(assignments: list[FieldAssignment]) -> list[str]:
-    ids = [a.id for a in assignments if a.role != "excluded"] or DEFAULT_FIELDS
-    return ["summary", *("comment" if i == "comments" else i for i in ids if i != "summary")]
+    ids = (f.id for f in _shown_fields(assignments))
+    return ["summary", *("comment" if i == "comments" else i for i in ids)]
 
 
 def render_preview(
@@ -101,16 +107,11 @@ def render_preview(
     issue: dict[str, Any] | None,
     system_prompt: str,
 ) -> PromptPreviewResponse:
-    # The summary always sits at the ticket root, whatever its role.
-    assigned = [a for a in assignments if a.id != "summary"]
-    shown = assigned or [FieldAssignment(id=i, role="primary") for i in DEFAULT_FIELDS]
     raw: dict[str, Any] = (issue or {}).get("fields") or {}
 
     empty: list[str] = []
     sections: dict[str, list[str]] = {"primary": [], "context": []}
-    for field in shown:
-        if field.role == "excluded":
-            continue
+    for field in _shown_fields(assignments):
         column = field.mapTo or field.id
         tag = TAGS.get(column, column)
         value = raw.get("comment" if field.id == "comments" else field.id)
@@ -135,7 +136,7 @@ def render_preview(
     lines.append("</ticket>")
 
     def with_role(role: str) -> list[str]:
-        return [a.id for a in assigned if a.role == role]
+        return [a.id for a in assignments if a.id != "summary" and a.role == role]
 
     return PromptPreviewResponse(
         xml="Parse the following Jira ticket and extract structured fields:\n\n" + "\n".join(lines),
