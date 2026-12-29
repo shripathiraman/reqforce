@@ -50,6 +50,7 @@ Stop the `backend-py` and `frontend` containers first if they are running. Stori
 ```bash
 cd backend-py && ruff check . && mypy src && pytest
 cd frontend && npm run lint && npm test && npm run build
+cd backend && pnpm install && pnpm build && pnpm test    # Legacy, only when you change it
 ```
 
 The migration tests need PostgreSQL (`npm run redis:up`) and are skipped without it. CI runs the same checks on every pull request, with PostgreSQL.
