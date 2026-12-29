@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
 import {
   FlaskConical,
@@ -6,7 +6,6 @@ import {
   ListChecks,
   Loader2,
   CheckCircle2,
-  AlertTriangle,
   BarChart2,
   ToggleLeft,
   ToggleRight,
@@ -54,7 +53,13 @@ const OPERATOR_LABELS: Record<string, string> = {
   contains: 'contains',
   greaterThan: '>',
   lessThan: '<',
+  startsWith: 'starts with',
+  endsWith: 'ends with',
+  isEmpty: 'is empty',
+  isNotEmpty: 'is not empty',
 };
+
+const OPERATORS_WITHOUT_VALUE = ['isEmpty', 'isNotEmpty'];
 
 const LLM_MODEL_DEFAULT_SENTINEL = '__default__';
 
@@ -165,6 +170,9 @@ function RuleRow({
   rule: ScoringRule;
   onToggle: () => void;
 }) {
+  // The Rule Engine page saves `conditions`. The built-in templates still have one `condition`.
+  const conditions = rule.conditions ?? (rule.condition ? [rule.condition] : []);
+
   return (
     <div
       className={cn(
@@ -172,7 +180,13 @@ function RuleRow({
         rule.enabled ? 'border-border bg-card' : 'border-border/50 bg-muted/20 opacity-60',
       )}
     >
-      <button onClick={onToggle} className="flex-shrink-0 text-muted-foreground hover:text-foreground transition-colors">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={rule.enabled}
+        aria-label={rule.name}
+        onClick={onToggle}
+        className="flex-shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors">
         {rule.enabled ? (
           <ToggleRight className="w-5 h-5 text-blue-500" />
         ) : (
@@ -183,13 +197,23 @@ function RuleRow({
         <p className="text-sm font-medium text-foreground">{rule.name}</p>
         <p className="text-xs text-muted-foreground mt-0.5">
           IF{' '}
-          <span className="font-mono text-foreground/80">
-            {FIELD_LABELS[rule.condition.field] ?? rule.condition.field}
-          </span>{' '}
-          <span className="font-mono text-blue-600 dark:text-blue-400">
-            {OPERATOR_LABELS[rule.condition.operator] ?? rule.condition.operator}
-          </span>{' '}
-          <span className="font-mono text-foreground/80">"{rule.condition.value}"</span>
+          {conditions.map((condition, index) => (
+            <Fragment key={index}>
+              {index > 0 && ` ${rule.logicJoin ?? 'AND'} `}
+              <span className="font-mono text-foreground/80">
+                {FIELD_LABELS[condition.field] ?? condition.field}
+              </span>{' '}
+              <span className="font-mono text-blue-600 dark:text-blue-400">
+                {OPERATOR_LABELS[condition.operator] ?? condition.operator}
+              </span>
+              {!OPERATORS_WITHOUT_VALUE.includes(condition.operator) && (
+                <>
+                  {' '}
+                  <span className="font-mono text-foreground/80">"{condition.value}"</span>
+                </>
+              )}
+            </Fragment>
+          ))}
         </p>
       </div>
       <div className="flex-shrink-0">
@@ -489,7 +513,7 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
                 <div className="flex items-center gap-2 flex-wrap">
                   <Filter className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
                   <Select value={industryFilter} onValueChange={setIndustryFilter}>
-                    <SelectTrigger className="h-7 text-xs w-44">
+                    <SelectTrigger aria-label="Industry" className="h-7 text-xs w-44">
                       <SelectValue placeholder="All Industries" />
                     </SelectTrigger>
                     <SelectContent>
@@ -553,16 +577,16 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
                 <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">Score Thresholds</h3>
                 <div className="grid grid-cols-2 gap-6">
                   <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground uppercase tracking-wider">Blocker (0–9)</Label>
+                    <span id="blocker-label" className="text-xs text-muted-foreground uppercase tracking-wider">Blocker (0–9)</span>
                     <div className="flex items-center gap-3">
-                      <Slider min={0} max={9} step={1} value={[thresholdBlocker]} onValueChange={([v]) => setThresholdBlocker(v)} className="flex-1" />
+                      <Slider min={0} max={9} step={1} aria-labelledby="blocker-label" value={[thresholdBlocker]} onValueChange={([v]) => setThresholdBlocker(v)} className="flex-1" />
                       <span className="w-6 text-center text-sm font-bold text-foreground">{thresholdBlocker}</span>
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground uppercase tracking-wider">Refinement (0–9)</Label>
+                    <span id="refinement-label" className="text-xs text-muted-foreground uppercase tracking-wider">Refinement (0–9)</span>
                     <div className="flex items-center gap-3">
-                      <Slider min={0} max={9} step={1} value={[thresholdRefinement]} onValueChange={([v]) => setThresholdRefinement(v)} className="flex-1" />
+                      <Slider min={0} max={9} step={1} aria-labelledby="refinement-label" value={[thresholdRefinement]} onValueChange={([v]) => setThresholdRefinement(v)} className="flex-1" />
                       <span className="w-6 text-center text-sm font-bold text-foreground">{thresholdRefinement}</span>
                     </div>
                   </div>
@@ -574,10 +598,10 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
                 <div className="space-y-3">
                 <div className="space-y-4">
                   <div className="flex justify-between items-center">
-                    <Label className="text-xs text-muted-foreground uppercase tracking-wider">Rule Engine Weight</Label>
+                    <span id="rule-weight-label" className="text-xs text-muted-foreground uppercase tracking-wider">Rule Engine Weight</span>
                     <span className="text-sm font-bold text-foreground">{Math.round(ruleEngineWeight * 100)}%</span>
                   </div>
-                  <Slider min={0} max={100} step={5} value={[Math.round(ruleEngineWeight * 100)]} onValueChange={([v]) => setRuleEngineWeight(v / 100)} />
+                  <Slider min={0} max={100} step={5} aria-labelledby="rule-weight-label" value={[Math.round(ruleEngineWeight * 100)]} onValueChange={([v]) => setRuleEngineWeight(v / 100)} />
                   
                   <div className="grid grid-cols-2 gap-2 text-xs pt-2">
                     <div className="p-3 rounded-lg border border-border bg-muted/20 text-center">
@@ -597,26 +621,26 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
                 <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">LLM Settings</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground uppercase tracking-wider">Model</Label>
+                    <Label htmlFor="llm-model" className="text-xs text-muted-foreground uppercase tracking-wider">Model</Label>
                     <Select value={llmModel} onValueChange={setLlmModel}>
-                      <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="llm-model" className="h-9 text-sm"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {llmModels.map((m) => (<SelectItem key={m.value} value={m.value} className="text-xs">{m.label}</SelectItem>))}
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-xs text-muted-foreground uppercase tracking-wider">Max Tokens</Label>
-                    <Input type="number" min={500} max={4000} step={100} value={llmMaxTokens} onChange={(e) => setLlmMaxTokens(Number(e.target.value))} className="h-9 text-sm" />
+                    <Label htmlFor="llm-max-tokens" className="text-xs text-muted-foreground uppercase tracking-wider">Max Tokens</Label>
+                    <Input id="llm-max-tokens" type="number" min={500} max={4000} step={100} value={llmMaxTokens} onChange={(e) => setLlmMaxTokens(Number(e.target.value))} className="h-9 text-sm" />
                   </div>
                 </div>
 
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
-                    <Label className="text-xs text-muted-foreground uppercase tracking-wider">Confidence Threshold</Label>
+                    <span id="confidence-label" className="text-xs text-muted-foreground uppercase tracking-wider">Confidence Threshold</span>
                     <span className="text-sm font-bold text-foreground">{llmConfidenceThreshold}%</span>
                   </div>
-                  <Slider min={0} max={100} step={5} value={[llmConfidenceThreshold]} onValueChange={([v]) => setLlmConfidenceThreshold(v)} />
+                  <Slider min={0} max={100} step={5} aria-labelledby="confidence-label" value={[llmConfidenceThreshold]} onValueChange={([v]) => setLlmConfidenceThreshold(v)} />
                   <p className="text-[10px] text-muted-foreground italic">
                     Determines the minimum confidence score required from the LLM to apply its adjustment.
                   </p>

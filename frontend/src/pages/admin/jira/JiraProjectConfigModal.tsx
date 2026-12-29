@@ -7,23 +7,19 @@ import { MultiSelectCombobox } from '@/components/ui/multi-select-combobox';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { RefreshCw, Save, Zap, Users, Settings2, UserPlus, UserMinus, Plus, Trash2, Eye, Copy, Check, X } from 'lucide-react';
-import type { SkipCondition, ConditionOperator, FieldAssignment, FieldRole } from '@/types/jira.types';
+import { RefreshCw, Save, Zap, Users, Settings2, UserPlus, UserMinus, Plus, Trash2, Eye, Copy, X } from 'lucide-react';
+import type { SkipCondition, ConditionOperator, FieldAssignment, FieldRole, SystemColumn } from '@/types/jira.types';
 
 import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
-import { useJiraProjectConfig, useJiraProjectMeta, useProjectMembers, useJiraPromptPreview } from '@/hooks/useJira';
+import { useJiraProjectConfig, useJiraProjectMeta, useProjectMembers } from '@/hooks/useJira';
 import { useSaveProjectConfig, useAddProjectMember, useRemoveProjectMember } from '@/hooks/useJiraMutations';
-import { useUsers } from '@/hooks/useUsers';
+import { useAllUsers } from '@/hooks/useUsers';
 import type { JiraProject } from '@/types/jira.types';
-
-function SectionHeading({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">
-      {children}
-    </h3>
-  );
-}
+import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { SYSTEM_COLUMNS, resolveFieldName } from './jira-fields';
+import { SectionHeading } from './SectionHeading';
+import { PromptPreviewTab } from './PromptPreviewTab';
 
 const CONDITIONABLE_FIELDS = [
   { id: 'acceptanceCriteria', name: 'Acceptance Criteria' },
@@ -50,27 +46,6 @@ const ROLE_OPTIONS: { value: FieldRole; label: string; color: string }[] = [
   { value: 'context', label: 'Context', color: 'bg-purple-500/15 text-purple-600 dark:text-purple-400 border-purple-500/30' },
   { value: 'excluded', label: 'Excluded', color: 'bg-muted text-muted-foreground border-border' },
 ];
-
-const SYSTEM_COLUMNS: { value: string; label: string }[] = [
-  { value: 'acceptanceCriteria', label: 'Acceptance Criteria' },
-  { value: 'module', label: 'Module' },
-  { value: 'storyPoints', label: 'Story Points' },
-  { value: 'sprint', label: 'Sprint' },
-  { value: 'description', label: 'Description' },
-  { value: 'summary', label: 'Summary' },
-];
-
-
-/** Resolve a field ID to a human-readable name using available metadata + system fallbacks. */
-function resolveFieldName(id: string, availableFields: { id: string; name: string }[]): string {
-  const metaField = availableFields.find((f) => f.id === id);
-  if (metaField) return metaField.name;
-  const system = SYSTEM_COLUMNS.find((c) => c.value === id);
-  if (system) return system.label;
-  if (id === 'acceptanceCriteria') return 'Acceptance Criteria';
-  if (id === 'storyPoints') return 'Story Points';
-  return id;
-}
 
 function roleBadgeClass(role: FieldRole): string {
   return ROLE_OPTIONS.find((r) => r.value === role)?.color ?? '';
@@ -101,10 +76,10 @@ function FieldAssignmentPicker({ availableFields, assignments, onChange, emptyTe
     onChange(assignments.map((a) => (a.id === fieldId ? { ...a, role } : a)));
   };
 
-  const setMapping = (fieldId: string, mapTo: string | undefined) => {
+  const setMapping = (fieldId: string, mapTo: SystemColumn | undefined) => {
     onChange(
       assignments.map((a) =>
-        a.id === fieldId ? { ...a, mapTo: (mapTo || undefined) as any } : a,
+        a.id === fieldId ? { ...a, mapTo } : a,
       ),
     );
   };
@@ -131,7 +106,7 @@ function FieldAssignmentPicker({ availableFields, assignments, onChange, emptyTe
                 )}
               </div>
               <Select value={a.role} onValueChange={(v) => setRole(a.id, v as FieldRole)}>
-                <SelectTrigger className={cn('h-7 text-xs w-28 flex-shrink-0 border font-medium', roleBadgeClass(a.role))}>
+                <SelectTrigger aria-label={`Role of ${nameFor(a.id)}`} className={cn('h-7 text-xs w-28 flex-shrink-0 border font-medium', roleBadgeClass(a.role))}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -145,9 +120,9 @@ function FieldAssignmentPicker({ availableFields, assignments, onChange, emptyTe
 
               <Select
                 value={a.mapTo || 'none'}
-                onValueChange={(v) => setMapping(a.id, v === 'none' ? undefined : v)}
+                onValueChange={(v) => setMapping(a.id, v === 'none' ? undefined : (v as SystemColumn))}
               >
-                <SelectTrigger className="h-7 text-[10px] w-32 flex-shrink-0 border font-medium bg-muted/40">
+                <SelectTrigger aria-label={`Map ${nameFor(a.id)} to`} className="h-7 text-[10px] w-32 flex-shrink-0 border font-medium bg-muted/40">
                   <SelectValue placeholder="Map to..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -164,6 +139,7 @@ function FieldAssignmentPicker({ availableFields, assignments, onChange, emptyTe
                 variant="ghost"
                 size="icon"
                 className="h-7 w-7 flex-shrink-0 text-muted-foreground hover:text-red-500"
+                aria-label={`Remove field ${nameFor(a.id)}`}
                 onClick={() => removeField(a.id)}
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -176,7 +152,7 @@ function FieldAssignmentPicker({ availableFields, assignments, onChange, emptyTe
       {/* Add field picker */}
       {unassigned.length > 0 && (
         <Select onValueChange={addField} value="">
-          <SelectTrigger className="h-8 text-xs text-muted-foreground border-dashed">
+          <SelectTrigger aria-label="Add field" className="h-8 text-xs text-muted-foreground border-dashed">
             <Plus className="w-3.5 h-3.5 mr-1" />
             <SelectValue placeholder="Add field..." />
           </SelectTrigger>
@@ -215,12 +191,11 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
     open && !!project?.projectKey,
   );
   const { data: members = [], isLoading: membersLoading } = useProjectMembers(project?.projectKey || '', open && !!project?.projectKey);
-  const { data: usersData, isLoading: usersLoading } = useUsers(1, 1000); // Support larger workspaces
+  const { data: allUsers = [], isLoading: usersLoading, isError: usersFailed } = useAllUsers(open);
   const saveConfigMutation = useSaveProjectConfig();
   const addMemberMutation = useAddProjectMember(project?.projectKey || '');
   const removeMemberMutation = useRemoveProjectMember(project?.projectKey || '');
 
-  const allUsers = usersData?.data ?? [];
   const memberUserIds = new Set(members.map((m) => m.userId));
 
   const [localIssueTypes, setLocalIssueTypes] = useState<string[]>([]);
@@ -229,24 +204,19 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
   const [localFieldsToExtract, setLocalFieldsToExtract] = useState<FieldAssignment[]>([]);
   const [localConditions, setLocalConditions] = useState<SkipCondition[]>([]);
 
-  const [copied, setCopied] = useState(false);
-  const [systemPromptOpen, setSystemPromptOpen] = useState(false);
-  const { data: previewData, isLoading: previewLoading, isError: previewError, refetch: refetchPreview } =
-    useJiraPromptPreview(
-      project?.projectKey || '',
-      localFieldsToExtract,
-      open && activeTab === 'preview' && !!project?.projectKey,
-    );
-
-  useEffect(() => {
-    if (open && config) {
-      setLocalIssueTypes(config.allowedIssueTypes || []);
-      setLocalStatuses(config.triggerStatuses || []);
-      setLocalSyncMode(config.syncMode || 'manual');
-      setLocalFieldsToExtract(config.fieldsToExtract || []);
-      setLocalConditions((config.conditions || []).map(c => ({ ...c, id: c.id || crypto.randomUUID() })));
+  // Copy the saved config into the form each time the drawer opens or the config changes
+  const source = open ? config : undefined;
+  const [seededFrom, setSeededFrom] = useState<typeof source>(undefined);
+  if (source !== seededFrom) {
+    setSeededFrom(source);
+    if (source) {
+      setLocalIssueTypes(source.allowedIssueTypes || []);
+      setLocalStatuses(source.triggerStatuses || []);
+      setLocalSyncMode(source.syncMode || 'manual');
+      setLocalFieldsToExtract(source.fieldsToExtract || []);
+      setLocalConditions((source.conditions || []).map((c, i) => ({ ...c, id: c.id || `saved-${i}` })));
     }
-  }, [open, config]);
+  }
 
   // Reset tab when drawer closes — using a ref to avoid calling setState during render
   useEffect(() => {
@@ -407,6 +377,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                     options={(meta?.issueTypes || []).map((t) => t.name)}
                     selected={localIssueTypes}
                     onChange={setLocalIssueTypes}
+                    label="Monitored issue types"
                     placeholder="Select issue types..."
                     emptyText={meta ? 'No issue types found.' : 'Click "Load from Jira" to populate options.'}
                   />
@@ -424,6 +395,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                     options={(meta?.statuses || []).map((s) => s.name)}
                     selected={localStatuses}
                     onChange={setLocalStatuses}
+                    label="Status triggers"
                     placeholder="Select status triggers..."
                     emptyText={meta ? 'No statuses found.' : 'Click "Load from Jira" to populate options.'}
                   />
@@ -482,7 +454,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                             value={cond.field}
                             onValueChange={(v) => updateCondition(i, { field: v, value: undefined })}
                           >
-                            <SelectTrigger className="h-7 text-xs w-44 flex-shrink-0">
+                            <SelectTrigger aria-label={`Field of skip rule ${i + 1}`} className="h-7 text-xs w-44 flex-shrink-0">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -496,7 +468,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                             value={cond.operator}
                             onValueChange={(v) => updateCondition(i, { operator: v as ConditionOperator, value: undefined })}
                           >
-                            <SelectTrigger className="h-7 text-xs w-36 flex-shrink-0">
+                            <SelectTrigger aria-label={`Condition of skip rule ${i + 1}`} className="h-7 text-xs w-36 flex-shrink-0">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -509,6 +481,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                           {needsValue(cond.operator) && (
                             <Input
                               className="h-7 text-xs flex-1"
+                              aria-label={`Value of skip rule ${i + 1}`}
                               placeholder="value..."
                               value={cond.value ?? ''}
                               onChange={(e) => updateCondition(i, { value: e.target.value })}
@@ -519,6 +492,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 flex-shrink-0 text-muted-foreground hover:text-red-500"
+                            aria-label={`Remove skip rule ${i + 1}`}
                             onClick={() => removeCondition(i)}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -617,6 +591,10 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
               <div className="space-y-1.5 max-h-48 overflow-y-auto">
                 {usersLoading ? (
                   <p className="text-xs text-muted-foreground py-4 text-center">Loading users…</p>
+                ) : usersFailed ? (
+                  <p role="alert" className="text-xs text-red-600 dark:text-red-400 py-4 text-center">
+                    Could not load users. Close this panel and try again.
+                  </p>
                 ) : (() => {
                   const eligible = allUsers.filter((u) => !memberUserIds.has(u.id) && u.role !== 'admin' && u.role !== 'qa_lead');
                   const hasAssignableUsers = allUsers.some((u) => u.role !== 'admin' && u.role !== 'qa_lead');
@@ -653,182 +631,13 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
 
           {/* ── Preview Prompt Tab ─────────────────────────── */}
           <TabsContent value="preview" className="flex-1 overflow-y-auto px-5 py-5 space-y-5 mt-0">
-            {/* Header row */}
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Shows the exact XML the LLM receives, built from a real sample ticket and your <strong>current</strong> field assignments (including unsaved changes).
-                </p>
-                {previewData?.sampleTicketKey
-                  ? <p className="text-[11px] text-muted-foreground">Sample ticket: <span className="font-mono font-semibold text-foreground">{previewData.sampleTicketKey}</span></p>
-                  : previewData && <p className="text-[11px] text-amber-600 dark:text-amber-400">No tickets found in Jira — showing a synthetic sample structure.</p>
-                }
-              </div>
-              <Button variant="outline" size="sm" onClick={() => refetchPreview()} disabled={previewLoading} className="text-xs h-7 px-2.5 flex-shrink-0">
-                <RefreshCw className={cn('w-3 h-3 mr-1.5', previewLoading && 'animate-spin')} />
-                Refresh
-              </Button>
-            </div>
-
-            {/* Loading */}
-            {previewLoading && (
-              <div className="h-40 flex items-center justify-center text-muted-foreground text-xs border border-dashed border-border rounded-lg gap-2">
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Fetching sample ticket from Jira…
-              </div>
-            )}
-
-            {/* Error */}
-            {previewError && !previewLoading && (
-              <div className="p-3 rounded-lg border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400 text-xs">
-                Failed to load preview. Ensure Jira credentials are configured in Settings and this project has tickets.
-              </div>
-            )}
-
-            {/* No fields configured */}
-            {!previewLoading && !previewError && previewData && localFieldsToExtract.length === 0 && (
-              <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs">
-                No field assignments configured. All known fields will be sent as primary by default. Go to <strong>Sync Rules → Field Extraction</strong> to assign roles.
-              </div>
-            )}
-
-            {previewData && !previewLoading && (
-              <div className="space-y-4">
-
-                {/* ── Field Breakdown ── */}
-                {localFieldsToExtract.length > 0 && (
-                  <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-2.5">
-                    <SectionHeading>How your fields map to the XML</SectionHeading>
-
-                    {/* Summary always-at-root note */}
-                    {localFieldsToExtract.some((f) => f.id === 'summary') && (
-                      <p className="text-[11px] text-muted-foreground italic -mt-1">
-                        Note: <strong>Summary</strong> is always emitted at the ticket root level — its role assignment has no effect on the XML position.
-                      </p>
-                    )}
-
-                    <div className="grid grid-cols-1 gap-2 text-xs">
-                      {/* Primary */}
-                      <div className="flex items-start gap-2">
-                        <span className="mt-0.5 flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30 uppercase tracking-wider">Primary</span>
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {previewData.fieldBreakdown.primary.length === 0
-                            ? <span className="text-muted-foreground italic text-[11px]">none</span>
-                            : previewData.fieldBreakdown.primary.map((id) => (
-                              <span key={id} className={cn('px-1.5 py-0.5 rounded text-[10px] font-medium border',
-                                previewData.emptyFields.includes(id)
-                                  ? 'bg-muted text-muted-foreground border-border line-through'
-                                  : 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20'
-                              )}>
-                                {nameFor(id)}{previewData.emptyFields.includes(id) ? ' (empty)' : ''}
-                              </span>
-                            ))
-                          }
-                        </div>
-                      </div>
-
-                      {/* Context */}
-                      <div className="flex items-start gap-2">
-                        <span className="mt-0.5 flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30 uppercase tracking-wider">Context</span>
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {previewData.fieldBreakdown.context.length === 0
-                            ? <span className="text-muted-foreground italic text-[11px]">none</span>
-                            : previewData.fieldBreakdown.context.map((id) => (
-                              <span key={id} className={cn('px-1.5 py-0.5 rounded text-[10px] font-medium border',
-                                previewData.emptyFields.includes(id)
-                                  ? 'bg-muted text-muted-foreground border-border line-through'
-                                  : 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20'
-                              )}>
-                                {nameFor(id)}{previewData.emptyFields.includes(id) ? ' (empty)' : ''}
-                              </span>
-                            ))
-                          }
-                        </div>
-                      </div>
-
-                      {/* Excluded */}
-                      {previewData.fieldBreakdown.excluded.length > 0 && (
-                        <div className="flex items-start gap-2">
-                          <span className="mt-0.5 flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-muted text-muted-foreground border border-border uppercase tracking-wider">Excluded</span>
-                          <div className="flex flex-wrap gap-1 pt-0.5">
-                            {previewData.fieldBreakdown.excluded.map((id) => (
-                              <span key={id} className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-muted text-muted-foreground border border-border">{nameFor(id)}</span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Empty fields warning */}
-                    {previewData.emptyFields.length > 0 && (
-                      <p className="text-[11px] text-amber-600 dark:text-amber-400 pt-1 border-t border-border mt-1">
-                        Fields with strikethrough had no data in this sample ticket. They will appear as XML comments in the payload below.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* ── XML Block ── */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <SectionHeading>XML Sent to LLM</SectionHeading>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs text-muted-foreground hover:text-foreground -mt-2"
-                      onClick={() => {
-                        navigator.clipboard.writeText(previewData.xml);
-                        setCopied(true);
-                        setTimeout(() => setCopied(false), 2000);
-                      }}
-                    >
-                      {copied ? <Check className="w-3.5 h-3.5 mr-1 text-green-500" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
-                      {copied ? 'Copied' : 'Copy'}
-                    </Button>
-                  </div>
-                  <pre className="text-xs font-mono bg-muted/40 border border-border rounded-lg p-3 overflow-x-auto whitespace-pre leading-relaxed text-foreground max-h-72 -mt-1">
-                    {previewData.xml}
-                  </pre>
-                </div>
-
-                {/* ── System Prompt (collapsible) ── */}
-                <div className="rounded-lg border border-border overflow-hidden">
-                  <button
-                    className="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-muted/30 transition-colors"
-                    onClick={() => setSystemPromptOpen((v) => !v)}
-                  >
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">LLM Instructions (System Prompt)</span>
-                    <span className={cn('text-muted-foreground transition-transform text-xs', systemPromptOpen && 'rotate-180')}>▼</span>
-                  </button>
-
-                  {systemPromptOpen && (
-                    <div className="px-3 pb-3 space-y-2.5 border-t border-border bg-muted/10">
-                      <p className="text-[11px] text-muted-foreground pt-2">
-                        This is sent as the system instruction before every ticket. It tells the LLM what to extract and what JSON schema to return.
-                      </p>
-                      {/* Key rules highlighted */}
-                      <div className="grid grid-cols-1 gap-1">
-                        {[
-                          { label: 'primary_fields', color: 'blue', note: 'Main extraction source — title, description, acceptance criteria' },
-                          { label: 'context_fields', color: 'purple', note: 'Supplementary only — do not treat as primary source' },
-                        ].map(({ label, color, note }) => (
-                          <div key={label} className={cn('flex items-start gap-1.5 p-1.5 rounded text-[11px] border',
-                            color === 'blue' ? 'bg-blue-500/10 border-blue-500/20 text-blue-700 dark:text-blue-300'
-                              : 'bg-purple-500/10 border-purple-500/20 text-purple-700 dark:text-purple-300'
-                          )}>
-                            <code className="font-mono font-semibold flex-shrink-0">&lt;{label}&gt;</code>
-                            <span className="text-muted-foreground">{note}</span>
-                          </div>
-                        ))}
-                      </div>
-                      <pre className="text-[11px] font-mono bg-muted/40 border border-border rounded p-2.5 overflow-x-auto whitespace-pre-wrap leading-relaxed text-foreground max-h-48">
-                        {previewData.systemPrompt}
-                      </pre>
-                    </div>
-                  )}
-                </div>
-
-              </div>
-            )}
+            <ErrorBoundary>
+              <PromptPreviewTab
+                projectKey={project.projectKey}
+                assignments={localFieldsToExtract}
+                nameFor={nameFor}
+              />
+            </ErrorBoundary>
           </TabsContent>
 
           {/* ── Sticky Footer ── */}
