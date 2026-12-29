@@ -1,7 +1,7 @@
 """Baseline migration matching existing TypeORM PostgreSQL 16 schema (25 tables, 25 enums).
 
-Existing databases created by TypeORM should be stamped at this revision:
-    alembic stamp 0001_baseline
+It changes nothing. Revision 0002 creates the tables when they are missing, so run
+`alembic upgrade head` on every database, new or existing.
 
 Revision ID: 0001_baseline
 Revises:
@@ -18,8 +18,6 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Existing PostgreSQL schema is already managed with 25 tables, 25 enums, and RLS policies.
-    # Subsequent schema changes will be generated incrementally via `alembic revision --autogenerate`.
     pass
 
 

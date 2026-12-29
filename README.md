@@ -10,25 +10,14 @@ The code and packages use the older name `reqforge`.
 
 You need Docker, Node 22 and Python 3.12.
 
-**First time only: create the database tables.** The FastAPI migrations do not create them yet, so the legacy backend has to.
-
 ```bash
-# Compose expects this file, but *.sql is ignored by git
+# First time only. Compose expects this file, but *.sql is ignored by git
 mkdir -p docker && echo 'CREATE DATABASE langfuse;' > docker/postgres-init.sql
 
-# Wait until the log says "Nest application successfully started"
-docker compose --profile legacy up -d --build backend
-docker compose logs -f backend
-
-# Port 3000 is shared with the FastAPI backend
-docker compose stop backend eval-service
-```
-
-**Start the app:**
-
-```bash
 docker compose up -d --build
 ```
+
+The `migrate` service creates or updates the database tables before the API starts. If it fails, read `docker compose logs migrate`.
 
 | Address | What |
 |---|---|
@@ -50,6 +39,7 @@ The passwords and keys in `docker-compose.yml` are for local development only. D
 npm install && npm run redis:up               # PostgreSQL and Redis
 (cd backend-py && pip install -e '.[dev]')
 (cd frontend && npm ci)
+(cd backend-py && alembic upgrade head)       # Creates or updates the tables
 npm run dev:all                               # API on 3000, web app on 5173
 ```
 
@@ -62,7 +52,7 @@ cd backend-py && ruff check . && mypy src && pytest
 cd frontend && npm run lint && npm test && npm run build
 ```
 
-CI runs the same checks on every pull request.
+The migration tests need PostgreSQL (`npm run redis:up`) and are skipped without it. CI runs the same checks on every pull request, with PostgreSQL.
 
 ## Documentation
 

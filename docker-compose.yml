@@ -164,6 +164,24 @@ services:
       - backend-py
     restart: unless-stopped
 
+  # ── Database migrations (runs once, then exits) ─────────────────────
+  migrate:
+    build:
+      context: ./backend-py
+      dockerfile: Dockerfile
+    container_name: reqforge-migrate
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: reqforge
+      DB_USER: reqforge
+      DB_PASSWORD: reqforge_pass
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
   # ── FastAPI Backend (default as of Phase 6 cutover) ─────────────────
   backend-py:
     build:
@@ -194,6 +212,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     healthcheck:
@@ -225,6 +245,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     restart: unless-stopped
