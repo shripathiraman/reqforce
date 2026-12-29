@@ -77,8 +77,8 @@ The worker has two tasks, `poll_jira_projects` and `expire_stale_hitl_reviews`. 
 
 ## Known traps
 
-- **Empty database.** The only Alembic migration is an empty baseline. After `alembic upgrade head` on a new database, registering fails because `users` does not exist. The legacy backend creates the tables, as the [README](../README.md#run-it-locally) shows.
-- **Tenant isolation is not enforced.** The API sets `app.current_tenant_id` on each session, but the legacy backend creates no row-level security policies on a new database, and the queries do not filter by tenant.
+- **`alembic revision --autogenerate` proposes to drop indexes.** The SQLAlchemy models do not declare 30 indexes, 5 unique constraints and 1 check that exist in the database. Remove those lines from a generated migration.
+- **Tenant isolation is not enforced.** The API sets `app.current_tenant_id` on each session, but the database has no row-level security policies, and the queries do not filter by tenant.
 - **Endpoints without login.** `/evaluation/evaluate` and `/evaluation/evaluate/batch` are open. The Jira webhook receiver does not check its secret.
 - **`DEEPEVAL_ENABLED=true` is misleading.** With DeepEval installed, results are labelled `deepeval`, but the scores still come from the heuristics.
 - **Event names do not match.** The API would send `notification` on the `/notifications` namespace. The web app listens for `notification:new` on the default one.

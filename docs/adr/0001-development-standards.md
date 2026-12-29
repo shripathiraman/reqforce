@@ -208,7 +208,7 @@ A page or an endpoint that exists is not a feature that works. Say which parts a
 
 1. Run axe in a real browser in CI, for contrast and target size, on every route.
 2. Clear the accessibility suppressions, starting with form labels.
-3. Add PostgreSQL to CI for tenant isolation and migration tests.
+3. Add tenant isolation tests. CI has PostgreSQL, and the migration tests use it.
 4. Add TypeScript type checking to CI. `tsc -b` reports 97 errors today, and the build does not run it.
 5. Add a Python lockfile, format the backend once, then check formatting in CI.
 6. Remove `pnpm-lock.yaml`.
