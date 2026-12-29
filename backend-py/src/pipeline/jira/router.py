@@ -1,17 +1,19 @@
 from __future__ import annotations
 
+import asyncio
 import math
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, Query, Response, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database import get_db
-from src.exceptions import ConflictError, NotFoundError
+from src.exceptions import AppException, BadRequestError, ConflictError, NotFoundError
 from src.identity.security import CurrentUser, get_current_user, require_roles
 from src.pipeline.jira.models import (
     JiraProject,
@@ -20,6 +22,27 @@ from src.pipeline.jira.models import (
     JiraWebhook,
     ProjectMember,
 )
+from src.platform.settings.service import get_jira_workspace_credentials
+
+EXCLUDED_FIELD_IDS = {
+    "attachment", "watches", "votes", "comment", "worklog", "subtasks",
+    "issuelinks", "timetracking", "timespent", "aggregatetimespent",
+    "timeoriginalestimate", "aggregatetimeoriginalestimate", "aggregatetimeestimate",
+    "timeestimate", "progress", "aggregateprogress", "workratio",
+    "thumbnail", "flagged", "lastViewed", "created", "updated",
+    "resolutiondate", "duedate", "statuscategorychangedate",
+    "parent", "subtask", "issuetype", "status", "project",
+    "creator", "assignee", "security", "fixVersions",
+    "versions", "resolution", "environment", "rank",
+}
+
+STANDARD_FIELDS: list[dict[str, Any]] = [
+    {"id": "summary", "name": "Summary", "custom": False},
+    {"id": "description", "name": "Description", "custom": False},
+    {"id": "comments", "name": "Comments", "custom": False},
+    {"id": "priority", "name": "Priority", "custom": False},
+    {"id": "labels", "name": "Labels", "custom": False},
+]
 
 jira_router = APIRouter(prefix="/jira", tags=["jira"])
 jira_tickets_router = APIRouter(prefix="/jira-tickets", tags=["jira"])
@@ -339,8 +362,12 @@ async def update_project(
         proj.polling_enabled = bool(data["pollingEnabled"])
     if "allowedIssueTypes" in data:
         proj.allowed_issue_types = data["allowedIssueTypes"]
+    elif "issueTypes" in data:
+        proj.allowed_issue_types = data["issueTypes"]
     if "triggerStatuses" in data:
         proj.trigger_statuses = data["triggerStatuses"]
+    elif "statusTriggers" in data:
+        proj.trigger_statuses = data["statusTriggers"]
     if "syncMode" in data:
         proj.sync_mode = data["syncMode"]
     if "fieldsToExtract" in data:
@@ -437,12 +464,124 @@ async def get_project_meta(
     _user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    upper_key = key.upper()
     proj = (
-        await db.execute(select(JiraProject).where(JiraProject.project_key == key.upper()))
+        await db.execute(select(JiraProject).where(JiraProject.project_key == upper_key))
     ).scalar_one_or_none()
     if proj is None:
         raise NotFoundError("Jira project not found")
-    return _ser_project(proj)
+
+    creds = await get_jira_workspace_credentials(db)
+    if not creds:
+        raise BadRequestError(
+            "No Jira workspace credentials configured. Set up a service account in Workspace Settings first."
+        )
+
+    base_url = creds["jiraBaseUrl"]
+    auth = (creds["email"], creds["token"])
+    headers = {"Accept": "application/json"}
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            project_res = await client.get(
+                f"{base_url}/rest/api/3/project/{upper_key}",
+                auth=auth,
+                headers=headers,
+            )
+            if project_res.status_code != 200:
+                raise AppException(
+                    status.HTTP_502_BAD_GATEWAY,
+                    f"Failed to fetch project '{upper_key}' from Jira (HTTP {project_res.status_code})",
+                    "Jira API Error",
+                )
+            jira_project_id = str(project_res.json().get("id", "")).strip()
+
+            statuses_res, issue_types_res, fields_res = await asyncio.gather(
+                client.get(
+                    f"{base_url}/rest/api/3/project/{upper_key}/statuses",
+                    auth=auth,
+                    headers=headers,
+                ),
+                client.get(
+                    f"{base_url}/rest/api/3/issuetype/project",
+                    params={"projectId": jira_project_id or upper_key},
+                    auth=auth,
+                    headers=headers,
+                ),
+                client.get(
+                    f"{base_url}/rest/api/3/field",
+                    auth=auth,
+                    headers=headers,
+                ),
+            )
+    except AppException:
+        raise
+    except httpx.HTTPError as exc:
+        raise AppException(
+            status.HTTP_502_BAD_GATEWAY,
+            f"Unable to reach Jira API: {exc}",
+            "Jira API Error",
+        ) from exc
+
+    statuses_data = statuses_res.json() if statuses_res.status_code == 200 else []
+    issue_types_raw = issue_types_res.json() if issue_types_res.status_code == 200 else []
+    jira_fields = fields_res.json() if fields_res.status_code == 200 else []
+
+    if (
+        statuses_res.status_code != 200
+        and issue_types_res.status_code != 200
+        and fields_res.status_code != 200
+    ):
+        raise AppException(
+            status.HTTP_502_BAD_GATEWAY,
+            f"Jira metadata requests failed (statuses={statuses_res.status_code}, "
+            f"issueTypes={issue_types_res.status_code}, fields={fields_res.status_code})",
+            "Jira API Error",
+        )
+
+    issue_types: list[dict[str, str]] = []
+    seen_issue_types: set[str] = set()
+    status_names: list[str] = []
+    seen_statuses: set[str] = set()
+
+    if isinstance(statuses_data, list):
+        for it in statuses_data:
+            name = it.get("name")
+            if name and name not in seen_issue_types:
+                seen_issue_types.add(name)
+                issue_types.append({"name": name})
+            for s in it.get("statuses") or []:
+                s_name = s.get("name")
+                if s_name and s_name not in seen_statuses:
+                    seen_statuses.add(s_name)
+                    status_names.append(s_name)
+
+    if isinstance(issue_types_raw, list):
+        for it in issue_types_raw:
+            name = it.get("name")
+            if name and name not in seen_issue_types:
+                seen_issue_types.add(name)
+                issue_types.append({"name": name})
+
+    statuses = [{"name": name} for name in status_names]
+
+    standard_ids = {f["id"] for f in STANDARD_FIELDS}
+    custom_fields: list[dict[str, Any]] = []
+    if isinstance(jira_fields, list):
+        for f in jira_fields:
+            fid = f.get("id")
+            fname = f.get("name")
+            if not fid or not fname or fid in EXCLUDED_FIELD_IDS or fid in standard_ids:
+                continue
+            if f.get("custom") and (f.get("orderable") or f.get("navigable") or f.get("searchable")):
+                custom_fields.append({"id": fid, "name": fname, "custom": True})
+
+    return {
+        "projectKey": upper_key,
+        "issueTypes": issue_types,
+        "statuses": statuses,
+        "fields": [*STANDARD_FIELDS, *custom_fields],
+    }
 
 
 @jira_router.get("/projects/{key}/config")
@@ -451,7 +590,12 @@ async def get_project_sync_config(
     _user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    return await get_project_meta(key, _user=_user, db=db)
+    proj = (
+        await db.execute(select(JiraProject).where(JiraProject.project_key == key.upper()))
+    ).scalar_one_or_none()
+    if proj is None:
+        raise NotFoundError("Jira project not found")
+    return _ser_project(proj)
 
 
 @jira_router.put("/projects/{key}/config")

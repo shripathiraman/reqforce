@@ -335,14 +335,45 @@ async def reset_feature_flags(db: AsyncSession, user_id: str) -> dict[str, Any]:
     )
 
 
+def _serialize_jira_workspace_config(cfg: dict[str, Any]) -> dict[str, Any]:
+    base_url = str(cfg.get("baseUrl", "")).strip()
+    email = str(cfg.get("email", "")).strip()
+    has_token = bool(cfg.get("apiTokenEncrypted"))
+    enabled = bool(cfg.get("enabled", False))
+    return {
+        # Frontend contract
+        "jiraBaseUrl": base_url,
+        "serviceAccountEmail": email,
+        "serviceAccountToken": "********" if has_token else "",
+        "isConfigured": bool(base_url and email and has_token),
+        # Backward-compatible backend keys
+        "baseUrl": base_url,
+        "email": email,
+        "hasApiToken": has_token,
+        "enabled": enabled,
+    }
+
+
 async def get_jira_workspace_config(db: AsyncSession) -> dict[str, Any]:
     cfg = await _get_config(db, JIRA_CONFIG_KEY, DEFAULT_JIRA_CONFIG)
-    return {
-        "baseUrl": cfg.get("baseUrl", ""),
-        "email": cfg.get("email", ""),
-        "hasApiToken": bool(cfg.get("apiTokenEncrypted")),
-        "enabled": bool(cfg.get("enabled", False)),
-    }
+    return _serialize_jira_workspace_config(cfg)
+
+
+async def get_jira_workspace_credentials(db: AsyncSession) -> dict[str, str] | None:
+    """Return decrypted workspace Jira credentials, or None if incomplete."""
+    cfg = await _get_config(db, JIRA_CONFIG_KEY, DEFAULT_JIRA_CONFIG)
+    base_url = str(cfg.get("baseUrl", "")).strip().rstrip("/")
+    email = str(cfg.get("email", "")).strip()
+    enc_token = cfg.get("apiTokenEncrypted")
+    if not base_url or not email or not enc_token:
+        return None
+    try:
+        token = decrypt_token(str(enc_token))
+    except Exception:
+        return None
+    if not token:
+        return None
+    return {"jiraBaseUrl": base_url, "email": email, "token": token}
 
 
 async def update_jira_workspace_config(
@@ -350,34 +381,64 @@ async def update_jira_workspace_config(
 ) -> dict[str, Any]:
     current = await _get_config(db, JIRA_CONFIG_KEY, DEFAULT_JIRA_CONFIG)
     merged = dict(current)
-    if "baseUrl" in patch and patch["baseUrl"] is not None:
-        merged["baseUrl"] = str(patch["baseUrl"]).strip()
-    if "email" in patch and patch["email"] is not None:
-        merged["email"] = str(patch["email"]).strip()
+
+    raw_base_url = patch.get("jiraBaseUrl") if "jiraBaseUrl" in patch else patch.get("baseUrl")
+    if raw_base_url is not None:
+        merged["baseUrl"] = str(raw_base_url).strip().rstrip("/")
+
+    raw_email = (
+        patch.get("serviceAccountEmail") if "serviceAccountEmail" in patch else patch.get("email")
+    )
+    if raw_email is not None:
+        merged["email"] = str(raw_email).strip()
+
     if "enabled" in patch and patch["enabled"] is not None:
         merged["enabled"] = bool(patch["enabled"])
-    if "apiToken" in patch and patch["apiToken"] is not None:
-        token_val = str(patch["apiToken"]).strip()
-        merged["apiTokenEncrypted"] = encrypt_token(token_val) if token_val else None
+
+    raw_token = (
+        patch.get("serviceAccountToken")
+        if "serviceAccountToken" in patch
+        else patch.get("apiToken")
+    )
+    if raw_token is not None:
+        token_val = str(raw_token).strip()
+        if token_val and not set(token_val) == {"*"}:
+            merged["apiTokenEncrypted"] = encrypt_token(token_val)
+        elif not token_val:
+            merged["apiTokenEncrypted"] = None
 
     await _upsert_config(db, JIRA_CONFIG_KEY, merged, user_id, "Jira workspace configuration")
-    return {
-        "baseUrl": merged.get("baseUrl", ""),
-        "email": merged.get("email", ""),
-        "hasApiToken": bool(merged.get("apiTokenEncrypted")),
-        "enabled": bool(merged.get("enabled", False)),
-    }
+    return _serialize_jira_workspace_config(merged)
 
 
-async def test_jira_connection(payload: dict[str, Any]) -> ConnectionTestResponse:
-    base_url = str(payload.get("baseUrl", "")).rstrip("/")
-    email = str(payload.get("email", "")).strip()
-    api_token = str(payload.get("apiToken", "")).strip()
+async def test_jira_connection(
+    payload: dict[str, Any], db: AsyncSession | None = None
+) -> ConnectionTestResponse:
+    base_url = str(payload.get("jiraBaseUrl") or payload.get("baseUrl") or "").strip().rstrip("/")
+    email = str(payload.get("serviceAccountEmail") or payload.get("email") or "").strip()
+    api_token = str(payload.get("serviceAccountToken") or payload.get("apiToken") or "").strip()
+
+    # Ignore masked placeholder tokens and fall back to saved config if needed
+    if set(api_token) == {"*"}:
+        api_token = ""
+
+    if db is not None and (not base_url or not email or not api_token):
+        saved = await _get_config(db, JIRA_CONFIG_KEY, DEFAULT_JIRA_CONFIG)
+        if not base_url:
+            base_url = str(saved.get("baseUrl", "")).strip().rstrip("/")
+        if not email:
+            email = str(saved.get("email", "")).strip()
+        if not api_token and saved.get("apiTokenEncrypted"):
+            try:
+                api_token = decrypt_token(str(saved["apiTokenEncrypted"]))
+            except Exception:
+                api_token = ""
+
     if not base_url or not email or not api_token:
         return ConnectionTestResponse(
             success=False,
             provider="jira",
-            message="baseUrl, email, and apiToken are required",
+            message="Jira Base URL, Service Account Email, and API Token are required",
         )
     start = time.monotonic()
     try:

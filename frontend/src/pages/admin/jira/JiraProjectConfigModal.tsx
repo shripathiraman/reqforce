@@ -290,7 +290,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
   };
 
   const handleRefreshOptions = async () => {
-    toast.promise(fetchMeta(), {
+    toast.promise(fetchMeta({ throwOnError: true }), {
       loading: 'Loading options from Jira...',
       success: 'Options loaded successfully',
       error: 'Failed to load from Jira',

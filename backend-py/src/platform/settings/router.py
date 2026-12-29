@@ -158,5 +158,6 @@ async def patch_jira_workspace_config(
 async def post_test_jira_connection(
     dto: UpdateJiraWorkspaceConfigRequest,
     _admin: CurrentUser = Depends(require_roles("admin")),
+    db: AsyncSession = Depends(get_db),
 ) -> ConnectionTestResponse:
-    return await test_jira_connection(dto.model_dump(exclude_unset=True))
+    return await test_jira_connection(dto.model_dump(exclude_unset=True), db)

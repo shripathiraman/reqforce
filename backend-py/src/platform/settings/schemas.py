@@ -36,6 +36,10 @@ class UpdateJiraWorkspaceConfigRequest(BaseModel):
     email: str | None = None
     apiToken: str | None = None
     enabled: bool | None = None
+    # Frontend-compatible field aliases
+    jiraBaseUrl: str | None = None
+    serviceAccountEmail: str | None = None
+    serviceAccountToken: str | None = None
 
 
 class GenericSettingsPayload(BaseModel):
