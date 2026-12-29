@@ -31,7 +31,7 @@ export const GenerationOutputSchema = z.object({
     negative: z.number().int().min(0),
     boundary: z.number().int().min(0),
     edgeCase: z.number().int().min(0),
-    acceptanceCriteriaMapping: z.record(z.any()).optional(),
+    acceptanceCriteriaMapping: z.record(z.string(), z.any()).optional(),
   }),
 });
 
