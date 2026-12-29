@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Inject, forwardRef, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -495,7 +495,7 @@ export class SettingsService {
     try {
       const existing = await this.getJiraWorkspaceCredentials();
 
-      const baseUrl = (dto.jiraBaseUrl || existing?.jiraBaseUrl || '').replace(/\/$/, '');
+      const rawBaseUrl = dto.jiraBaseUrl || existing?.jiraBaseUrl || '';
       const email = dto.serviceAccountEmail || existing?.email || '';
       let token = '';
 
@@ -505,12 +505,14 @@ export class SettingsService {
         token = existing?.token || '';
       }
 
-      if (!baseUrl || !email || !token) {
+      if (!rawBaseUrl || !email || !token) {
         return { success: false, message: 'Base URL, email, and API token are required' };
       }
 
+      const baseUrl = this.normalizeAndValidateJiraBaseUrl(rawBaseUrl);
       const authHeader = `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`;
-      const response = await fetch(`${baseUrl}/rest/api/3/myself`, {
+      const myselfUrl = new URL('/rest/api/3/myself', baseUrl).toString();
+      const response = await fetch(myselfUrl, {
         headers: { Authorization: authHeader, Accept: 'application/json' },
         signal: AbortSignal.timeout(10000),
       });
@@ -523,6 +525,66 @@ export class SettingsService {
     } catch (err: any) {
       return { success: false, message: err.message || 'Connection failed' };
     }
+  }
+
+  private normalizeAndValidateJiraBaseUrl(input: string): string {
+    let parsed: URL;
+    try {
+      parsed = new URL(input);
+    } catch {
+      throw new BadRequestException('Invalid Jira base URL');
+    }
+
+    if (parsed.protocol !== 'https:') {
+      throw new BadRequestException('Jira base URL must use HTTPS');
+    }
+
+    if (parsed.username || parsed.password) {
+      throw new BadRequestException('Jira base URL must not include credentials');
+    }
+
+    if (parsed.search || parsed.hash) {
+      throw new BadRequestException('Jira base URL must not include query or fragment');
+    }
+
+    if (parsed.port && parsed.port !== '443') {
+      throw new BadRequestException('Jira base URL must use default HTTPS port');
+    }
+
+    const hostname = parsed.hostname.toLowerCase();
+    if (this.isDisallowedHostname(hostname)) {
+      throw new BadRequestException('Jira base URL host is not allowed');
+    }
+
+    parsed.pathname = '';
+    return parsed.toString().replace(/\/$/, '');
+  }
+
+  private isDisallowedHostname(hostname: string): boolean {
+    if (hostname === 'localhost' || hostname.endsWith('.localhost')) return true;
+    if (hostname === '0.0.0.0') return true;
+    if (this.isPrivateIPv4(hostname)) return true;
+    if (this.isDisallowedIPv6(hostname)) return true;
+    return false;
+  }
+
+  private isPrivateIPv4(hostname: string): boolean {
+    const ipv4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+    if (!ipv4.test(hostname)) return false;
+    const parts = hostname.split('.').map((p) => Number(p));
+    const [a, b] = parts;
+    return (
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    );
+  }
+
+  private isDisallowedIPv6(hostname: string): boolean {
+    const h = hostname.toLowerCase();
+    return h === '::1' || h === '::' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80:');
   }
 
   private encryptSecret(plaintext: string): string {
