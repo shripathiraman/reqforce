@@ -181,6 +181,7 @@ A page or an endpoint that exists is not a feature that works. Say which parts a
 | Accessible markup | `eslint` with `jsx-a11y` | Yes |
 | WCAG rules on rendered pages | axe-core in `frontend/src/__tests__/a11y/` | Yes, for pages that have a test |
 | Tests and build | pytest, Vitest, `vite build` | Yes |
+| Legacy `backend/` still builds | `pnpm build` and `pnpm test` in `backend/` | Yes |
 | Contrast, target size, focus order, screen reader | Person, using the pull request template | No |
 | Red before green | Reviewer. CI sees that a test exists, not which came first. | No |
 
