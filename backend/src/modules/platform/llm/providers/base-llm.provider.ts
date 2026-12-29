@@ -75,7 +75,7 @@ export abstract class BaseLlmProvider implements ILLMProvider {
 
           // Build corrective prompt for retry
           if (attempt < maxRetries) {
-            const validationErrors = error.errors
+            const validationErrors = error.issues
               .map((e) => `${e.path.join('.')}: ${e.message}`)
               .join('\n');
 

@@ -78,3 +78,20 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  # backend/ is legacy, but it still gets dependency updates. This job catches the ones that break it.
+  legacy-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20 # Same as backend/Dockerfile
+      - run: npm install --global pnpm@9.0.0 # Same as packageManager in backend/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
