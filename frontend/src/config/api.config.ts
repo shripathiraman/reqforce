@@ -130,6 +130,12 @@ export const endpoints = {
     tokenUsage: '/dashboard/token-usage',
   },
 
+  // Coverage
+  coverage: {
+    summary: '/coverage/summary',
+    tickets: '/coverage/tickets',
+  },
+
   // Chatbot
   chatbot: {
     sessions: '/chatbot/sessions',

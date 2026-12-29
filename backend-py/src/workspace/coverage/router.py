@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
@@ -9,9 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database import get_db
 from src.identity.security import CurrentUser, get_current_user, require_roles
-from src.workspace.coverage.models import ModuleCoverage, TicketCoverage
+from src.workspace.coverage.models import TicketCoverage
+from src.workspace.coverage.schemas import CoverageSummaryResponse, TicketCoverageItem
+from src.workspace.coverage.service import list_ticket_coverage, summarise_modules
 
 router = APIRouter(prefix="/coverage", tags=["coverage"])
+
+SignedIn = Annotated[CurrentUser, Depends(get_current_user)]
+Db = Annotated[AsyncSession, Depends(get_db)]
 
 
 class GenericPayload(BaseModel):
@@ -19,57 +24,20 @@ class GenericPayload(BaseModel):
 
 
 @router.get("/summary")
-async def get_coverage_summary(
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> dict[str, Any]:
-    rows = (await db.execute(select(ModuleCoverage))).scalars().all()
-    return {
-        "modules": [
-            {
-                "id": str(r.id),
-                "moduleName": r.module_name,
-                "sprintId": r.sprint_id,
-                "totalTickets": r.total_tickets,
-                "coveredTickets": r.covered_tickets,
-                "partialTickets": r.partial_tickets,
-                "missingTickets": r.missing_tickets,
-                "avgCoverageScore": float(r.avg_coverage_score),
-            }
-            for r in rows
-        ],
-        "totalModules": len(rows),
-    }
+async def get_coverage_summary(_user: SignedIn, db: Db) -> CoverageSummaryResponse:
+    return await summarise_modules(db)
 
 
 @router.get("/tickets")
-async def get_ticket_coverage(
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> list[dict[str, Any]]:
-    rows = (await db.execute(select(TicketCoverage).order_by(TicketCoverage.updated_at.desc()))).scalars().all()
-    return [
-        {
-            "id": str(r.id),
-            "ticketId": r.ticket_id,
-            "ticketTitle": r.ticket_title,
-            "module": r.module,
-            "priority": r.priority,
-            "testCaseCount": r.test_case_count,
-            "expectedTestCount": r.expected_test_count,
-            "coverageScore": float(r.coverage_score),
-            "coverageStatus": r.coverage_status,
-            "gapAnalysis": r.gap_analysis,
-        }
-        for r in rows
-    ]
+async def get_ticket_coverage(_user: SignedIn, db: Db) -> list[TicketCoverageItem]:
+    return await list_ticket_coverage(db)
 
 
 @router.get("/gaps/{ticket_id}")
 async def get_coverage_gaps(
     ticket_id: str,
-    _user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
+    _user: SignedIn,
+    db: Db,
 ) -> dict[str, Any]:
     row = (
         await db.execute(select(TicketCoverage).where(TicketCoverage.ticket_id == ticket_id))
@@ -87,6 +55,6 @@ async def get_coverage_gaps(
 @router.post("/generate-missing")
 async def generate_missing_coverage(
     dto: GenericPayload,
-    _user: CurrentUser = Depends(require_roles("admin", "qa_lead", "qa_tester")),
+    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
 ) -> dict[str, Any]:
     return {"queued": True, "payload": dto.model_dump()}

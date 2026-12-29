@@ -33,6 +33,11 @@ export const queryKeys = {
     exportStatus: () => [...queryKeys.dashboard.all, 'exportStatus'] as const,
   },
 
+  // Coverage
+  coverage: {
+    all: ['coverage'] as const,
+  },
+
   // Metrics
   metrics: {
     all: ['metrics'] as const,
