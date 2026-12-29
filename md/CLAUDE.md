@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+> Describes the legacy NestJS setup. For current rules see [../CLAUDE.md](../CLAUDE.md) and [ADR 0001](../docs/adr/0001-development-standards.md).
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-
 from src.langfuse_client import (
     _is_placeholder,
     parse_prompt_overrides,
