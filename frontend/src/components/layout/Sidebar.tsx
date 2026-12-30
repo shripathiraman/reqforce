@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getActiveApp } from '@/config/apps.config';
+import { BRAND } from '@/config/brand.config';
 import { SidebarItem } from './SidebarItem';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -36,7 +37,7 @@ export function Sidebar() {
         collapsed ? 'justify-center px-0' : 'gap-2 px-4'
       )}>
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary shadow-lg shadow-primary/20">
-          <span className="text-xs font-bold text-primary-foreground">R</span>
+          <span className="text-xs font-bold text-primary-foreground">{BRAND.initial}</span>
         </div>
         <div
           className={cn(
@@ -45,7 +46,7 @@ export function Sidebar() {
           )}
         >
           <span className="text-sm font-bold tracking-tight text-foreground">
-            ReqForge
+            {BRAND.name}
           </span>
           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
             Beta

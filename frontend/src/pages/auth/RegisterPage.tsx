@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Mail, Lock, User, Loader2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../providers/AuthProvider';
 import { AuthLayout } from '@/components/auth/AuthLayout';
+import { BRAND } from '@/config/brand.config';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -97,7 +98,7 @@ export function RegisterPage() {
             Create your account
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Get started with ReqForge in seconds
+            Get started with {BRAND.name} in seconds
           </p>
         </div>
 

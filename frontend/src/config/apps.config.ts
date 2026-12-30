@@ -33,7 +33,6 @@ export interface AppDefinition {
   label: string;
   description: string;
   icon: LucideIcon;
-  color: 'blue' | 'violet' | 'emerald' | 'amber' | 'slate' | 'rose';
   /** Empty array = visible to all authenticated roles */
   allowedRoles: UserRole[];
   /** If set, tile opens this URL in a new tab instead of navigating */
@@ -58,13 +57,15 @@ export function getActiveApp(pathname: string): AppDefinition | undefined {
   return best;
 }
 
+/** The pages of an app that a role may open */
+export function getVisibleNavItems(app: AppDefinition, role: UserRole): AppNavItem[] {
+  return app.navItems.filter((item) => !item.allowedRoles || item.allowedRoles.includes(role));
+}
+
 /** Returns the first nav item path accessible to the user's role, or the href for external apps */
 export function getAppEntryPath(app: AppDefinition, role: UserRole): string {
   if (app.href) return app.href;
-  const first = app.navItems.find(
-    (item) => !item.allowedRoles || item.allowedRoles.includes(role),
-  );
-  return first?.path ?? '/apps';
+  return getVisibleNavItems(app, role)[0]?.path ?? '/apps';
 }
 
 export const APPS: AppDefinition[] = [
@@ -73,7 +74,6 @@ export const APPS: AppDefinition[] = [
     label: 'Dashboard',
     description: 'KPIs, analytics and coverage overview',
     icon: LayoutDashboard,
-    color: 'blue',
     allowedRoles: [],
     matchPaths: ['/dashboard', '/coverage', '/admin/token-usage'],
     navItems: [
@@ -87,7 +87,6 @@ export const APPS: AppDefinition[] = [
     label: 'Workspace',
     description: 'Jira sync, HITL reviews and test generation pipeline',
     icon: Ticket,
-    color: 'violet',
     allowedRoles: [],
     matchPaths: ['/jira-tickets', '/hitl', '/generation-queue', '/test-cases', '/exports'],
     navItems: [
@@ -103,7 +102,6 @@ export const APPS: AppDefinition[] = [
     label: 'AI Assistant',
     description: 'Smart helper and AI-powered chatbot',
     icon: MessageSquareMore,
-    color: 'emerald',
     allowedRoles: [],
     matchPaths: ['/chatbot'],
     navItems: [
@@ -115,7 +113,6 @@ export const APPS: AppDefinition[] = [
     label: 'Audit & Compliance',
     description: 'Audit logs and compliance reporting',
     icon: ShieldCheck,
-    color: 'amber',
     allowedRoles: ['admin'],
     matchPaths: ['/audit'],
     navItems: [
@@ -132,16 +129,16 @@ export const APPS: AppDefinition[] = [
     label: 'Admin Console',
     description: 'Users, Connectors, LLM and system configuration',
     icon: Settings2,
-    color: 'slate',
-    allowedRoles: ['admin', 'qa_lead'],
+    // App.tsx lets only admins open these pages
+    allowedRoles: ['admin'],
     matchPaths: ['/admin'],
     navItems: [
-      { path: '/admin/jira', label: 'Connector Settings', icon: Link2, allowedRoles: ['admin', 'qa_lead'] },
-      { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain, allowedRoles: ['admin', 'qa_lead'] },
-      { path: '/admin/rule-engine', label: 'Rule Engine', icon: Sliders, allowedRoles: ['admin', 'qa_lead'] },
-      { path: '/admin/users', label: 'User Management', icon: Users, allowedRoles: ['admin'] },
-      { path: '/admin/budget', label: 'Budget', icon: Wallet, allowedRoles: ['admin'] },
-      { path: '/admin/flags', label: 'Feature Flags', icon: Flag, allowedRoles: ['admin'] },
+      { path: '/admin/jira', label: 'Connector Settings', icon: Link2 },
+      { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain },
+      { path: '/admin/rule-engine', label: 'Rule Engine', icon: Sliders },
+      { path: '/admin/users', label: 'User Management', icon: Users },
+      { path: '/admin/budget', label: 'Budget', icon: Wallet },
+      { path: '/admin/flags', label: 'Feature Flags', icon: Flag },
     ],
   },
   {
@@ -149,7 +146,6 @@ export const APPS: AppDefinition[] = [
     label: 'Monitoring',
     description: 'LLM traces and observability via Langfuse',
     icon: Activity,
-    color: 'rose',
     allowedRoles: ['admin'],
     matchPaths: ['/monitoring'],
     navItems: [

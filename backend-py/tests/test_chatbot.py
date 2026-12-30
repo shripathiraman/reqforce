@@ -237,6 +237,7 @@ async def test_a_question_about_a_ticket_is_answered_from_its_data(
     ):
         assert fact in shown(ai)
     assert "Log in" not in shown(ai)
+    assert ai.body(-1)["messages"][0]["content"].startswith("You are Qyntra Assistant.")
     origin = reply["provenance"]
     assert (origin["agent"], origin["prompt"]) == ("smart-helper", "chatbot_system")
     assert origin["provider"] == "groq"
@@ -287,6 +288,7 @@ async def test_a_ticket_that_the_person_may_not_see_stays_hidden(
     assert "Link expires" not in shown(ai)
     assert "generated" not in shown(ai)
     assert reply["toolResults"][0]["found"] is False
+    assert reply["toolResults"][0]["reason"].startswith("Qyntra does not have this ticket")
 
 
 async def test_a_ticket_key_in_the_question_is_enough(

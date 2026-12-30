@@ -1,4 +1,5 @@
 import React from 'react';
+import { BRAND } from '@/config/brand.config';
 
 interface AuthLayoutProps {
   children: React.ReactNode;
@@ -26,10 +27,10 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         {/* Logo */}
         <div className="relative flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center">
-            <span className="text-white font-bold text-lg">R</span>
+            <span className="text-white font-bold text-lg">{BRAND.initial}</span>
           </div>
           <div>
-            <span className="text-xl font-bold tracking-tight">ReqForge</span>
+            <span className="text-xl font-bold tracking-tight">{BRAND.name}</span>
             <span className="ml-2 text-[10px] font-semibold bg-white/20 px-1.5 py-0.5 rounded uppercase tracking-wider">
               BETA
             </span>
@@ -62,10 +63,10 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           ))}
         </div>
 
-        {/* Footer quote */}
+        {/* Tagline */}
         <div className="relative">
-          <p className="text-slate-400 text-xs">
-            &ldquo;Reduce test case creation time by up to 80%&rdquo;
+          <p className="text-slate-300 text-sm">
+            {BRAND.tagline}
           </p>
         </div>
       </div>
@@ -76,10 +77,10 @@ export function AuthLayout({ children }: AuthLayoutProps) {
           {/* Mobile-only logo */}
           <div className="md:hidden flex items-center gap-2 mb-8 justify-center">
             <div className="w-8 h-8 rounded-xl bg-slate-900 dark:bg-white flex items-center justify-center">
-              <span className="text-white dark:text-slate-900 font-bold">R</span>
+              <span className="text-white dark:text-slate-900 font-bold">{BRAND.initial}</span>
             </div>
             <span className="text-lg font-bold text-slate-900 dark:text-white">
-              ReqForge
+              {BRAND.name}
             </span>
           </div>
 

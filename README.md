@@ -1,8 +1,10 @@
-# ReqForce
+# Qyntra
 
-ReqForce takes requirements from Jira, scores their quality, generates test cases from them and evaluates the result, with a person approving the steps that matter. It is growing into a platform of about 13 testing agents.
+*Engineering Quality with Intelligence.*
 
-The code and packages use the older name `reqforge`.
+Qyntra takes requirements from Jira, scores their quality, generates test cases from them and evaluates the result, with a person approving the steps that matter. It is growing into a platform of about 13 testing agents.
+
+People see the name Qyntra. The repository keeps the project name ReqForce, and packages, the database and containers keep the older name `reqforge`.
 
 > **Status: in migration.** The backend is moving from NestJS (`backend/`) to FastAPI (`backend-py/`). The screens, the data API and the download of Jira tickets work. The AI pipeline does not run on FastAPI yet: nothing there calls an LLM. See [what works today](docs/architecture.md#what-works-today).
 

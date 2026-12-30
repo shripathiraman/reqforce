@@ -151,7 +151,7 @@ async def test_a_zephyr_file_can_be_imported(
     file = await download(migrated_client, ada, format="zephyr", testCaseIds=[refund])
 
     content = file.json()
-    assert (content["version"], content["source"]) == (1, "ReqForge")
+    assert (content["version"], content["source"]) == (1, "Qyntra")
     assert content["testCases"] == [
         {
             "name": "Refund",

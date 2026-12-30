@@ -54,7 +54,7 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(
-        title="ReqForge API (FastAPI)",
+        title="Qyntra API",
         description="AI-powered Test Case Generator platform backend migrated from NestJS.",
         version="0.1.0",
         docs_url="/api/docs",
