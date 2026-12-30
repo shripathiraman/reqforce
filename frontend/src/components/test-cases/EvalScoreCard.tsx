@@ -102,7 +102,7 @@ export function EvalScoreCard({ testCaseId, readonly = false }: EvalScoreCardPro
                     'px-3 py-1.5 transition-colors',
                     metricSet === option
                       ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground',
+                      : 'text-foreground/80 hover:text-foreground',
                   )}
                 >
                   {option === 'lite' ? 'Lite' : 'Full'}

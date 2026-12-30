@@ -7,7 +7,7 @@ const priorityConfig: Record<string, { label: string; class: string }> = {
   critical: { label: 'Critical', class: 'bg-red-600/10 text-red-700 hover:bg-red-600/20' },
   highest: { label: 'Highest', class: 'bg-red-500/10 text-red-600 hover:bg-red-500/20' },
   high: { label: 'High', class: 'bg-red-500/10 text-red-600 hover:bg-red-500/20' },
-  medium: { label: 'Medium', class: 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20' },
+  medium: { label: 'Medium', class: 'bg-amber-500/10 text-amber-800 dark:text-amber-400 hover:bg-amber-500/20' },
   low: { label: 'Low', class: 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20' },
   lowest: { label: 'Lowest', class: 'bg-slate-500/10 text-slate-500 hover:bg-slate-500/20' },
   none: { label: 'None', class: 'bg-slate-500/10 text-slate-500 hover:bg-slate-500/20' },

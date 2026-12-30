@@ -1,4 +1,4 @@
-import { Users, Activity, UserPlus, KeyRound } from 'lucide-react';
+import { Users, Activity, UserPlus } from 'lucide-react';
 import { format } from 'date-fns';
 import { CategoryAuditPage } from './shared/CategoryAuditPage';
 import type { CategoryPageConfig } from './shared/CategoryAuditPage';

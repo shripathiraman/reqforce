@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { format } from 'date-fns';
-import type { ColumnDef, SortingState } from '@tanstack/react-table';
+import type { ColumnDef } from '@tanstack/react-table';
 import {
   Shield,
   Activity,
@@ -12,12 +12,10 @@ import {
   Loader2,
   FileText,
   Copy,
-  Check,
   RefreshCcw,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/query-keys.config';
-import { parseADFToText } from '@/utils/parse-adf';
 import { formatActionType } from '@/utils/action-type';
 import { DataTable } from '@/components/shared/DataTable';
 import { AuditDetailDrawer } from './AuditDetailDrawer';
@@ -59,12 +57,6 @@ import type {
 const formatEntityType = (type: string): string => {
   return type.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 };
-
-// ─── Constants ───────────────────────────────────────────
-
-const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
-
-
 
 // ─── Stat Cards ──────────────────────────────────────────
 function StatsCards({ onFilter }: { onFilter: (f: Partial<AuditFilters>) => void }) {
@@ -127,8 +119,7 @@ function StatsCards({ onFilter }: { onFilter: (f: Partial<AuditFilters>) => void
       {cards.map((c) => (
         <Card
           key={c.label}
-          className="border-border/50 hover:border-primary/30 transition-all cursor-pointer group"
-          onClick={() => handleCardClick(c.label)}
+          className="border-border/50 hover:border-primary/30 transition-all relative group"
         >
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -136,7 +127,13 @@ function StatsCards({ onFilter }: { onFilter: (f: Partial<AuditFilters>) => void
                 <c.icon className={cn('h-5 w-5', c.color)} />
               </div>
               <div className="min-w-0">
-                <p className="text-xs text-muted-foreground truncate">{c.label}</p>
+                <button
+                    type="button"
+                    className="block max-w-full truncate text-xs text-muted-foreground rounded-sm text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                    onClick={() => handleCardClick(c.label)}
+                  >
+                    {c.label}
+                  </button>
                 <p className="text-xl font-bold tabular-nums">
                   {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : c.value.toLocaleString()}
                 </p>
@@ -178,6 +175,7 @@ function AuditFiltersBar({
               placeholder="Search by user, entity, IP…"
               className="pl-9 h-9"
               value={searchInput}
+              aria-label="Search the audit log"
               onChange={(e) => setSearchInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && onChange({ search: searchInput || undefined, page: 1 })}
             />
@@ -188,7 +186,7 @@ function AuditFiltersBar({
             value={filters.actionType || '_all'}
             onValueChange={(v) => onChange({ actionType: v === '_all' ? undefined : (v as AuditActionType), page: 1 })}
           >
-            <SelectTrigger className="w-[150px] h-9">
+            <SelectTrigger aria-label="Action" className="w-[150px] h-9">
               <SelectValue placeholder="Action Type" />
             </SelectTrigger>
             <SelectContent>
@@ -204,7 +202,7 @@ function AuditFiltersBar({
             value={filters.entityType || '_all'}
             onValueChange={(v) => onChange({ entityType: v === '_all' ? undefined : (v as AuditEntityType), page: 1 })}
           >
-            <SelectTrigger className="w-[150px] h-9">
+            <SelectTrigger aria-label="Entity" className="w-[150px] h-9">
               <SelectValue placeholder="Entity Type" />
             </SelectTrigger>
             <SelectContent>
@@ -220,7 +218,7 @@ function AuditFiltersBar({
             value={filters.userRole || '_all'}
             onValueChange={(v) => onChange({ userRole: v === '_all' ? undefined : v, page: 1 })}
           >
-            <SelectTrigger className="w-[130px] h-9">
+            <SelectTrigger aria-label="Role" className="w-[130px] h-9">
               <SelectValue placeholder="Role" />
             </SelectTrigger>
             <SelectContent>
@@ -235,6 +233,7 @@ function AuditFiltersBar({
           <Input
             type="date"
             className="w-[140px] h-9"
+            aria-label="From"
             value={filters.startDate || ''}
             onChange={(e) => onChange({ startDate: e.target.value || undefined, page: 1 })}
           />
@@ -242,6 +241,7 @@ function AuditFiltersBar({
           <Input
             type="date"
             className="w-[140px] h-9"
+            aria-label="To"
             value={filters.endDate || ''}
             onChange={(e) => onChange({ endDate: e.target.value || undefined, page: 1 })}
           />
@@ -398,7 +398,7 @@ function buildAuditColumns(onRowClick: (log: AuditLog) => void): ColumnDef<Audit
         if (!hasSnapshot) return <span className="text-xs text-muted-foreground/50">—</span>;
         const n = countChangedFields(log.beforeSnapshot, log.afterSnapshot);
         return (
-          <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
             <span className="font-medium">{n}</span> field{n !== 1 ? 's' : ''}
           </span>
         );
@@ -414,6 +414,7 @@ function buildAuditColumns(onRowClick: (log: AuditLog) => void): ColumnDef<Audit
           variant="ghost"
           size="sm"
           className="h-7 w-7 p-0"
+          aria-label="Show details"
           onClick={(e) => { e.stopPropagation(); onRowClick(row.original); }}
         >
           <Eye className="h-3.5 w-3.5" />
@@ -430,8 +431,7 @@ function MobileAuditCard({ log, onClick }: { log: AuditLog; onClick: () => void 
 
   return (
     <div
-      className="rounded-lg border p-4 space-y-3 hover:bg-muted/30 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="relative rounded-lg border p-4 space-y-3 hover:bg-muted/30 transition-colors"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -460,7 +460,7 @@ function MobileAuditCard({ log, onClick }: { log: AuditLog; onClick: () => void 
       </div>
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span className="tabular-nums">{format(new Date(log.createdAt), 'MMM dd, HH:mm:ss')}</span>
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs">
+        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs after:absolute after:inset-0" onClick={onClick}>
           <Eye className="mr-1 h-3 w-3" /> View
         </Button>
       </div>

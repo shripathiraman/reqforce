@@ -211,7 +211,7 @@ export function ExportsPage() {
                       : isCompleted && unlocked
                         ? 'bg-primary/15 text-primary hover:bg-primary/20'
                         : unlocked
-                          ? 'bg-muted text-muted-foreground hover:bg-muted/80'
+                          ? 'bg-muted text-foreground hover:bg-muted/80'
                           : 'bg-muted/40 text-muted-foreground/40 cursor-not-allowed',
                   )}
                 >
@@ -275,7 +275,7 @@ export function ExportsPage() {
                     >
                       <Icon className={cn('h-8 w-8', selectedFormat === value ? 'text-primary' : 'text-muted-foreground')} />
                       <span className="font-medium">{label}</span>
-                      <span className="text-xs text-muted-foreground">{desc}</span>
+                      <span className="text-xs text-foreground/80">{desc}</span>
                     </button>
                   ))}
                 </div>

@@ -163,7 +163,7 @@ export function JiraPage() {
               <Settings2 className="w-3.5 h-3.5 mr-2" />
               RULES
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setScoringProject(project)} className="h-8 text-xs font-semibold text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900 bg-transparent hover:bg-emerald-50 dark:hover:bg-emerald-900/20">
+            <Button variant="outline" size="sm" onClick={() => setScoringProject(project)} className="h-8 text-xs font-semibold text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900 bg-transparent hover:bg-emerald-50 dark:hover:bg-emerald-900/20">
               <BarChart2 className="w-3.5 h-3.5 mr-2" />
               SCORING
             </Button>
@@ -194,12 +194,12 @@ export function JiraPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           {workspaceConfig?.isConfigured ? (
-            <div className="flex items-center gap-2 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-3 py-1.5 rounded-full text-[11px] font-bold tracking-wider uppercase border border-emerald-500/20">
+            <div className="flex items-center gap-2 bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 px-3 py-1.5 rounded-full text-[11px] font-bold tracking-wider uppercase border border-emerald-500/20">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               {workspaceConfig.jiraBaseUrl || 'Workspace Connected'}
             </div>
           ) : (
-            <div className="flex items-center gap-2 bg-amber-500/10 text-amber-600 dark:text-amber-400 px-3 py-1.5 rounded-full text-[11px] font-bold tracking-wider uppercase border border-amber-500/20">
+            <div className="flex items-center gap-2 bg-amber-500/10 text-amber-800 dark:text-amber-400 px-3 py-1.5 rounded-full text-[11px] font-bold tracking-wider uppercase border border-amber-500/20">
               <AlertCircle className="w-3.5 h-3.5" />
               No Service Account — using personal tokens
             </div>

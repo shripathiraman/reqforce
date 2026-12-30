@@ -153,38 +153,6 @@
       "count": 1
     }
   },
-  "src/pages/audit/AuditPage.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
-  "src/pages/audit/ScoringConfigAuditPage.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/pages/audit/UserActivityAuditPage.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/pages/audit/shared/CategoryAuditPage.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    }
-  },
   "src/pages/audit/shared/audit-badge-helpers.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 7

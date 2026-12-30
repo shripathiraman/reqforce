@@ -109,7 +109,7 @@ def _evaluate_relevancy(item: EvaluationItemRequest) -> MetricEvaluationResult:
     return MetricEvaluationResult(
         score=round(score, 4),
         passed=score >= 0.6,
-        reason=f"Test steps show {ratio:.0%} semantic alignment with the requirement description.",
+        reason=f"{ratio:.0%} of the words in the test case are in the requirement.",
     )
 
 def _evaluate_structural_quality(item: EvaluationItemRequest) -> MetricEvaluationResult:
@@ -131,7 +131,7 @@ def _evaluate_structural_quality(item: EvaluationItemRequest) -> MetricEvaluatio
         score=round(score, 4),
         passed=score >= 0.5,
         reason=(
-            f"Structural quality scored {score * 100:.0%}. "
+            f"Structural quality scored {score:.0%}. "
             f"{'Setup detected.' if has_setup else 'Missing setup phase.'}"
         ),
     )

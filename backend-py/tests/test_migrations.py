@@ -5,6 +5,7 @@ from alembic.migration import MigrationContext
 from httpx import AsyncClient
 from sqlalchemy import create_engine
 from src import models  # noqa: F401
+from src.audit.models import AuditActionType, AuditEntityType
 from src.config import settings
 from src.database import Base
 from tests.conftest import Alembic, connect
@@ -49,6 +50,34 @@ def test_a_database_that_nestjs_created_keeps_its_data(
     assert result.returncode == 0, result.stderr
     with connect(empty_database) as database:
         assert database.execute("SELECT email FROM users").fetchall() == [("ada@example.com",)]
+
+
+def test_an_early_nestjs_audit_table_can_record_every_change(
+    empty_database: str, alembic: Alembic
+) -> None:
+    alembic("upgrade", "0006_chat_message_provenance")
+    with connect(empty_database) as database:
+        # As NestJS created it before 2026-05-14
+        database.execute("ALTER TYPE audit_logs_action_type_enum RENAME VALUE 'delete' TO 'old_a'")
+        database.execute(
+            "ALTER TYPE audit_logs_entity_type_enum RENAME VALUE 'configuration' TO 'old_e'"
+        )
+        database.execute(
+            "ALTER TABLE audit_logs ALTER COLUMN entity_id TYPE uuid USING entity_id::uuid"
+        )
+
+    result = alembic("upgrade", "head")
+
+    assert result.returncode == 0, result.stderr
+    with connect(empty_database) as database:
+        for action in AuditActionType:
+            for entity in AuditEntityType:
+                database.execute(
+                    "INSERT INTO audit_logs (user_id, user_name, user_role, action_type,"
+                    " entity_type, entity_id) VALUES (gen_random_uuid(), 'A', 'admin', %s, %s,"
+                    " 'Budget')",
+                    (action.value, entity.value),
+                )
 
 
 def test_a_partly_created_database_is_refused(empty_database: str, alembic: Alembic) -> None:

@@ -147,7 +147,7 @@ export function ExportJobStatus({
               variant="outline"
               onClick={() => onDelete(job.id)}
               disabled={isLoading || isProcessing}
-              className="flex-1 sm:flex-none text-destructive hover:text-destructive"
+              className="flex-1 sm:flex-none text-red-700 hover:text-red-800 dark:text-red-400"
             >
               <Trash2 className="mr-1.5 h-4 w-4" /> Delete
             </Button>

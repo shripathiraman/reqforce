@@ -84,6 +84,12 @@ async def test_an_evaluation_is_finished_when_the_answer_comes(
     # All words of the only criterion are in the steps
     assert result["metrics"]["completeness"]["score"] == 1
     assert "100%" in result["metrics"]["completeness"]["reason"]
+    # Opens a page first, then clicks: 0.4 + 0.3 + 0.3
+    assert result["metrics"]["structural_quality"] == {
+        "score": 1,
+        "passed": True,
+        "reason": "Structural quality scored 100%. Setup detected.",
+    }
     # No model was asked
     assert result["costEuro"] == 0
     detail = (await migrated_client.get(f"{URL}/runs/{run['runId']}", headers=tester)).json()

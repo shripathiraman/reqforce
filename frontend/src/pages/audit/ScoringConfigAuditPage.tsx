@@ -1,4 +1,4 @@
-import { Sliders, Activity, RotateCcw, Users } from 'lucide-react';
+import { Sliders, Activity, Users } from 'lucide-react';
 import { format } from 'date-fns';
 import { CategoryAuditPage } from './shared/CategoryAuditPage';
 import type { CategoryPageConfig } from './shared/CategoryAuditPage';
