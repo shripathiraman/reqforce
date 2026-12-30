@@ -8,7 +8,7 @@ One service, `backend-py/src/platform/llm/`, makes every LLM call. Parsing, scor
 2. Check the [budget](#budget), again before each further try.
 3. Call the primary provider. After a timeout, a rate limit or a server error, wait and try again. The wait doubles each time, and doubles once more for a rate limit. The number of retries is a setting of the workflow.
 4. If that fails, or the provider refuses the call (for example a wrong key), do the same with the fallback provider.
-5. If both fail, raise an error that says why. Never return an empty answer.
+5. If both fail, raise an error that says why. Never return an empty answer. When a provider refuses the request itself, the error has the provider's explanation, unless it could repeat a key or the prompt.
 
 - Providers: OpenAI, Groq and Google Gemini. All three offer the OpenAI API, so one client serves them.
 - Keys: a user's personal key first, then the key on the settings page.
@@ -44,7 +44,7 @@ The NestJS defaults no longer exist. Groq shut down its two on 2026-08-16, and O
 | OpenAI | `gpt-6-luna` | `gpt-6.2-sol` |
 | Google Gemini | `gemini-3.5-flash-lite` | `gemini-3.8-flash` |
 
-These models think before they answer. Groq and Gemini are told to think little, and get 1,024 tokens for it on top of the workflow's limit. OpenAI is told not to think. The temperature setting is not sent to OpenAI, because its documentation does not say that these models accept it.
+These models think before they answer. Groq and Gemini are told to think little, and get 1,024 tokens for it on top of the workflow's limit. OpenAI is told not to think, except `gpt-6.2-sol`, which refuses that: it is told to think little, and gets 8,192 tokens for it. The temperature setting is not sent to OpenAI, because its documentation does not say that these models accept it.
 
 ## Testing it
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -15,6 +16,9 @@ from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 from src.platform.llm.catalog import PROVIDERS
 
 Messages = Sequence[ChatCompletionMessageParam]
+
+API_KEY = re.compile(r"\b(sk-|gsk_|AIza)")
+MAX_EXPLANATION = 300
 
 
 @dataclass(frozen=True)
@@ -65,14 +69,39 @@ class ProviderError(Exception):
         self.reply = reply or Reply()
 
 
-def _status_error(route: Route, status: int) -> ProviderError:
+def _explanation(error: openai.APIStatusError, route: Route, messages: Messages) -> str:
+    """What the provider says is wrong, or nothing if that could repeat a key or the prompt."""
+    body = error.body if isinstance(error.body, dict) else {}
+    message = body.get("message")
+    if not isinstance(message, str) or str(body.get("param") or "").startswith("messages"):
+        return ""
+    words = message.split()
+    text = " ".join(words)
+    if route.api_key in text or API_KEY.search(text):
+        return ""
+    prompt = " ".join(" ".join(str(m.get("content", "")).split()) for m in messages).lower()
+    quotes = (" ".join(words[i : i + 4]).lower() for i in range(len(words) - 3))
+    if any(quote in prompt for quote in quotes):
+        return ""
+    return text if len(text) <= MAX_EXPLANATION else f"{text[:MAX_EXPLANATION]}…"
+
+
+def _status_error(
+    route: Route, error: openai.APIStatusError, messages: Messages
+) -> ProviderError:
+    status = error.status_code
     if status in (401, 403):
         return ProviderError(f"{route.label} refused the API key")
     if status == 404:
         return ProviderError(f"{route.label} does not offer the model {route.model}")
     if status == 429:
         return ProviderError(f"{route.label} is limiting requests", retry=True, rate_limited=True)
-    return ProviderError(f"{route.label} answered with HTTP {status}", retry=status >= 500)
+    if status >= 500:
+        return ProviderError(f"{route.label} answered with HTTP {status}", retry=True)
+    reason = f"{route.label} refused the request (HTTP {status})"
+    if text := _explanation(error, route, messages):
+        reason = f"{reason}: {text}"
+    return ProviderError(reason)
 
 
 def _reply(completion: ChatCompletion) -> Reply:
@@ -121,7 +150,7 @@ async def ask(
             f"{route.label} did not answer in time", retry=True, timed_out=True
         ) from error
     except openai.APIStatusError as error:
-        raise _status_error(route, error.status_code) from error
+        raise _status_error(route, error, messages) from error
     except openai.APIError as error:
         raise ProviderError(f"{route.label} could not be reached", retry=True) from error
 

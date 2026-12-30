@@ -40,8 +40,8 @@ def answer(content: str = "Hello", tokens: tuple[int, int] = (1000, 200), **more
     )
 
 
-def refusal(status: int) -> Response:
-    return Response(status, json={"error": {"message": "provider detail"}})
+def refusal(status: int, message: str = "provider detail", **more: Any) -> Response:
+    return Response(status, json={"error": {"message": message, **more}})
 
 
 class Provider:
