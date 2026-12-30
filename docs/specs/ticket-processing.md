@@ -17,7 +17,7 @@ The API sends one job per ticket to the Celery worker. If the queue cannot be re
 ## One job
 
 1. **Skip** the ticket if its Jira status is not a trigger status, or a skip condition of the project matches. It becomes `skipped`, with the reason.
-2. **Parse.** The model gets the fields that the project's field mapping allows, and returns title, description, acceptance criteria, preconditions, constraints, module and priority. Status `parsing`.
+2. **Parse.** The model gets the fields that the project's field mapping allows, and returns title, description, acceptance criteria, preconditions, constraints, module and priority. It only copies what the ticket states: a ticket without acceptance criteria gets none, and loses those points. A new start reads the criteria from Jira again, but keeps what a person wrote or removed. Status `parsing`.
 3. **Score.** Rules give 0 to 9 points. The model may change that by one point. Status `scoring`.
 4. **Route** to `generation_queued`, `review_required` or `rejected`.
 
@@ -62,8 +62,9 @@ When Jira sends a ticket again:
 The project's scoring config decides the rules, the prompt, the weights and the limits. Without an active config, the built-in rules and the default prompt apply.
 
 - Rules: those of the template and its parents, where a child replaces a parent's rule with the same ID. The project's own rules replace all of them.
-- Prompt: the project's own prompt, else the template's Langfuse prompt, else the template's text plus the instruction tags that the project chose.
-- `score = round(rules × ruleWeight + (rules + adjustment) × llmWeight)`, half rounds up, kept within 0 to 9.
+- Prompt: the project's own prompt replaces everything. Otherwise the scoring prompt applies, followed by the template's Langfuse prompt, or else by the template's text plus the instruction tags that the project chose.
+- The rules only count. The model judges the quality, such as whether a tester can say pass or fail for each criterion, and returns an adjustment from -3 to +1. It also proposes a better story.
+- `score = round(rules × ruleWeight + (rules + adjustment) × llmWeight)`, kept within 0 to 9. Half rounds in the direction of the adjustment, so that -1 counts at equal weights. The improvement strategy follows from this score.
 - If the model's confidence is below the limit (70 by default), its adjustment is ignored and a person must decide. The same happens if no provider answers in the expected format.
 
 | First that applies | Status |
@@ -84,7 +85,7 @@ Scoring by a click uses the same steps and answers directly. It moves the ticket
 
 | | Requirement parser | Requirement scorer |
 |---|---|---|
-| ID and version | `requirement-parser` 1 | `requirement-scorer` 1 |
+| ID and version | `requirement-parser` 2 | `requirement-scorer` 2 |
 | Output | `ParsedRequirement` | `ScoreReview` |
 | Tools and permissions | None | None |
 | Model, timeout, retries | Workflow `requirementParsing` in the AI settings | Workflow `requirementScoring`. The project can name another model and answer length. |
@@ -99,5 +100,8 @@ Each result is stored with its Jira key and version, the rules and prompt used, 
 
 - NestJS always scored with no constraints, so a ticket without a config could not reach 80%. Here the parsed constraints count.
 - NestJS scored the description as raw JSON when it came from Jira. Here the rules see its text.
+- NestJS let the model derive missing acceptance criteria, which then earned points. Here they stay missing.
+- NestJS limited the adjustment to one point, and rounded -1 away at equal weights.
+- NestJS replaced the scoring prompt with the template's, even with an empty one. Here the template adds to it.
 - NestJS kept the failed step's error only for the last try, and could process one ticket twice at the same time.
 - NestJS compared the rule score of a dry run with the final score, which includes the AI adjustment. The page and the API also used different field names, so the test button never worked.

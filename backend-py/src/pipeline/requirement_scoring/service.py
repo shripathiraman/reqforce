@@ -20,7 +20,11 @@ from src.pipeline.jira.client import description_text, field_text
 from src.pipeline.jira.models import JiraTicket, JiraTicketStatus, requirement_score_label
 from src.pipeline.jira.prompt import element
 from src.pipeline.lifecycle import ROUTABLE
-from src.pipeline.requirement_scoring.config import ScoringConfig, load_scoring_config
+from src.pipeline.requirement_scoring.config import (
+    SCORING_PROMPT,
+    ScoringConfig,
+    load_scoring_config,
+)
 from src.pipeline.requirement_scoring.configurable import evaluate_rules
 from src.pipeline.requirement_scoring.rules import (
     MAX_SCORE,
@@ -28,6 +32,7 @@ from src.pipeline.requirement_scoring.rules import (
     evaluate,
     not_evaluated,
     percent,
+    strategy,
 )
 from src.pipeline.requirement_scoring.schemas import (
     RequirementEvaluation,
@@ -43,11 +48,13 @@ from src.workspace.hitl.reviews import end_obsolete_reviews, open_review
 
 SCORER = Agent(
     id="requirement-scorer",
-    version="1",
+    version="2",
     workflow="requirementScoring",
-    prompt_name="requirement_scoring_system",
+    prompt_name=SCORING_PROMPT,
 )
 CONFIDENCE_LIMIT = 70
+# The rules count, and only the model can tell that what they counted is of no use
+LOWEST_ADJUSTMENT, HIGHEST_ADJUSTMENT = -3, 1
 
 
 @dataclass(frozen=True)
@@ -69,9 +76,9 @@ def _texts(value: Any) -> list[str]:
     return [str(item) for item in value] if isinstance(value, list) else []
 
 
-def _round(value: float) -> int:
-    """Half rounds up. Python's `round` would turn 6.5 into 6."""
-    return math.floor(value + 0.5)
+def _round(value: float, *, down: bool = False) -> int:
+    """Python's `round` would turn both 6.5 and 5.5 into 6."""
+    return math.ceil(value - 0.5) if down else math.floor(value + 0.5)
 
 
 def score_call(user_id: UUID, role: str, ticket_id: UUID) -> LlmCall:
@@ -126,7 +133,7 @@ def _review_prompt(ticket: JiraTicket, description: str, rules: RequirementEvalu
         "Improvements that the rules suggest:",
         *(f"{i}. {text}" for i, text in enumerate(rules.improvements, 1)),
         "",
-        "Is this score fair? Should it be adjusted? What are the top 3 improvements?",
+        "Does the quality of the story justify this score?",
     ]
     return "\n".join(lines)
 
@@ -159,12 +166,15 @@ def _combine(
         )
     limit = config.confidence_limit if config else CONFIDENCE_LIMIT
     sure = review.confidence >= limit
-    adjustment = max(-1, min(1, _round(review.adjustment))) if sure else 0
+    adjustment = _round(review.adjustment, down=review.adjustment < 0) if sure else 0
+    adjustment = max(LOWEST_ADJUSTMENT, min(HIGHEST_ADJUSTMENT, adjustment))
     base = rules.total_score
     total = base
     if sure:
         rule_weight, llm_weight = (config.rule_weight, config.llm_weight) if config else (0.5, 0.5)
-        total = _round(base * rule_weight + (base + adjustment) * llm_weight)
+        weighted = base * rule_weight + (base + adjustment) * llm_weight
+        # Half goes the way of the adjustment. Otherwise -1 would be lost at equal weights.
+        total = _round(weighted, down=adjustment < 0)
         total = max(0, min(MAX_SCORE, total))
     return rules.model_copy(
         update={
@@ -174,7 +184,7 @@ def _combine(
             "confidence": review.confidence,
             "llm_analysis": review.reasoning,
             "improvements": review.improvements or rules.improvements,
-            "improvement_strategy": review.improvement_strategy,
+            "improvement_strategy": strategy(total),
             "revised_story_proposal": _proposal(review.revised_story),
             "hitl_required": not sure,
             "hitl_reason": None

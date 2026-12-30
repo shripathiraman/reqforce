@@ -12,23 +12,26 @@ Strategy = Literal["QUICK_FIX", "MAJOR_REVISION", "READY"]
 
 
 class RevisedStory(CamelModel):
-    title: str = ""
-    business_value: str = ""
-    acceptance_criteria: list[str] = []
+    title: str = Field(default="", description="As a ..., I want ..., so that ...")
+    business_value: str = Field(default="", description="Why it matters, with a number if known")
+    acceptance_criteria: list[str] = Field(
+        default=[], description="Given ..., when ..., then ... One outcome each, at most 8"
+    )
     constraints: list[str] = []
 
 
 class ScoreReview(CamelModel):
     """What the model must return."""
 
-    adjustment: float = Field(description="-1, 0 or +1, added to the score of the rules")
-    confidence: float = Field(ge=0, le=100, description="0 to 100: certainty of the final score")
-    reasoning: str = Field(description="Why the score is adjusted or not")
-    improvements: list[str] = Field(description="The most useful improvements, at most 3")
-    improvement_strategy: Strategy = Field(
-        description="QUICK_FIX for 1 or 2 improvements, MAJOR_REVISION for 3 or more, READY for 8 or 9"
+    adjustment: float = Field(description="-3 to +1, added to the score of the rules")
+    confidence: float = Field(ge=0, le=100, description="0 to 100: certainty of the adjustment")
+    reasoning: str = Field(description="Why the score is adjusted or not, in 1 to 3 sentences")
+    improvements: list[str] = Field(
+        description="At most 3, the most useful first. Empty if nothing needs to change"
     )
-    revised_story: RevisedStory | None = Field(default=None, description="A better version")
+    revised_story: RevisedStory | None = Field(
+        default=None, description="The better version. null only if there are no improvements"
+    )
 
 
 class PartScore(CamelModel):

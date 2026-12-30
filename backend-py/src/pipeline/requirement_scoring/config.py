@@ -16,6 +16,12 @@ from src.platform.llm.agent import Prompt, load_prompt
 from src.platform.project_config.models import ProjectScoringConfig, ScoringConfigVersion
 from src.workspace.templates.models import ScoringTemplate
 
+SCORING_PROMPT = "requirement_scoring_system"
+TEMPLATE_INTRODUCTION = (
+    "This project also has the instructions below. Use what they say about its domain. "
+    "Where they differ from the above on the adjustment or the format, the above wins."
+)
+
 
 @dataclass(frozen=True)
 class ScoringConfig:
@@ -51,9 +57,19 @@ async def _template_chain(db: AsyncSession, template_id: UUID) -> list[ScoringTe
 
 
 async def _prompt(own: ProjectScoringConfig, chain: list[ScoringTemplate]) -> Prompt:
-    template = chain[-1]
+    """The project's own prompt, or the common one with what the template adds to it."""
     if own.custom_prompt:
         return Prompt("project", own.custom_prompt, f"{own.updated_at:%Y-%m-%dT%H:%M:%S}")
+    common = await load_prompt(SCORING_PROMPT)
+    added = await _template_prompt(own, chain)
+    version = f"{added.version}, {common.name} {common.version}"
+    if not added.text.strip():
+        return Prompt(added.name, common.text, version)
+    return Prompt(added.name, f"{common.text}\n\n{TEMPLATE_INTRODUCTION}\n\n{added.text}", version)
+
+
+async def _template_prompt(own: ProjectScoringConfig, chain: list[ScoringTemplate]) -> Prompt:
+    template = chain[-1]
     if template.langfuse_prompt_name:
         prompt = await load_prompt(template.langfuse_prompt_name)
         if prompt.text:

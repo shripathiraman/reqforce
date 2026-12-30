@@ -86,7 +86,7 @@ def _passes_filters(project: JiraProject, fields: dict[str, Any]) -> bool:
     )
 
 
-def _mapped_fields(project: JiraProject) -> dict[str, str]:
+def mapped_fields(project: JiraProject) -> dict[str, str]:
     """Jira field ID by the ReqForce column it is mapped to."""
     assignments = [a for a in project.fields_to_extract if isinstance(a, dict)]
     return {a["mapTo"]: a["id"] for a in assignments if a.get("mapTo") and a.get("id")}
@@ -120,7 +120,7 @@ def _metadata(fields: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _content(fields: dict[str, Any], mapped: dict[str, str]) -> dict[str, Any]:
+def jira_columns(fields: dict[str, Any], mapped: dict[str, str]) -> dict[str, Any]:
     description = fields.get("description")
     if isinstance(description, dict):
         # The web app renders Atlassian Document Format from this JSON
@@ -157,11 +157,11 @@ def _update(
     fields = issue["fields"]
     now = datetime.now(UTC)
     content_changed = _content_changed(ticket, fields, mapped)
-    content = _content(fields, mapped)
-    metadata = {**_metadata(fields), **{column: content[column] for column in JIRA_OWNED}}
+    new = jira_columns(fields, mapped)
+    metadata = {**_metadata(fields), **{column: new[column] for column in JIRA_OWNED}}
     # People and the parser can change the module, so only a change in Jira replaces it
-    if content["module"] != _content((ticket.raw_content or {}).get("fields") or {}, mapped)["module"]:
-        metadata["module"] = content["module"]
+    if new["module"] != jira_columns((ticket.raw_content or {}).get("fields") or {}, mapped)["module"]:
+        metadata["module"] = new["module"]
     moved = ticket.project_id != project.id
     if not (content_changed or moved or any(getattr(ticket, k) != v for k, v in metadata.items())):
         return False
@@ -169,10 +169,10 @@ def _update(
     assign(ticket, metadata)
     ticket.project_id = project.id
     if content_changed:
-        assign(ticket, content)
         if ticket.status != JiraTicketStatus.GENERATING:
             restart(ticket)
             ticket.content_changed_at = now
+        assign(ticket, new)
     ticket.raw_content = issue
     ticket.fetched_at = now
     return True
@@ -189,14 +189,14 @@ async def _save(
         .execution_options(populate_existing=True)
     )
     known = {ticket.jira_key: ticket for ticket in rows.scalars()}
-    mapped = _mapped_fields(project)
+    mapped = mapped_fields(project)
     changed = 0
     for issue in issues:
         ticket = known.get(issue["key"])
         if ticket:
             changed += _update(ticket, issue, project, mapped)
             continue
-        values = {**_metadata(issue["fields"]), **_content(issue["fields"], mapped)}
+        values = {**_metadata(issue["fields"]), **jira_columns(issue["fields"], mapped)}
         db.add(
             JiraTicket(
                 jira_key=issue["key"],

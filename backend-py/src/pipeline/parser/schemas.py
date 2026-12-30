@@ -21,9 +21,15 @@ class ParsedRequirement(CamelModel):
         description="The feature area, for example Authentication or Payments",
     )
     description: str = Field(min_length=10, description="A clean, well-structured description")
-    acceptance_criteria: list[Criterion] = Field(min_length=1, description="One item each")
-    preconditions: list[str] = Field(description="What must be true before a test starts")
-    constraints: list[str] = Field(description="Technical or business limits in the ticket")
+    acceptance_criteria: list[Criterion] = Field(
+        description="Those that the ticket states, one item each. Empty if it states none"
+    )
+    preconditions: list[str] = Field(
+        description="What the ticket says must be true before a test starts. Empty if nothing"
+    )
+    constraints: list[str] = Field(
+        description="Technical or business limits that the ticket states. Empty if none"
+    )
     priority: str = Field(description="For example High, Medium or Low")
 
 

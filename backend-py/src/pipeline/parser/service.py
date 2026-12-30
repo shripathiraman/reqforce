@@ -8,25 +8,34 @@ from src.pipeline.jira.client import description_text
 from src.pipeline.jira.models import JiraProject, JiraTicket
 from src.pipeline.jira.prompt import DEFAULT_FIELDS, ticket_prompt
 from src.pipeline.jira.schemas import FieldAssignment
+from src.pipeline.jira.sync import jira_columns, mapped_fields
 from src.pipeline.parser.schemas import ParsedRequirement, StoredRequirement
 from src.platform.llm.agent import UNTRUSTED_INPUT, Agent, load_prompt, provenance
 from src.platform.llm.service import LlmCall, LlmService
 
 PARSER = Agent(
     id="requirement-parser",
-    version="1",
+    version="2",
     workflow="requirementParsing",
     prompt_name="requirement_parser_system",
 )
 
 
-def _column_values(ticket: JiraTicket) -> dict[str, Any]:
+def _criteria(ticket: JiraTicket, project: JiraProject | None) -> list[str]:
+    """Those in ReqForce, or those in Jira after a new start has cleared the parser's."""
+    if ticket.acceptance_criteria is not None or project is None:
+        return ticket.acceptance_criteria or []
+    fields = (ticket.raw_content or {}).get("fields") or {}
+    return jira_columns(fields, mapped_fields(project))["acceptance_criteria"] or []
+
+
+def _column_values(ticket: JiraTicket, project: JiraProject | None) -> dict[str, Any]:
     """The fields that people and skip conditions name by their ReqForce name."""
     points = ticket.story_points
     return {
         "summary": ticket.summary,
         "description": description_text(ticket.description),
-        "acceptanceCriteria": ticket.acceptance_criteria or [],
+        "acceptanceCriteria": _criteria(ticket, project),
         "priority": ticket.priority,
         "labels": ticket.labels or [],
         # 3 and not 3.0, as Jira shows it
@@ -40,7 +49,7 @@ def skip_reason(ticket: JiraTicket, project: JiraProject | None) -> str | None:
     allowed = project.trigger_statuses
     if allowed and ticket.jira_status and ticket.jira_status not in allowed:
         return f"Jira status {ticket.jira_status} is not a trigger status"
-    values = _column_values(ticket)
+    values = _column_values(ticket, project)
     for condition in project.conditions:
         field, target = condition.get("field"), str(condition.get("value") or "")
         if field in values and (reason := _match(condition.get("operator"), values[field], target)):
@@ -69,7 +78,7 @@ def build_prompt(ticket: JiraTicket, project: JiraProject | None) -> str:
         if isinstance(field, dict)
     ] or [FieldAssignment(id=name, role="primary") for name in (*DEFAULT_FIELDS, "acceptanceCriteria")]
     raw = (ticket.raw_content or {}).get("fields") or {}
-    columns = _column_values(ticket)
+    columns = _column_values(ticket, project)
 
     def value(field: FieldAssignment) -> Any:
         # Before what Jira sent, because people can edit these in ReqForce

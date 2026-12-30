@@ -32,6 +32,8 @@ One service, `backend-py/src/platform/llm/`, makes every LLM call. Parsing, scor
 
 Every attempt, failed ones included, becomes a row in `token_usage` with its provider, model, tokens, time and cost. The row is saved in its own transaction, so it stays if the caller fails. Langfuse gets the prompt, the answer and the same numbers, unless logging is off for the workflow. If Langfuse is down, the call still works.
 
+The `production` version of a prompt in Langfuse wins over the text in the code. At startup, the backend adds the prompts that Langfuse does not have, and replaces a text that an earlier release published. It never replaces a text that a person wrote.
+
 Prices are in `platform/llm/catalog.py`, per model, read from the providers' price pages on 2026-12-30. They are in US dollars and counted as euros, as in NestJS, which overstates the cost a little. A model that is not in the list costs as much as the provider's most expensive one.
 
 ## Models

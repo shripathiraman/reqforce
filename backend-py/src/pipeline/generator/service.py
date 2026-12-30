@@ -24,10 +24,11 @@ from src.workspace.test_cases.models import TestCase, TestCaseStatus, TestCaseTy
 
 GENERATOR = Agent(
     id="test-case-generator",
-    version="1",
+    version="2",
     workflow="testCaseGeneration",
     prompt_name="test_case_generator_system",
 )
+NO_CRITERIA = "The ticket states none. Test what the description says, and give no numbers."
 REPLACEABLE = (TestCaseStatus.PENDING_REVIEW, TestCaseStatus.REJECTED)
 
 
@@ -48,7 +49,7 @@ def build_prompt(ticket: JiraTicket, options: JobOptions, existing: list[TestCas
         f"Title: {fields.get('title') or ticket.summary}",
         f"Module: {fields.get('module') or ticket.module or 'Unknown'}",
         f"Description: {fields.get('description') or description_text(ticket.description)}",
-        f"Acceptance criteria:\n{criteria or 'None'}",
+        f"Acceptance criteria:\n{criteria or NO_CRITERIA}",
         f"Preconditions:\n{_bullets(fields.get('preconditions') or [])}",
         f"Constraints:\n{_bullets(fields.get('constraints') or [])}",
     ]

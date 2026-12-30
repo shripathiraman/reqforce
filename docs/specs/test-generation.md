@@ -34,7 +34,7 @@ Write test cases for a scored ticket with AI. Stage 4 of the NestJS migration th
 
 | | Test case generator |
 |---|---|
-| ID and version | `test-case-generator` 1 |
+| ID and version | `test-case-generator` 2 |
 | Output | `GenerationOutput` |
 | Tools and permissions | None |
 | Model, timeout, retries | Workflow `testCaseGeneration` in the AI settings |
