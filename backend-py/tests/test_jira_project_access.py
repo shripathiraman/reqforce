@@ -70,7 +70,7 @@ async def test_a_tester_sees_only_tickets_of_assigned_projects(
     stats = await migrated_client.get("/api/v1/jira/tickets/stats", headers=tester)
 
     assert [t["jiraKey"] for t in tickets.json()["data"]] == ["MINE-1"]
-    assert tickets.json()["total"] == 1
+    assert tickets.json()["pagination"]["total"] == 1
     assert stats.json()["total"] == 1
     for ticket, expected in ((mine, 200), (other, 404)):
         url = f"/api/v1/jira/tickets/{ticket}"

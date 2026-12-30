@@ -101,7 +101,7 @@ def sign_in(migrated_client: AsyncClient, empty_database: str) -> SignIn:
     """Create a user with a role and return the headers of a logged-in session."""
 
     async def run(name: str, role: str) -> dict[str, str]:
-        account = {"email": f"{name}@example.com", "password": "Correct-horse-1"}
+        account = {"email": f"{name.lower()}@example.com", "password": "Correct-horse-1"}
         await migrated_client.post("/api/v1/auth/register", json={"name": name, **account})
         with connect(empty_database) as database:
             database.execute(

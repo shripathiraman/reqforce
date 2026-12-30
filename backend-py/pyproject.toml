@@ -62,7 +62,6 @@ ignore = ["E501"]
 # one of these files, fix it and delete its line.
 [tool.ruff.lint.per-file-ignores]
 "src/assistant/chatbot/models.py" = ["UP042"]
-"src/assistant/chatbot/router.py" = ["B008", "FAST002"]
 "src/audit/models.py" = ["UP042"]
 "src/audit/router.py" = ["B008", "FAST002"]
 "src/identity/auth/router.py" = ["B008", "FAST002"]
@@ -77,23 +76,18 @@ ignore = ["E501"]
 "src/pipeline/generator/models.py" = ["UP042"]
 "src/pipeline/generator/router.py" = ["B008", "FAST002"]
 "src/pipeline/parser/router.py" = ["B008", "FAST002"]
-"src/pipeline/requirement_scoring/router.py" = ["B008", "FAST002"]
 "src/pipeline/requirement_workflow/models.py" = ["UP042"]
 "src/pipeline/requirement_workflow/router.py" = ["B008", "FAST002"]
 "src/platform/dashboard/router.py" = ["B008", "FAST002"]
 "src/platform/notifications/models.py" = ["UP042"]
 "src/platform/notifications/router.py" = ["B008", "FAST002"]
 "src/platform/project_config/router.py" = ["B008", "FAST002"]
-"src/platform/settings/router.py" = ["B008", "FAST002"]
 "src/platform/token_usage/models.py" = ["UP042"]
 "src/platform/token_usage/router.py" = ["B008", "FAST002"]
 "src/workspace/export/models.py" = ["UP042"]
-"src/workspace/export/router.py" = ["ASYNC230", "ASYNC240", "B008", "FAST002"]
 "src/workspace/hitl/models.py" = ["UP042"]
-"src/workspace/hitl/router.py" = ["B008", "FAST002"]
 "src/workspace/templates/router.py" = ["B008", "FAST002"]
 "src/workspace/test_cases/models.py" = ["UP042"]
-"src/workspace/test_cases/router.py" = ["B008", "FAST002"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -109,7 +103,6 @@ module = [
     "src.platform.dashboard.service",
     "src.platform.notifications.service",
     "src.platform.project_config.service",
-    "src.workspace.test_cases.router",
 ]
 ignore_errors = true
 

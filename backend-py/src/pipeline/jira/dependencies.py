@@ -9,18 +9,13 @@ from uuid import UUID
 import httpx
 from fastapi import Depends
 from sqlalchemy import ColumnElement, select, true
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.database import get_db
+from src.dependencies import Db, User
 from src.exceptions import NotFoundError
-from src.identity.security import CurrentUser, get_current_user
 from src.pipeline.jira.client import jira_connection
 from src.pipeline.jira.models import JiraProject, JiraTicket, ProjectMember
 
 UNRESTRICTED_ROLES = {"admin", "qa_lead"}
-
-Db = Annotated[AsyncSession, Depends(get_db)]
-User = Annotated[CurrentUser, Depends(get_current_user)]
 
 
 def project_filter(user: User) -> ColumnElement[bool]:
