@@ -1,10 +1,8 @@
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { Shield, DollarSign, RotateCcw, Clock } from 'lucide-react';
 import type { WorkflowTuning } from '@/hooks/useSettings';
-import type { WorkflowKey } from './WorkflowConfigTable';
-import { WORKFLOW_META } from './WorkflowConfigTable';
+import type { WorkflowKey } from './workflows';
 
 interface GuardrailSidebarProps {
   workflows: Record<WorkflowKey, WorkflowTuning>;
@@ -39,7 +37,7 @@ export function GuardrailSidebar({ workflows }: GuardrailSidebarProps) {
       <div>
         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Credential Scope</p>
         <p className="text-sm mt-1">Workspace-level integrations</p>
-        <p className="text-[11px] text-muted-foreground">API keys managed via environment variables and profile settings</p>
+        <p className="text-[11px] text-muted-foreground">API keys are set under Global Setup. A personal key in a profile wins.</p>
       </div>
 
       <Separator />

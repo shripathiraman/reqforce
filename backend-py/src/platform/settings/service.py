@@ -193,7 +193,10 @@ async def test_jira_connection(
         latency = int((time.monotonic() - start) * 1000)
         if resp.status_code == 200:
             return ConnectionTestResponse(
-                success=True, provider="jira", message="Jira connection successful", latencyMs=latency
+                success=True,
+                provider="jira",
+                message="Jira connection successful",
+                latencyMs=latency,
             )
         return ConnectionTestResponse(
             success=False,

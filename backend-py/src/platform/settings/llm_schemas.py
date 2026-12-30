@@ -45,11 +45,11 @@ class WorkflowTuning(CamelModel):
 class LlmSettings(CamelModel):
     primary: ProviderSettings = ProviderSettings(
         provider="groq",
-        simple_model="llama-3.1-8b-instant",
-        large_model="llama-3.3-70b-versatile",
+        simple_model="openai/gpt-oss-20b",
+        large_model="openai/gpt-oss-120b",
     )
     fallback: ProviderSettings = ProviderSettings(
-        provider="openai", simple_model="gpt-4o-mini", large_model="gpt-4o"
+        provider="openai", simple_model="gpt-6-luna", large_model="gpt-6.2-sol"
     )
     max_concurrency: int = Field(default=5, ge=1)
     retry_count: int = Field(default=2, ge=0)

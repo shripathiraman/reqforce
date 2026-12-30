@@ -26,7 +26,7 @@ What exists and what works, checked against the code on 2026-12-30. When you tur
 | `identity/` | Login, users, profile, tenants, roles, encryption |
 | `pipeline/` | Jira, parsing, scoring, workflow, generation, evaluation |
 | `workspace/` | Test cases, templates, coverage, human review (HITL), exports |
-| `platform/` | Settings, project scoring config, dashboard, notifications, token usage |
+| `platform/` | Settings, LLM calls, project scoring config, dashboard, notifications, token usage |
 | `assistant/`, `audit/`, `health/` | Chatbot, audit log, health checks |
 | `eval_runner/` | Command-line evaluation runs against a Langfuse dataset |
 
@@ -58,10 +58,11 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Login, users, roles | Works | "Forgot password" replies that an email was sent, but none is. |
 | Test cases | Partial | List, edit (steps included), approve and reject work. Regenerate is a stub. |
 | Exports | Partial | CSV and Excel work, with filters. PDF and Zephyr requests are refused with a message. People see only their own exports. |
-| Settings, budgets, templates, project scoring config | Partial | Saved, but no pipeline step reads them. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. |
+| Settings, budgets, templates, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. No pipeline step reads the templates and the scoring config yet. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. |
 | Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
 | Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |
 | Jira ticket sync | Partial | Sync All and polling download tickets, see the [spec](specs/jira-ticket-sync.md). "Resync selected", "Process selected" and webhooks import nothing. |
+| AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Only the test button on the AI settings page uses it so far. Not tested against a real provider. |
 | Parsing | Stub | Copies the ticket's own fields. No LLM. |
 | Scoring | Partial | The legacy built-in rules work, simulation included. No LLM step. Ignores the project's rules, and does not route the ticket. |
 | Workflow | Stub | Start saves a row at `extract` / `running`, and nothing advances it. |

@@ -4,10 +4,13 @@ export interface BudgetAllocations {
   parsing: number;
 }
 
+export type ExhaustionBehavior = 'fallback_to_groq' | 'hard_stop';
+
 export interface BudgetSettings {
   monthlyLimit: number;
   alertThreshold: number;
   allocations: BudgetAllocations;
+  exhaustionBehavior: ExhaustionBehavior;
 }
 
 export interface BudgetStats {
@@ -22,6 +25,7 @@ export interface BudgetSettingsApi {
   monthlyBudgetEur: number;
   alertThresholdPercent: number;
   allocation: BudgetAllocations;
+  exhaustionBehavior: ExhaustionBehavior;
 }
 
 export interface BudgetUsage {
@@ -41,6 +45,7 @@ export const toBudgetSettings = (api: BudgetSettingsApi): BudgetSettings => ({
     chatbot: Number(api.allocation?.chatbot ?? 40),
     parsing: Number(api.allocation?.parsing ?? 20),
   },
+  exhaustionBehavior: api.exhaustionBehavior ?? 'fallback_to_groq',
 });
 
 export const toBudgetSettingsApi = (settings: BudgetSettings): BudgetSettingsApi => ({
@@ -51,4 +56,5 @@ export const toBudgetSettingsApi = (settings: BudgetSettings): BudgetSettingsApi
     chatbot: Number(settings.allocations?.chatbot ?? 40),
     parsing: Number(settings.allocations?.parsing ?? 20),
   },
+  exhaustionBehavior: settings.exhaustionBehavior,
 });
