@@ -6,6 +6,7 @@ import re
 import threading
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -139,7 +140,9 @@ async def test_sync_downloads_every_page_of_tickets(
     assert project["ticketCount"] == 5
     assert project["lastSyncedAt"]
     stats = (await migrated_client.get(f"{API}/tickets/stats", headers=admin)).json()
-    assert stats["lastSyncedAt"] == project["lastSyncedAt"]
+    assert datetime.fromisoformat(stats["lastSyncedAt"]) == datetime.fromisoformat(
+        project["lastSyncedAt"]
+    )
 
 
 async def test_sync_reads_the_mapped_fields(

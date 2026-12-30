@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import math
 from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
@@ -10,18 +9,17 @@ import httpx
 from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.dependencies import Db, User
 from src.exceptions import AppException, BadRequestError, ConflictError, NotFoundError
 from src.identity.security import CurrentUser, require_roles
 from src.langfuse_client import get_system_prompt
+from src.pipeline.jira import tickets
 from src.pipeline.jira.dependencies import (
-    Db,
     ProjectFilter,
     TicketFilter,
-    User,
     get_jira_client,
     visible_project,
     visible_ticket,
@@ -42,6 +40,10 @@ from src.pipeline.jira.schemas import (
     PromptPreviewRequest,
     PromptPreviewResponse,
     SyncResult,
+    TicketDetailResponse,
+    TicketFilters,
+    TicketListResponse,
+    TicketStatsResponse,
     UpdatePollingRequest,
 )
 from src.pipeline.jira.sync import require_jira_credentials, sync_projects
@@ -72,39 +74,6 @@ jira_tickets_router = APIRouter(prefix="/jira-tickets", tags=["jira"])
 
 class GenericPayload(BaseModel):
     model_config = ConfigDict(extra="allow")
-
-
-def _ser_ticket(t: JiraTicket) -> dict[str, Any]:
-    return {
-        "id": str(t.id),
-        "jiraKey": t.jira_key,
-        "jiraId": t.jira_id,
-        "projectId": str(t.project_id),
-        "summary": t.summary,
-        "description": t.description,
-        "jiraStatus": t.jira_status,
-        "priority": t.priority,
-        "issueType": t.issue_type,
-        "assignee": t.assignee,
-        "reporter": t.reporter,
-        "storyPoints": t.story_points,
-        "labels": t.labels,
-        "customFields": t.custom_fields,
-        "parsedFields": t.parsed_fields,
-        "module": t.module,
-        "sprintId": t.sprint_id,
-        "acceptanceCriteria": t.acceptance_criteria,
-        "status": t.status.value if hasattr(t.status, "value") else str(t.status),
-        "requirementScore": t.requirement_score,
-        "requirementScorePct": t.requirement_score_pct,
-        "requirementEvaluation": t.requirement_evaluation,
-        "hitlRequired": t.hitl_required,
-        "lastError": t.last_error,
-        "fetchedAt": t.fetched_at.isoformat() if t.fetched_at else None,
-        "parsedAt": t.parsed_at.isoformat() if t.parsed_at else None,
-        "createdAt": t.created_at.isoformat() if t.created_at else None,
-        "updatedAt": t.updated_at.isoformat() if t.updated_at else None,
-    }
 
 
 def _ser_project(p: JiraProject, ticket_count: int | None = None) -> dict[str, Any]:
@@ -141,99 +110,27 @@ def _ser_webhook(w: JiraWebhook) -> dict[str, Any]:
     }
 
 
-async def _ticket_stats(
-    db: AsyncSession, visible: ColumnElement[bool], visible_projects: ColumnElement[bool]
-) -> dict[str, Any]:
-    rows = (
-        await db.execute(
-            select(JiraTicket.status, func.count()).where(visible).group_by(JiraTicket.status)
-        )
-    ).all()
-    by_status = {(k.value if hasattr(k, "value") else str(k)): int(v) for k, v in rows if k}
-    last_synced = (
-        await db.execute(select(func.max(JiraProject.last_synced_at)).where(visible_projects))
-    ).scalar_one()
-    return {
-        "total": sum(by_status.values()),
-        "byStatus": by_status,
-        "lastSyncedAt": last_synced.isoformat() if last_synced else None,
-    }
-
-
 # ── Tickets ──────────────────────────────────────────────────────────
 @jira_router.get("/tickets")
 async def list_tickets(
-    visible: TicketFilter,
-    db: Db,
-    page: Annotated[int, Query(ge=1)] = 1,
-    pageSize: Annotated[int, Query(ge=1, le=100)] = 20,
-    status_filter: Annotated[JiraTicketStatus | None, Query(alias="status")] = None,
-    projectId: UUID | None = None,
-    search: str | None = None,
-) -> dict[str, Any]:
-    filters = [visible]
-    if status_filter:
-        filters.append(JiraTicket.status == status_filter)
-    if projectId:
-        filters.append(JiraTicket.project_id == projectId)
-    if search:
-        filters.append(JiraTicket.summary.ilike(f"%{search}%"))
-
-    count_stmt = select(func.count(JiraTicket.id)).where(*filters)
-    total = int((await db.execute(count_stmt)).scalar_one() or 0)
-
-    stmt = select(JiraTicket).where(*filters)
-    rows = (
-        (
-            await db.execute(
-                stmt.order_by(JiraTicket.updated_at.desc())
-                .offset((page - 1) * pageSize)
-                .limit(pageSize)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    total_pages = math.ceil(total / pageSize) if total > 0 else 0
-    return {
-        "data": [_ser_ticket(r) for r in rows],
-        "pagination": {
-            "page": page,
-            "pageSize": pageSize,
-            "limit": pageSize,
-            "total": total,
-            "totalPages": total_pages,
-        },
-        "total": total,
-        "page": page,
-        "pageSize": pageSize,
-        "totalPages": total_pages,
-    }
+    filters: Annotated[TicketFilters, Query()], visible: TicketFilter, db: Db
+) -> TicketListResponse:
+    return await tickets.list_tickets(db, visible, filters)
 
 
 @jira_router.get("/tickets/stats")
-async def get_tickets_stats(
-    visible: TicketFilter,
-    visible_projects: ProjectFilter,
-    db: Db,
-) -> dict[str, Any]:
-    return await _ticket_stats(db, visible, visible_projects)
-
-
 @jira_tickets_router.get("/stats")
-async def get_jira_tickets_stats_alias(
-    visible: TicketFilter,
-    visible_projects: ProjectFilter,
-    db: Db,
-) -> dict[str, Any]:
-    return await _ticket_stats(db, visible, visible_projects)
+async def get_tickets_stats(
+    visible: TicketFilter, visible_projects: ProjectFilter, db: Db
+) -> TicketStatsResponse:
+    return await tickets.ticket_stats(db, visible, visible_projects)
 
 
 @jira_router.get("/tickets/{ticket_id}")
 async def get_ticket(
-    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
-) -> dict[str, Any]:
-    return _ser_ticket(ticket)
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
+) -> TicketDetailResponse:
+    return await tickets.ticket_detail(db, ticket)
 
 
 @jira_router.patch("/tickets/{ticket_id}")
@@ -242,7 +139,7 @@ async def update_ticket(
     _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
     ticket: Annotated[JiraTicket, Depends(visible_ticket)],
     db: Db,
-) -> dict[str, Any]:
+) -> TicketDetailResponse:
     data = dto.model_dump(exclude_unset=True)
     if "summary" in data:
         ticket.summary = data["summary"]
@@ -256,7 +153,7 @@ async def update_ticket(
         ticket.status = JiraTicketStatus(data["status"])
     await db.commit()
     await db.refresh(ticket)
-    return _ser_ticket(ticket)
+    return await tickets.ticket_detail(db, ticket)
 
 
 @jira_router.post("/tickets/{ticket_id}/review")
@@ -265,7 +162,7 @@ async def review_ticket(
     _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
     ticket: Annotated[JiraTicket, Depends(visible_ticket)],
     db: Db,
-) -> dict[str, Any]:
+) -> TicketDetailResponse:
     decision = (dto.model_dump().get("decision") or "approved").lower()
     ticket.status = (
         JiraTicketStatus.READY_FOR_GENERATION
@@ -274,7 +171,7 @@ async def review_ticket(
     )
     await db.commit()
     await db.refresh(ticket)
-    return _ser_ticket(ticket)
+    return await tickets.ticket_detail(db, ticket)
 
 
 @jira_router.post("/tickets/{ticket_id}/cancel")
@@ -282,11 +179,11 @@ async def cancel_ticket(
     _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
     ticket: Annotated[JiraTicket, Depends(visible_ticket)],
     db: Db,
-) -> dict[str, Any]:
+) -> TicketDetailResponse:
     ticket.status = JiraTicketStatus.CANCELLED
     await db.commit()
     await db.refresh(ticket)
-    return _ser_ticket(ticket)
+    return await tickets.ticket_detail(db, ticket)
 
 
 @jira_router.post("/tickets/{ticket_id}/reprocess")
@@ -294,12 +191,12 @@ async def reprocess_ticket(
     _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
     ticket: Annotated[JiraTicket, Depends(visible_ticket)],
     db: Db,
-) -> dict[str, Any]:
+) -> TicketDetailResponse:
     ticket.status = JiraTicketStatus.READY_FOR_PARSING
     ticket.last_error = None
     await db.commit()
     await db.refresh(ticket)
-    return _ser_ticket(ticket)
+    return await tickets.ticket_detail(db, ticket)
 
 
 @jira_router.post("/tickets/{ticket_id}/requeue")
@@ -307,11 +204,11 @@ async def requeue_ticket(
     _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
     ticket: Annotated[JiraTicket, Depends(visible_ticket)],
     db: Db,
-) -> dict[str, Any]:
+) -> TicketDetailResponse:
     ticket.status = JiraTicketStatus.GENERATION_QUEUED
     await db.commit()
     await db.refresh(ticket)
-    return _ser_ticket(ticket)
+    return await tickets.ticket_detail(db, ticket)
 
 
 # ── Projects & Sync ──────────────────────────────────────────────────

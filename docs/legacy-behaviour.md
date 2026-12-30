@@ -44,7 +44,7 @@ Source: `pipeline/requirement-scoring/`
 
 A score is 0 to 9. A rule engine runs first, then an LLM may adjust it.
 
-Built-in rules, used when the project has no scoring config:
+Built-in rules, used when the project has no scoring config. `backend-py` has these, and nothing else in this section:
 
 | Part | Points |
 |---|---|

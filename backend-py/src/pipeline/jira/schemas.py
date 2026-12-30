@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from src.pipeline.jira.models import JiraTicketStatus
+from src.schemas import CamelModel, Pagination, UtcDatetime
 
 FieldRole = Literal["primary", "context", "excluded"]
 SystemColumn = Literal[
@@ -68,3 +71,79 @@ class PollingResponse(BaseModel):
     lastRunAt: datetime | None
     # What failed in the last run
     errors: list[SyncError]
+
+
+ScoreLabel = Literal["Auto-Generate Ready", "Needs Improvement", "Poor", "Unscored"]
+
+
+class TicketFilters(CamelModel):
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=20, ge=1, le=100)
+    status: JiraTicketStatus | None = None
+    project_id: UUID | None = None
+    project_key: str | None = None
+    issue_type: str | None = None
+    priority: str | None = None
+    module: str | None = None
+    req_score_label: ScoreLabel | None = None
+    search: str | None = None
+
+
+class TicketResponse(CamelModel):
+    id: UUID
+    jira_key: str
+    jira_id: str
+    project_id: UUID
+    project_key: str | None
+    external_url: str | None
+    summary: str
+    description: str | None
+    jira_status: str | None
+    priority: str | None
+    issue_type: str | None
+    assignee: str | None
+    reporter: str | None
+    story_points: float | None
+    labels: list[Any] | None
+    custom_fields: dict[str, Any] | None
+    parsed_fields: dict[str, Any] | None
+    module: str | None
+    sprint_id: str | None
+    acceptance_criteria: Any
+    status: JiraTicketStatus
+    requirement_score: int | None
+    requirement_score_pct: int | None
+    requirement_score_label: ScoreLabel
+    requirement_scored_at: UtcDatetime | None
+    requirement_evaluation: dict[str, Any] | None
+    hitl_required: bool | None
+    parse_retry_count: int
+    score_retry_count: int
+    last_error: str | None
+    content_changed_at: UtcDatetime | None
+    fetched_at: UtcDatetime | None
+    parsed_at: UtcDatetime | None
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+
+
+class TicketDetailResponse(TicketResponse):
+    """With the issue as Jira sent it, which holds the comments and attachments."""
+
+    raw_content: dict[str, Any] | None
+
+
+class TicketListResponse(CamelModel):
+    data: list[TicketResponse]
+    pagination: Pagination
+
+
+class TicketStatsResponse(CamelModel):
+    total: int
+    ready: int
+    new: int
+    # Tickets by the state of their generation jobs
+    generated: int
+    in_progress: int
+    failed: int
+    last_synced_at: UtcDatetime | None
