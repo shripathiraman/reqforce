@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any
 
-from sqlalchemy import null
+from sqlalchemy import Null, null
 
 from src.exceptions import BadRequestError
 from src.pipeline.jira.models import JiraTicket
@@ -48,13 +48,19 @@ RESULTS = (
 
 def assign(ticket: JiraTicket, values: dict[str, Any]) -> None:
     for column, value in values.items():
-        if getattr(ticket, column) != value:
+        current = getattr(ticket, column)
+        # A `null()` that is not saved yet cannot be compared
+        if (None if isinstance(current, Null) else current) != value:
             # On a JSONB column, None would be saved as the JSON value `null`
             setattr(ticket, column, null() if value is None else value)
 
 
 def restart(ticket: JiraTicket) -> None:
     """Back to the start, without the results so far."""
+    found = (ticket.parsed_fields or {}).get("acceptanceCriteria")
+    if found and ticket.acceptance_criteria == found:
+        # The parser's, and not a person's
+        assign(ticket, {"acceptance_criteria": None})
     assign(ticket, dict.fromkeys(RESULTS))
     ticket.hitl_required = None
     ticket.parse_retry_count = 0

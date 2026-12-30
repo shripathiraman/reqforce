@@ -8,6 +8,7 @@ from src.pipeline.requirement_scoring.schemas import (
     PartScore,
     RequirementEvaluation,
     ScoreBreakdown,
+    Strategy,
 )
 
 MAX_SCORE = 9
@@ -118,6 +119,10 @@ def percent(score: int) -> int:
     return round(score / MAX_SCORE * 100)
 
 
+def strategy(score: int) -> Strategy:
+    return "READY" if score >= 8 else "QUICK_FIX" if score >= 5 else "MAJOR_REVISION"
+
+
 def summary(
     total: int, breakdown: ScoreBreakdown, improvements: list[str]
 ) -> RequirementEvaluation:
@@ -127,9 +132,7 @@ def summary(
         breakdown=breakdown,
         improvements=improvements,
         rules_score=total,
-        improvement_strategy=(
-            "READY" if total >= 8 else "QUICK_FIX" if total >= 5 else "MAJOR_REVISION"
-        ),
+        improvement_strategy=strategy(total),
     )
 
 

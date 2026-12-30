@@ -27,7 +27,7 @@ class GeneratedTestCase(CamelModel):
     priority: TestCasePriority
     tags: list[str] = Field(description="Feature area, test type and risk area")
     acceptance_criteria: list[int] = Field(
-        default=[], description="The numbers of the acceptance criteria that this covers"
+        description="The numbers of the acceptance criteria that this covers. Empty if none"
     )
     steps: list[GeneratedStep] = Field(min_length=1)
 

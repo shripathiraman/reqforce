@@ -151,7 +151,7 @@ async def test_each_result_records_where_it_came_from(
         (read, "requirement-parser", "requirement_parser_system"),
         (scored, "requirement-scorer", "requirement_scoring_system"),
     ):
-        assert (source["agent"], source["agentVersion"], source["prompt"]) == (agent, "1", prompt)
+        assert (source["agent"], source["agentVersion"], source["prompt"]) == (agent, "2", prompt)
         assert (source["issueKey"], source["issueUpdatedAt"]) == (
             "DM-1",
             "2026-12-30T10:00:00.000+0100",
@@ -210,8 +210,10 @@ async def test_the_parser_reads_the_text_of_the_mapped_fields_and_nothing_else(
     [
         # 1 + 1 + 3 + 2 is 7 of 9, 78%
         (STORY, "They need it", reviewed(), "review_required", "review_required"),
-        # 0 + 1 + 3 + 2 is 6, and 5.5 rounds to 6: 67%
-        ("Log in", "They need it", reviewed(-1), "review_required", "review_required"),
+        # 0 + 1 + 3 + 2 is 6, and half of -1 counts as a whole point: 5 of 9, 56%
+        ("Log in", "They need it", reviewed(-1), "rejected", "ticket_rejected"),
+        # 8 of 9 by counting, but nobody could test it. Half of -3 counts as 2 points: 67%
+        (STORY, "20% faster, max 5 clicks", reviewed(-3), "review_required", "review_required"),
         # 0 + 0 + 3 + 2 is 5: 56%
         ("Log in", None, reviewed(), "rejected", "ticket_rejected"),
         # 8 of 9, but the model is not sure
@@ -266,6 +268,89 @@ async def test_a_score_without_a_usable_ai_answer_goes_to_a_person(
 
     saved = await ticket()
     assert (saved["status"], saved["requirementScore"]) == ("review_required", 8)
+
+
+@pytest.mark.usefixtures("keys")
+async def test_a_ticket_without_criteria_gets_none_from_the_parser(
+    download: Any, ticket: Any, provider: Provider, run_jobs: RunJobs
+) -> None:
+    provider.answers[GROQ] = [parsed(acceptanceCriteria=[]), reviewed()]
+
+    await download()
+    await run_jobs()
+
+    saved = await ticket()
+    # Title 1, measurable value 2, no criteria 0, one technical constraint 2: 56%
+    assert saved["requirementEvaluation"]["rulesScore"] == 5
+    assert (saved["status"], saved["acceptanceCriteria"]) == ("rejected", [])
+
+
+@pytest.mark.usefixtures("keys")
+@pytest.mark.parametrize("in_jira", [None, "Link works once"])
+async def test_a_new_start_forgets_what_the_parser_found_and_reads_jira_again(
+    migrated_client: AsyncClient,
+    jira_admin: Headers,
+    download: Any,
+    ticket: Any,
+    provider: Provider,
+    run_jobs: RunJobs,
+    in_jira: str | None,
+) -> None:
+    mapped = {"id": "customfield_7", "role": "primary", "mapTo": "acceptanceCriteria"}
+    provider.answers[GROQ] = [parsed(acceptanceCriteria=["Invented"]), reviewed()] * 2
+    await download(
+        customfield_7=in_jira and document(in_jira),
+        project={"fieldsToExtract": [mapped]},
+    )
+    await run_jobs()
+
+    await migrated_client.post(
+        f"{API}/projects/process", headers=jira_admin, json={"ticketIds": [(await ticket())["id"]]}
+    )
+    await run_jobs()
+
+    again = next(
+        text
+        for index in range(1, len(provider.requests))
+        if (text := provider.body(index)["messages"][1]["content"]).startswith("Parse")
+    )
+    assert "Invented" not in again
+    assert (in_jira is not None) == ("<criterion>Link works once</criterion>" in again)
+
+
+@pytest.mark.usefixtures("keys")
+async def test_a_new_start_keeps_the_criteria_that_a_person_wrote(
+    migrated_client: AsyncClient,
+    jira_admin: Headers,
+    download: Any,
+    ticket: Any,
+    provider: Provider,
+    run_jobs: RunJobs,
+) -> None:
+    provider.answers[GROQ] = [parsed(), reviewed(confidence=10), parsed(), reviewed()]
+    await download()
+    await run_jobs()
+    path = f"{API}/tickets/{(await ticket())['id']}"
+    await migrated_client.patch(path, headers=jira_admin, json={"acceptanceCriteria": ["Mine"]})
+
+    await migrated_client.post(
+        f"{API}/projects/process", headers=jira_admin, json={"ticketIds": [(await ticket())["id"]]}
+    )
+    await run_jobs()
+
+    assert "<criterion>Mine</criterion>" in provider.body(2)["messages"][1]["content"]
+
+
+@pytest.mark.usefixtures("keys")
+async def test_the_strategy_follows_from_the_score_and_not_from_the_model(
+    download: Any, ticket: Any, provider: Provider, run_jobs: RunJobs
+) -> None:
+    provider.answers[GROQ] = [parsed(), reviewed(improvementStrategy="MAJOR_REVISION")]
+
+    await download()
+    await run_jobs()
+
+    assert (await ticket())["requirementEvaluation"]["improvementStrategy"] == "READY"
 
 
 # ── Skipping ─────────────────────────────────────────────────────────

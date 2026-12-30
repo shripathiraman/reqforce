@@ -278,8 +278,8 @@ async def test_a_click_scores_with_ai_and_moves_only_a_parsed_ticket_without_tes
 
     body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
 
-    # 1 x 0.5 + 0 x 0.5 is 0.5, and half rounds up
-    assert body["requirementScore"] == 1
+    # 1 x 0.5 + 0 x 0.5 is 0.5, and half rounds the way that the AI wants
+    assert body["requirementScore"] == 0
     assert body["requirementEvaluation"]["llmAdjustment"] == -1
     assert execute("SELECT status::text FROM jira_tickets") == [(after,)]
 
@@ -352,6 +352,8 @@ async def test_the_rules_of_the_template_and_its_parent_apply(
     assert (request["model"], request["max_completion_tokens"]) == ("openai/gpt-oss-120b", 1724)
     system = request["messages"][0]["content"]
     assert "video game development quality" in system
+    # The template adds to the common instructions
+    assert "Can a tester say pass or fail" in system
     assert "Performance evaluation: deduct 1 point" in system
 
 

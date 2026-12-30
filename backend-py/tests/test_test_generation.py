@@ -213,7 +213,7 @@ async def test_the_job_records_what_is_covered_and_where_it_came_from(
     }
     assert progress["coverageSummary"]["uncovered"] == ["Lock after 5 tries"]
     provenance = progress["provenance"]
-    assert (provenance["agent"], provenance["agentVersion"]) == ("test-case-generator", "1")
+    assert (provenance["agent"], provenance["agentVersion"]) == ("test-case-generator", "2")
     assert (provenance["issueKey"], provenance["promptVersion"]) == ("DM-1", "local")
     assert provenance["jobId"]
 
@@ -233,6 +233,37 @@ async def test_the_model_reads_the_requirement_and_is_told_not_to_trust_it(
         assert text in user
     assert "2. Wrong password fails" in user
     assert "Only these types: negative, boundary" in user
+
+
+@pytest.mark.usefixtures("keys")
+async def test_an_answer_that_does_not_say_what_it_covers_is_asked_for_again(
+    queue: Any, job: Any, provider: Provider, run_jobs: RunJobs
+) -> None:
+    silent = {k: v for k, v in a_test_case("positive", []).items() if k != "acceptanceCriteria"}
+    provider.answers[GROQ] = [answer(json.dumps({"testCases": [silent]})), generated()]
+
+    await queue()
+    await run_jobs()
+
+    assert "acceptanceCriteria" in provider.body(1)["messages"][-1]["content"]
+    assert (await job())["progress"]["testCasesGenerated"] == 4
+
+
+@pytest.mark.usefixtures("keys")
+async def test_without_criteria_the_model_is_told_to_use_the_description(
+    queue: Any, provider: Provider, run_jobs: RunJobs, execute: Execute
+) -> None:
+    execute(
+        "UPDATE jira_tickets SET parsed_fields = %s, acceptance_criteria = '[]'",
+        json.dumps({**REQUIREMENT, "acceptanceCriteria": []}),
+    )
+    provider.answers[GROQ] = [generated([("positive", [])])]
+
+    await queue()
+    await run_jobs()
+
+    user = provider.body()["messages"][1]["content"]
+    assert "Acceptance criteria:\nThe ticket states none. Test what the description says" in user
 
 
 @pytest.mark.usefixtures("keys")

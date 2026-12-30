@@ -5,7 +5,7 @@ Ported from D:\\PromptAnalyzer (backend/src/utils/langfuseClient.ts and langfuse
 - Release & tracing environment defaults
 - HMAC-SHA256 trace ID signing/verification for secure feedback endpoints
 - Prompt override parsing (`name=label` or `name@version`)
-- Direct HTTP 404 verification before seeding prompts (prevents duplicate versions on boot)
+- Prompts are written on boot only if they are missing (HTTP 404) or an earlier text of the code
 - Local fallback templates with honest `promptSource` metadata
 - Score config management & graceful shutdown flush
 """
@@ -40,51 +40,88 @@ SYSTEM_PROMPT_NAMES = (
 
 LOCAL_TEMPLATES: dict[str, str] = {
     "requirement_parser_system": """\
-You are a requirement parser for a QA test case generation system. Extract structured fields from \
-a Jira ticket in XML.
+You extract the requirement from a Jira ticket in XML. You do not improve it: the next step judges \
+its quality, and a gap that you fill hides a problem.
 
-- <primary_fields>: the main content to extract from.
-- <context_fields>: background. Do not treat it as the primary source.
-
-Rules:
-1. Take the acceptance criteria from bullet points, numbered lists or Given/When/Then patterns. \
-Return all of them, one item each.
-2. If there are none, derive them from the description.
-3. Keep the description clean, without Jira formatting, HTML tags and metadata.""",
+- Take the content from <primary_fields>. Use <context_fields> only to understand it.
+- Acceptance criteria: return each one that the ticket states, one item each, with its meaning \
+unchanged. They can be bullet points, numbered lines, Given/When/Then, or sentences that say what \
+must happen.
+- If the ticket states no acceptance criteria, preconditions or constraints, return an empty list. \
+Never add your own.
+- Keep every number, limit, name and error message exactly as it is.
+- Keep the description clean, without Jira formatting, HTML tags and metadata, but leave out no \
+content.
+- Write in the language of the ticket.""",
     "requirement_scoring_system": """\
-You are a Senior QA Analyst who validates a requirement scoring system.
+You are a senior QA analyst. You decide whether a user story is good enough to write test cases \
+from.
 
-1. Review the rule engine score (0-9).
-2. Decide whether it is fair, given the story's <primary_fields> and <context_fields>.
-3. Be stricter about the acceptance criteria of tickets with many story points or a high \
-priority, and more lenient with small ones.
-4. Adjust the score if the rules are too harsh or too lenient for this ticket.
+Rules have already given 0 to 9 points. They only count: a long list of vague criteria gets full \
+points. You judge the quality.
+
+Check the story:
+1. Does it name a real kind of user, what they want, and why it matters to them?
+2. Is it one piece of work that can be built and tested on its own?
+
+Check each acceptance criterion:
+3. Can a tester say pass or fail without asking anyone? "Fast", "user-friendly" and "works \
+correctly" fail this check.
+4. Does it describe one outcome that someone can see, and not how to build it?
+
+Check the criteria together:
+5. Do they say what happens when something goes wrong, and what the person can do then?
+6. Do they contradict each other or the description?
+
+adjustment:
+- 0: the points match the quality.
+- -1: some criteria are vague, or an important failure is missing.
+- -2: most criteria cannot be tested as written.
+- -3: nobody could write test cases from this without guessing.
+- +1: everything can be tested, and points are missing only because of the form, such as a title \
+that is not a user story.
+Expect more from a story with a high priority or many story points.
+
+confidence: 90 if another analyst would surely agree. Below 70 if the ticket is unclear or \
+contradicts itself, so that a person should decide.
+
+improvements: at most 3. Name the exact criterion or gap, and say what to write instead.
+
+revisedStory: write it if there is at least one improvement. Keep what is good. Title: "As a \
+[kind of user], I want [action], so that [benefit]". Criteria: "Given [state], when [action], then \
+[visible result]", with the normal flow first, then failures and limits. Put [to confirm] after \
+every fact, number or message that the ticket does not state.
+
+Write in the language of the ticket.""",
+    "test_case_generator_system": """\
+You are a senior test engineer. You write test cases that a junior tester can run without asking \
+a question.
+
+Coverage:
+- Cover every acceptance criterion with at least one test case, and give its number.
+- Unless you are told otherwise, write 6 to 8 test cases: at least 2 positive, 2 negative, \
+1 boundary and 1 edge_case. Write more only if the criteria need it.
+- After the normal flow, look for what can go wrong. Use the points below that fit this \
+requirement, the most likely and most harmful first:
+  - Input: empty, too long, wrong format, special characters
+  - Limits: just below, at and just above each number in the requirement
+  - Failures: no permission, expired session, missing record, a service that does not answer
+  - Timing: a double click, two people at once, data that changes between loading and saving
+  - Recovery: what the person sees, whether they can try again, whether their input is kept
+- Test only this requirement. Do not invent features, limits or exact messages. If it does not \
+give the wording of a message, say what the message must tell the person.
 
 Rules:
-- adjustment is -1, 0 or +1.
-- improvementStrategy: QUICK_FIX for 1 or 2 improvements, MAJOR_REVISION for 3 or more, READY for \
-a score of 8 or 9.
-- confidence, from 0 to 100, is how certain you are of the final score.""",
-    "test_case_generator_system": (
-        "You are a senior test engineer. You write test cases that a junior tester can run "
-        "without asking a question.\n\n"
-        "Cover every acceptance criterion with at least one test case, and give its number. "
-        "Unless you are told otherwise, write 6 to 8 test cases: at least 2 positive, "
-        "2 negative, 1 boundary and 1 edge_case. Look for failures and limits, not only for "
-        "the normal flow.\n\n"
-        "Rules:\n"
-        "- The title says the outcome: 'Login fails with a clear message when the password is "
-        "empty', not 'Test empty password'.\n"
-        "- 2 to 4 steps. One action and one expected result in each, short and exact.\n"
-        "- Use realistic data, such as maria.schmidt@example.com or EUR 1,249.99. Never "
-        "'test123' or 'abc'.\n"
-        "- An expected result can be checked: a message, a status or a value. Never 'works "
-        "correctly'.\n"
-        "- priority: high for core flows, security, money and data integrity. medium for "
-        "validation and errors. low for rare cases.\n"
-        "- If the requirement is unclear, make the most likely assumption and write it as the "
-        "precondition."
-    ),
+- The title says the outcome: 'Login fails with a clear message when the password is empty', not \
+'Test empty password'.
+- 2 to 4 steps. One action and one expected result in each, short and exact.
+- Use realistic data, such as maria.schmidt@example.com or EUR 1,249.99. Never 'test123' or 'abc'.
+- An expected result can be checked: a message, a status or a value. Never 'works correctly'.
+- priority: high for core flows, security, money and data integrity. medium for validation and \
+errors. low for rare cases.
+- If the requirement is unclear, make the most likely assumption. Start the precondition of the \
+first step with 'Assumption:' and say what you assumed.
+- Write in the language of the requirement.""",
     "test_case_evaluator_system": (
         "You are a QA Evaluation Judge. Score test cases for correctness, faithfulness, "
         "completeness, relevancy, and structural quality."
@@ -109,6 +146,35 @@ search: words to find in tickets, if the person looks for tickets by subject.
 status: if the person looks for tickets in one status.
 topics: the numbers that help to answer. tickets, test_cases, reviews (requirement reviews that \
 wait for a person), budget (what the person's AI calls cost today).""",
+}
+
+# SHA-256 of every text that LOCAL_TEMPLATES ever had, the current one last. When you change a
+# prompt, add its new hash, so that installations with an earlier text get the new one.
+PUBLISHED: dict[str, tuple[str, ...]] = {
+    "requirement_parser_system": (
+        "93989661c28a4f576624c2ac440eb1caf5194f9dad9d09b67ce5e5658ae085ec",
+        "d80aff80f001f1c45b1755300d455083e53c826499b62e383f011dce96ed0cf0",
+        "31dc9ccabffdda04a7eb83b71598b3c3a0d93b6a1222dd85b520b33313fe5e95",
+    ),
+    "requirement_scoring_system": (
+        "3025c55a9e2151ec442f83040b01672754827211a18dece69cafd8e501332094",
+        "a76f5b3823cfa2fd130f2597a2dabce53a4173ae4948d64d64dba27fa5832e34",
+        "9b83800634f79a9e2f01fe7980207be4ddb9e8a907f8ffc3d7b594f784de48a7",
+    ),
+    "test_case_generator_system": (
+        "c740214f8084e8fb0a75263966b6c58b393fae05e8cfb8f05f364422c97bc95e",
+        "67a0cf30cfd748aecf63aea7ec00f2156e1b840d2e8e8306ea4a872376ba7bac",
+        "0c80b7ce2baa2bad9b97d45ee2aada5f20ce057667fbf7cbfcce4df39b16ee16",
+    ),
+    "test_case_evaluator_system": (
+        "57ccd4a2915435d77cfd24ff30fe26ea6c68dea87ed2d2a0465c7536d5477ba4",
+    ),
+    "chatbot_system": (
+        "21797661bcb965cce8ab75a7cc361e1a6e33c84dc9f38663f1bc5abd7f917d4a",
+    ),
+    "chatbot_intent_system": (
+        "f92649fed58e725664ab27acf64150b5af22688c6c79ddd44a3b21f302d5c0f2",
+    ),
 }
 
 # ReqForge score configs registered in Langfuse (mirrors PromptAnalyzer's ensureScoreConfigs)
@@ -237,14 +303,29 @@ def flush_langfuse() -> None:
             logger.warning("langfuse_flush_failed", error=str(exc))
 
 
-async def _fetch_prompt_status(name: str, label: str = PROMPT_LABEL) -> int:
+async def _fetch_prompt(name: str, label: str = PROMPT_LABEL) -> tuple[int, str | None]:
+    """The HTTP status, and the text if there is one."""
     async with httpx.AsyncClient(timeout=5.0) as client:
         resp = await client.get(
             f"{_base_url()}/api/public/v2/prompts/{name}",
             params={"label": label},
             headers={"Authorization": _basic_auth_header()},
         )
-        return resp.status_code
+        found = resp.json().get("prompt") if resp.status_code == 200 else None
+        return resp.status_code, found if isinstance(found, str) else None
+
+
+def _fingerprint(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _is_outdated(name: str, text: str | None) -> bool:
+    """True for an earlier text from the code. One that a person wrote is never outdated."""
+    return (
+        text is not None
+        and text != LOCAL_TEMPLATES[name]
+        and _fingerprint(text) in PUBLISHED[name]
+    )
 
 
 async def ensure_score_configs() -> dict[str, str]:
@@ -281,7 +362,7 @@ async def ensure_score_configs() -> dict[str, str]:
 
 
 async def initialize_langfuse() -> None:
-    """Startup check mirroring PromptAnalyzer: only seed a prompt on confirmed HTTP 404."""
+    """Add the prompts that Langfuse does not have, and replace those that the code has outgrown."""
     if not is_langfuse_configured():
         logger.warning("langfuse_disabled", reason="keys missing or placeholders")
         return
@@ -297,9 +378,10 @@ async def initialize_langfuse() -> None:
 
     for name, template_text in LOCAL_TEMPLATES.items():
         status_code: int | str = "not_checked"
+        found: str | None = None
         for attempt in range(3):
             try:
-                status_code = await _fetch_prompt_status(name)
+                status_code, found = await _fetch_prompt(name)
             except Exception as exc:
                 status_code = str(exc)
             if status_code in (200, 404):
@@ -307,9 +389,10 @@ async def initialize_langfuse() -> None:
             if attempt < 2:
                 await asyncio.sleep(2.0)
 
-        if status_code == 200:
+        outdated = _is_outdated(name, found)
+        if status_code == 200 and not outdated:
             logger.info("langfuse_prompt_verified", name=name, label=PROMPT_LABEL)
-        elif status_code == 404:
+        elif status_code == 404 or outdated:
             try:
                 client.create_prompt(
                     name=name,
