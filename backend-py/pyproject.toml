@@ -66,13 +66,11 @@ ignore = ["E501"]
 "src/audit/router.py" = ["B008", "FAST002"]
 "src/identity/auth/router.py" = ["B008", "FAST002"]
 "src/identity/profile/router.py" = ["B008", "FAST002"]
-"src/identity/security.py" = ["B008"]
 "src/identity/tenants/models.py" = ["UP042"]
 "src/identity/tenants/router.py" = ["B008", "FAST002"]
 "src/identity/users/models.py" = ["UP042"]
 "src/identity/users/router.py" = ["B008", "FAST002"]
 "src/pipeline/evaluation/models.py" = ["UP042"]
-"src/pipeline/evaluation/router.py" = ["B008", "FAST002"]
 "src/pipeline/generator/models.py" = ["UP042"]
 "src/pipeline/requirement_workflow/models.py" = ["UP042"]
 "src/platform/dashboard/router.py" = ["B008", "FAST002"]
@@ -93,8 +91,6 @@ ignore_missing_imports = true
 # Modules with type errors from before ADR 0001. Fix and remove; do not add to this list.
 [[tool.mypy.overrides]]
 module = [
-    "src.pipeline.evaluation.eval_schemas",
-    "src.pipeline.evaluation.router",
     "src.platform.dashboard.service",
     "src.platform.notifications.service",
 ]

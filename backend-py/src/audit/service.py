@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -22,6 +22,15 @@ SORT_COLUMN_MAP = {
     "actionType": AuditLog.action_type,
     "entityType": AuditLog.entity_type,
     "userRole": AuditLog.user_role,
+}
+
+
+# What the third card of each audit page counts
+NOTABLE_ACTIONS: dict[AuditEntityType | None, AuditActionType] = {
+    AuditEntityType.USER: AuditActionType.USER_CREATE,
+    AuditEntityType.EXPORT: AuditActionType.EXPORT,
+    AuditEntityType.TEMPLATE: AuditActionType.TEMPLATE_CREATE,
+    AuditEntityType.SCORING_CONFIG: AuditActionType.SCORING_CONFIG_UPDATE,
 }
 
 
@@ -116,7 +125,10 @@ async def list_audit_logs(
     if start_date:
         filters.append(AuditLog.created_at >= start_date.replace(tzinfo=None))
     if end_date:
-        filters.append(AuditLog.created_at <= end_date.replace(tzinfo=None))
+        end = end_date.replace(tzinfo=None)
+        # The pages send a day without a time, and mean all of it
+        day_after = end + timedelta(days=1) if end.time() == time.min else end
+        filters.append(AuditLog.created_at < day_after)
 
     count_stmt = select(func.count(AuditLog.id))
     if filters:
@@ -149,8 +161,6 @@ async def list_audit_logs(
 async def get_audit_stats(
     db: AsyncSession, entity_type: AuditEntityType | None = None
 ) -> AuditStatsResponse:
-    from datetime import UTC, datetime
-
     base_filter = [AuditLog.entity_type == entity_type] if entity_type else []
     today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0, tzinfo=None)
 
@@ -164,9 +174,10 @@ async def get_audit_stats(
         today_stmt = today_stmt.where(*base_filter)
     today_activity = int((await db.execute(today_stmt)).scalar_one() or 0)
 
+    notable = NOTABLE_ACTIONS.get(entity_type, AuditActionType.CONFIG_CHANGE)
     cfg_today_stmt = select(func.count(AuditLog.id)).where(
         AuditLog.created_at >= today_start,
-        AuditLog.action_type == AuditActionType.CONFIG_CHANGE,
+        AuditLog.action_type == notable,
     )
     if base_filter:
         cfg_today_stmt = cfg_today_stmt.where(*base_filter)

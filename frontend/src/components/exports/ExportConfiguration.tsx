@@ -11,8 +11,6 @@ export interface ExportConfig {
   includeSteps: boolean;
   includeMetadata: boolean;
   includeTags: boolean;
-  includeCost: boolean;
-  includeHistory: boolean;
 }
 
 interface ExportConfigurationProps {
@@ -20,7 +18,7 @@ interface ExportConfigurationProps {
   onChange: (config: ExportConfig) => void;
 }
 
-const CONFIG_OPTIONS = [
+const CONFIG_OPTIONS: { key: keyof ExportConfig; label: string; description: string }[] = [
   {
     key: 'includeSteps',
     label: 'Test Steps',
@@ -29,22 +27,12 @@ const CONFIG_OPTIONS = [
   {
     key: 'includeMetadata',
     label: 'Metadata',
-    description: 'Include module, priority, assignee, and status',
+    description: 'Include module, type, priority and status',
   },
   {
     key: 'includeTags',
     label: 'Tags',
     description: 'Include tags and labels assigned to test cases',
-  },
-  {
-    key: 'includeCost',
-    label: 'Generation Cost',
-    description: 'Include AI token usage and cost information',
-  },
-  {
-    key: 'includeHistory',
-    label: 'History',
-    description: 'Include generation history and revisions',
   },
 ];
 
@@ -62,23 +50,9 @@ export function ExportConfiguration({
   };
 
   const selectedCount = Object.values(config).filter(Boolean).length;
-  const allSelected = selectedCount === CONFIG_OPTIONS.length;
 
-  const handleSelectAll = () => {
-    const newConfig = {} as ExportConfig;
-    for (const opt of CONFIG_OPTIONS) {
-      (newConfig as any)[opt.key] = true;
-    }
-    onChange(newConfig);
-  };
-
-  const handleDeselectAll = () => {
-    const newConfig = {} as ExportConfig;
-    for (const opt of CONFIG_OPTIONS) {
-      (newConfig as any)[opt.key] = false;
-    }
-    onChange(newConfig);
-  };
+  const setAll = (value: boolean) =>
+    onChange({ includeSteps: value, includeMetadata: value, includeTags: value });
 
   return (
     <Card>
@@ -89,7 +63,7 @@ export function ExportConfiguration({
             {isExpanded && (
               <div className="flex items-center gap-2 text-xs">
                 <button
-                  onClick={handleSelectAll}
+                  onClick={() => setAll(true)}
                   className="text-primary hover:underline"
                   type="button"
                 >
@@ -97,7 +71,7 @@ export function ExportConfiguration({
                 </button>
                 <span className="text-muted-foreground">|</span>
                 <button
-                  onClick={handleDeselectAll}
+                  onClick={() => setAll(false)}
                   className="text-primary hover:underline"
                   type="button"
                 >
@@ -113,6 +87,9 @@ export function ExportConfiguration({
             <button
               onClick={() => setIsExpanded(!isExpanded)}
               className="p-1 hover:bg-muted rounded"
+              type="button"
+              aria-expanded={isExpanded}
+              aria-label={isExpanded ? 'Hide export fields' : 'Show export fields'}
             >
               <ChevronDown
                 className={cn('h-4 w-4 transition-transform', isExpanded && 'rotate-180')}
@@ -127,17 +104,21 @@ export function ExportConfiguration({
           {CONFIG_OPTIONS.map((option) => (
             <label
               key={option.key}
+              htmlFor={option.key}
               className="flex items-start gap-3 rounded-lg border p-3 cursor-pointer hover:bg-muted/50 transition-colors"
             >
               <input
+                id={option.key}
+                aria-label={option.label}
+                aria-describedby={`${option.key}-description`}
                 type="checkbox"
-                checked={config[option.key as keyof ExportConfig]}
-                onChange={() => handleToggle(option.key as keyof ExportConfig)}
+                checked={config[option.key]}
+                onChange={() => handleToggle(option.key)}
                 className="mt-1 h-4 w-4 rounded border-border"
               />
               <div className="flex-1">
                 <p className="text-sm font-medium">{option.label}</p>
-                <p className="text-xs text-muted-foreground">{option.description}</p>
+                <p id={`${option.key}-description`} className="text-xs text-muted-foreground">{option.description}</p>
               </div>
             </label>
           ))}

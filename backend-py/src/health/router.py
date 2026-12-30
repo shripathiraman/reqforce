@@ -12,12 +12,11 @@ from src.health.schemas import (
     HealthChecks,
     HealthResponse,
 )
-from src.pipeline.evaluation.engine import EvaluationEngine
+from src.pipeline.evaluation.engine import MODEL
 from src.redis import check_redis_health
 
 router = APIRouter(prefix="/health", tags=["health"])
 _started_at = time.monotonic()
-_eval_engine = EvaluationEngine()
 
 
 @router.get("", response_model=HealthResponse)
@@ -45,7 +44,7 @@ async def readiness(response: Response) -> HealthResponse:
             redis=ComponentHealth(status="up" if redis_ok else "down", latencyMs=redis_ms),
             deepeval=ComponentHealth(
                 status="up",
-                message=f"Embedded engine ({_eval_engine.engine_name}: {_eval_engine.model_name})",
+                message=f"Embedded engine ({MODEL}, no AI model)",
             ),
         ),
     )

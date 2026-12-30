@@ -245,6 +245,20 @@ async def test_a_question_about_a_ticket_is_answered_from_its_data(
     assert usage == [("chatbot_jira", session), ("chatbot_query", session)]
 
 
+async def test_a_score_without_a_percentage_is_not_called_zero(
+    migrated_client: AsyncClient, sign_in: SignIn, ticket: UUID, ai: Provider, execute: Execute
+) -> None:
+    # Only the legacy backend saved such tickets
+    execute("UPDATE jira_tickets SET requirement_score_pct = NULL WHERE id = %s", ticket)
+    lee = await sign_in("Lee", "qa_lead")
+    ai.answers[GROQ] = [understood("jira", ticketKeys=["DM-1"]), answer()]
+
+    await ask(migrated_client, lee, "How good is DM-1?")
+
+    assert '"7 of 9"' in shown(ai)
+    assert "None%" not in shown(ai)
+
+
 async def test_the_text_of_a_ticket_cannot_pose_as_an_instruction(
     migrated_client: AsyncClient, sign_in: SignIn, ticket: UUID, ai: Provider
 ) -> None:

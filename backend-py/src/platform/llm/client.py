@@ -94,6 +94,9 @@ def _status_error(
         return ProviderError(f"{route.label} refused the API key")
     if status == 404:
         return ProviderError(f"{route.label} does not offer the model {route.model}")
+    if status == 429 and "insufficient_quota" in (error.code, error.type):
+        # A real limit passes. This one needs a payment.
+        return ProviderError(f"{route.label} says that there is no credit left")
     if status == 429:
         return ProviderError(f"{route.label} is limiting requests", retry=True, rate_limited=True)
     if status >= 500:

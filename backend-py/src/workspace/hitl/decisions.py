@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audit.models import AuditActionType, AuditEntityType
 from src.audit.service import log_audit_event
+from src.audit.tracking import pause
 from src.exceptions import BadRequestError
 from src.identity.security import CurrentUser
 from src.pipeline import lifecycle
@@ -51,6 +52,8 @@ async def decide(
         await db.refresh(review, with_for_update=True)
         if review.status != HitlReviewStatus.PENDING:
             raise BadRequestError(f"This review is {review.status} already. Look at the ticket.")
+    # The entry below has the reason too
+    pause(db)
     before = ticket.status
     lifecycle.review(ticket, dto.decision)
     review = review or await pending_review(db, ticket.id)

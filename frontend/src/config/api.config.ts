@@ -95,7 +95,6 @@ export const endpoints = {
 
   evaluation: {
     trigger: '/evaluation/trigger',
-    run: (runId: string) => `/evaluation/runs/${runId}`,
     latest: (testCaseId: string) => `/evaluation/results/${testCaseId}/latest`,
   },
 

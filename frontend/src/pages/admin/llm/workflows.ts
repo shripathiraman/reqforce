@@ -79,8 +79,8 @@ export const WORKFLOW_META: Record<WorkflowKey, { label: string; description: st
     icon: '⚙️',
   },
   deepevalEvaluation: {
-    label: 'DeepEval Evaluation',
-    description: 'Evaluate generated test cases for accuracy and completeness via the DeepEval sidecar service.',
+    label: 'Test Case Evaluation',
+    description: 'Compare the words of each test case with its requirement. It asks no AI model, so there is nothing to tune.',
     icon: '🔬',
   },
   smartHelper: {

@@ -71,7 +71,6 @@ export interface CategoryPageConfig {
   /** Shown when the table is empty */
   emptyStateMessage?: string;
   /** When true, shows a "Coming Soon" overlay instead of the table */
-  comingSoon?: boolean;
 }
 
 // ─── Stats Cards ─────────────────────────────────────────
@@ -94,8 +93,7 @@ function CategoryStatsCards({
         return (
           <Card
             key={card.label}
-            className="border-border/50 hover:border-primary/30 transition-all cursor-pointer group"
-            onClick={() => card.filterOnClick && onFilter(card.filterOnClick)}
+            className="border-border/50 hover:border-primary/30 transition-all relative group"
           >
             <CardContent className="p-4">
               <div className="flex items-center gap-3">
@@ -103,7 +101,13 @@ function CategoryStatsCards({
                   <card.icon className={cn('h-5 w-5', card.color)} />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs text-muted-foreground truncate">{card.label}</p>
+                  <button
+                    type="button"
+                    className="block max-w-full truncate text-xs text-muted-foreground rounded-sm text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                    onClick={() => card.filterOnClick && onFilter(card.filterOnClick)}
+                  >
+                    {card.label}
+                  </button>
                   <p className="text-xl font-bold tabular-nums">
                     {isLoading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -151,6 +155,7 @@ function CategoryFiltersBar({
               placeholder="Search by user, entity ID, IP…"
               className="pl-9 h-9"
               value={searchInput}
+              aria-label="Search the audit log"
               onChange={(e) => setSearchInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && onChange({ search: searchInput || undefined, page: 1 })}
             />
@@ -161,7 +166,7 @@ function CategoryFiltersBar({
             value={filters.actionType || '_all'}
             onValueChange={(v) => onChange({ actionType: v === '_all' ? undefined : (v as AuditActionType), page: 1 })}
           >
-            <SelectTrigger className="w-[165px] h-9">
+            <SelectTrigger aria-label="Action" className="w-[165px] h-9">
               <SelectValue placeholder="Action Type" />
             </SelectTrigger>
             <SelectContent>
@@ -177,7 +182,7 @@ function CategoryFiltersBar({
             value={filters.userRole || '_all'}
             onValueChange={(v) => onChange({ userRole: v === '_all' ? undefined : v, page: 1 })}
           >
-            <SelectTrigger className="w-[130px] h-9">
+            <SelectTrigger aria-label="Role" className="w-[130px] h-9">
               <SelectValue placeholder="Role" />
             </SelectTrigger>
             <SelectContent>
@@ -192,6 +197,7 @@ function CategoryFiltersBar({
           <Input
             type="date"
             className="w-[140px] h-9"
+            aria-label="From"
             value={filters.startDate || ''}
             onChange={(e) => onChange({ startDate: e.target.value || undefined, page: 1 })}
           />
@@ -199,6 +205,7 @@ function CategoryFiltersBar({
           <Input
             type="date"
             className="w-[140px] h-9"
+            aria-label="To"
             value={filters.endDate || ''}
             onChange={(e) => onChange({ endDate: e.target.value || undefined, page: 1 })}
           />
@@ -343,7 +350,7 @@ function buildCategoryColumns(onRowClick: (log: AuditLog) => void): ColumnDef<Au
         if (!hasSnapshot) return <span className="text-xs text-muted-foreground/50">—</span>;
         const n = countChangedFields(log.beforeSnapshot, log.afterSnapshot);
         return (
-          <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400">
+          <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
             <span className="font-medium">{n}</span> field{n !== 1 ? 's' : ''}
           </span>
         );
@@ -359,6 +366,7 @@ function buildCategoryColumns(onRowClick: (log: AuditLog) => void): ColumnDef<Au
           variant="ghost"
           size="sm"
           className="h-7 w-7 p-0"
+          aria-label="Show details"
           onClick={(e) => { e.stopPropagation(); onRowClick(row.original); }}
         >
           <Eye className="h-3.5 w-3.5" />
@@ -375,8 +383,7 @@ function MobileCategoryCard({ log, onClick }: { log: AuditLog; onClick: () => vo
 
   return (
     <div
-      className="rounded-lg border p-4 space-y-3 hover:bg-muted/30 transition-colors cursor-pointer"
-      onClick={onClick}
+      className="relative rounded-lg border p-4 space-y-3 hover:bg-muted/30 transition-colors"
     >
       <div className="flex items-center justify-between">
         <Badge variant="secondary" className={cn('shadow-none text-[11px] font-medium', actionBadge.className)}>
@@ -398,31 +405,9 @@ function MobileCategoryCard({ log, onClick }: { log: AuditLog; onClick: () => vo
       </div>
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span className="tabular-nums">{format(new Date(log.createdAt), 'MMM dd, HH:mm:ss')}</span>
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs">
+        <Button variant="ghost" size="sm" className="h-6 px-2 text-xs after:absolute after:inset-0" onClick={onClick}>
           <Eye className="mr-1 h-3 w-3" /> View
         </Button>
-      </div>
-    </div>
-  );
-}
-
-// ─── Coming Soon Overlay ──────────────────────────────────
-
-function ComingSoonOverlay({ entityType }: { entityType: AuditEntityType }) {
-  const eb = getEntityBadge(entityType);
-  return (
-    <div className="flex flex-col items-center justify-center py-24 text-center space-y-4">
-      <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-        <Shield className="h-8 w-8 text-muted-foreground/40" />
-      </div>
-      <div>
-        <Badge variant="outline" className={cn('shadow-none text-[11px] font-medium mb-3', eb.className)}>
-          {eb.label}
-        </Badge>
-        <p className="text-lg font-semibold text-foreground">Audit logging coming soon</p>
-        <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-          Audit tracking for {eb.label.toLowerCase()} events is not yet wired up. Once enabled, all activity will appear here automatically.
-        </p>
       </div>
     </div>
   );
@@ -442,25 +427,14 @@ export function CategoryAuditPage({ config }: { config: CategoryPageConfig }) {
   const { data, isLoading, isFetching } = useAuditLogs(filters);
   const { data: stats } = useAuditStats(config.entityType);
 
-  const actionTypes = useMemo(() => {
-    if (stats?.availableActions?.length) {
-      return stats.availableActions.map((type) => ({
-        value: type,
-        label: formatActionType(type),
-      }));
-    }
-    return config.allowedActionTypes || [];
-  }, [stats?.availableActions, config.allowedActionTypes]);
+  const actionTypes = stats?.availableActions?.length
+    ? stats.availableActions.map((type) => ({ value: type, label: formatActionType(type) }))
+    : config.allowedActionTypes;
 
-  const roles = useMemo(() => {
-    if (stats?.availableRoles?.length) {
-      return stats.availableRoles.map((role) => ({
-        value: role,
-        label: role.charAt(0).toUpperCase() + role.slice(1),
-      }));
-    }
-    return [];
-  }, [stats?.availableRoles]);
+  const roles = (stats?.availableRoles ?? []).map((role) => ({
+    value: role,
+    label: role.charAt(0).toUpperCase() + role.slice(1),
+  }));
 
   const handleRefresh = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.audit.all });
@@ -515,12 +489,6 @@ export function CategoryAuditPage({ config }: { config: CategoryPageConfig }) {
           onFilter={updateFilters}
         />
 
-        {config.comingSoon ? (
-          <Card className="border-border/50">
-            <ComingSoonOverlay entityType={config.entityType} />
-          </Card>
-        ) : (
-          <>
             <CategoryFiltersBar
               filters={filters}
               actionTypes={actionTypes}
@@ -569,8 +537,6 @@ export function CategoryAuditPage({ config }: { config: CategoryPageConfig }) {
                 ))
               )}
             </div>
-          </>
-        )}
 
         <AuditDetailDrawer
           log={selectedLog}

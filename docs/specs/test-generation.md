@@ -39,7 +39,7 @@ Write test cases for a scored ticket with AI. Stage 4 of the NestJS migration th
 | Tools and permissions | None |
 | Model, timeout, retries | Workflow `testCaseGeneration` in the AI settings |
 | Approval | A person approves each test case |
-| Evaluation | Criteria without a test case, the share of approved test cases, and [evaluation](../legacy-behaviour.md#evaluation) |
+| Evaluation | Criteria without a test case, the share of approved test cases, and [evaluation](test-evaluation.md) |
 
 The job's `progress` holds the stage, counts, tokens, cost, covered criteria and `provenance`.
 
@@ -53,6 +53,5 @@ The job's `progress` holds the stage, counts, tokens, cost, covered criteria and
 
 ## Not included
 
-- Evaluation does not start by itself after a generation.
 - The `priority` option has no effect.
 - Pages ask for the progress every few seconds. Nothing is pushed over Socket.IO.

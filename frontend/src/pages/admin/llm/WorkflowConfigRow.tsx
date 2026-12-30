@@ -104,8 +104,7 @@ export function WorkflowConfigRow({
         <div className="space-y-2">
           {isDeepEval ? (
             <div className="space-y-1">
-              <p className="text-xs text-muted-foreground italic">Managed by eval-service</p>
-              <p className="text-[11px] text-muted-foreground">Fallback: N/A</p>
+              <p className="text-xs text-muted-foreground italic">No AI model</p>
             </div>
           ) : hasOverride ? (
             <div className="space-y-2">

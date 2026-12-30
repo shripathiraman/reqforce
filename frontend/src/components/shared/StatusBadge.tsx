@@ -11,7 +11,7 @@ export function StatusBadge({ status, className, variant = 'solid' }: StatusBadg
   const normalizedStatus = status.toLowerCase();
   
   const statusConfig: Record<string, { label: string; class: string; outlineClass: string }> = {
-    'pending_review': { label: 'Pending Review', class: 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20', outlineClass: 'text-amber-500 border-amber-500/50' },
+    'pending_review': { label: 'Pending Review', class: 'bg-amber-500/10 text-amber-800 dark:text-amber-400 hover:bg-amber-500/20', outlineClass: 'text-amber-500 border-amber-500/50' },
     'approved': { label: 'Approved', class: 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20', outlineClass: 'text-emerald-500 border-emerald-500/50' },
     'rejected': { label: 'Rejected', class: 'bg-red-500/10 text-red-600 hover:bg-red-500/20', outlineClass: 'text-red-500 border-red-500/50' },
     'archived': { label: 'Archived', class: 'bg-slate-500/10 text-slate-600 hover:bg-slate-500/20 dark:text-slate-400', outlineClass: 'text-slate-500 border-slate-500/50' },
@@ -27,7 +27,7 @@ export function StatusBadge({ status, className, variant = 'solid' }: StatusBadg
     'generated': { label: 'Generated', class: 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20', outlineClass: 'text-emerald-500 border-emerald-500/50' },
     'completed': { label: 'Completed', class: 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20', outlineClass: 'text-emerald-500 border-emerald-500/50' },
     'needs_fix': { label: 'Needs Fix', class: 'bg-rose-500/10 text-rose-600 hover:bg-rose-500/20', outlineClass: 'text-rose-500 border-rose-500/50' },
-    'reprocessing_required': { label: 'Reprocessing', class: 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20', outlineClass: 'text-amber-500 border-amber-500/50' },
+    'reprocessing_required': { label: 'Reprocessing', class: 'bg-amber-500/10 text-amber-800 dark:text-amber-400 hover:bg-amber-500/20', outlineClass: 'text-amber-500 border-amber-500/50' },
     'failed': { label: 'Failed', class: 'bg-destructive/10 text-destructive hover:bg-destructive/20', outlineClass: 'text-destructive border-destructive/50' },
     'queued': { label: 'Queued', class: 'bg-indigo-500/10 text-indigo-600 hover:bg-indigo-500/20', outlineClass: 'text-indigo-500 border-indigo-500/50' },
     'processing': { label: 'Processing', class: 'bg-blue-500/10 text-blue-600 hover:bg-blue-500/20', outlineClass: 'text-blue-500 border-blue-500/50' },

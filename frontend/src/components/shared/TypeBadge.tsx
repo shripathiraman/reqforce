@@ -5,7 +5,7 @@ import type { TestCaseType } from '@/types/test-case.types';
 const typeConfig: Record<TestCaseType, { label: string; class: string }> = {
   positive: { label: 'Positive', class: 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20' },
   negative: { label: 'Negative', class: 'bg-red-500/10 text-red-600 hover:bg-red-500/20' },
-  boundary: { label: 'Boundary', class: 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20' },
+  boundary: { label: 'Boundary', class: 'bg-amber-500/10 text-amber-800 dark:text-amber-400 hover:bg-amber-500/20' },
   edge_case: { label: 'Edge Case', class: 'bg-purple-500/10 text-purple-600 hover:bg-purple-500/20' },
 };
 

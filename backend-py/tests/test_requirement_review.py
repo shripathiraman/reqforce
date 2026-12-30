@@ -142,6 +142,7 @@ async def test_an_approval_starts_the_test_generation(
     assert execute(
         "SELECT action_type::text, before_snapshot->>'status', after_snapshot->>'status',"
         " after_snapshot->>'reason' FROM audit_logs WHERE entity_type = 'jira_ticket'"
+        " AND entity_id NOT LIKE 'sync:%%'"
     ) == [("approve", "review_required", "generation_queued", "Clear enough")]
 
 

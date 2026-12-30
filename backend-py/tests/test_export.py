@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import csv
 from io import BytesIO, StringIO
+from typing import Any
 from uuid import uuid4
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from openpyxl import load_workbook
 from tests.conftest import SignIn, connect
 
@@ -72,26 +73,142 @@ async def test_an_export_holds_what_the_filters_select(
     assert [row["Title"] for row in csv.DictReader(StringIO(file.text))] == ["Log in", "Log out"]
 
 
-async def test_an_excel_export_has_the_steps(
+COLUMNS = [
+    "Test Case ID",
+    "Title",
+    "Module",
+    "Type",
+    "Priority",
+    "Status",
+    "Story",
+    "Step #",
+    "Action",
+    "Input Data",
+    "Expected Result",
+    "Precondition",
+    "Tags",
+]
+
+
+@pytest.fixture
+def refund(ada: dict[str, str], empty_database: str) -> str:
+    """The ID of a test case with everything in it, and two steps."""
+    test_case = uuid4()
+    with connect(empty_database) as database:
+        database.execute(
+            "INSERT INTO test_cases (id, test_case_id, ticket_id, title, module, type, priority,"
+            " status, traceability_link, tags) VALUES (%s, 900, %s, 'Refund', 'Payments',"
+            " 'negative', 'medium', 'approved', 'REQ-9', '[\"money\", \"refund\"]')",
+            (test_case, uuid4()),
+        )
+        for number, action, data in ((2, '=HYPERLINK("x")', "-5"), (1, "Open, then wait", "")):
+            database.execute(
+                "INSERT INTO test_steps (test_case_id, step_number, action, input_data,"
+                " expected_result, precondition) VALUES (%s, %s, %s, %s, 'Shown', 'Paid')",
+                (test_case, number, action, data),
+            )
+    return str(test_case)
+
+
+async def download(client: AsyncClient, headers: dict[str, str], **request: Any) -> Response:
+    job = await client.post(URL, json=request, headers=headers)
+    assert job.status_code == 201, job.text
+    return await client.get(f"{URL}/{job.json()['id']}/download", headers=headers)
+
+
+async def test_a_csv_has_one_row_for_each_step(
+    migrated_client: AsyncClient, ada: dict[str, str], refund: str
+) -> None:
+    file = await download(migrated_client, ada, format="csv", testCaseIds=[refund])
+
+    header, first, second = csv.reader(StringIO(file.text))
+    about = ["900", "Refund", "Payments", "negative", "medium", "approved", "REQ-9"]
+    assert header == COLUMNS
+    assert first == [*about, "1", "Open, then wait", "", "Shown", "Paid", "money; refund"]
+    # A spreadsheet would run a text that starts with "=". A number is harmless.
+    assert second[7:10] == ["2", '\'=HYPERLINK("x")', "-5"]
+
+
+async def test_an_excel_file_has_the_same_rows_and_a_summary(
+    migrated_client: AsyncClient, ada: dict[str, str], refund: str
+) -> None:
+    file = await download(migrated_client, ada, format="excel")
+
+    workbook = load_workbook(BytesIO(file.content))
+    rows = list(workbook["Test Cases"].iter_rows(values_only=True))
+    assert list(rows[0]) == COLUMNS
+    assert len(rows) == 1 + 3 + 2
+    formula = next(row for row in workbook["Test Cases"].iter_rows() if row[7].value == 2)[8]
+    assert (formula.value, formula.data_type) == ('=HYPERLINK("x")', "s")
+    summary = dict(workbook["Summary"].iter_rows(values_only=True, max_col=2))
+    assert (summary["Total Test Cases"], summary["Type: positive"]) == (4, 3)
+    assert summary["Priority: low"] == 2
+
+
+async def test_a_zephyr_file_can_be_imported(
+    migrated_client: AsyncClient, ada: dict[str, str], refund: str
+) -> None:
+    file = await download(migrated_client, ada, format="zephyr", testCaseIds=[refund])
+
+    content = file.json()
+    assert (content["version"], content["source"]) == (1, "ReqForge")
+    assert content["testCases"] == [
+        {
+            "name": "Refund",
+            "objective": "Refund",
+            "precondition": "Paid",
+            "folder": "/Payments",
+            "status": "Approved",
+            "priority": "Normal",
+            "labels": ["money", "refund"],
+            "customFields": {"testCaseId": 900, "traceabilityLink": "REQ-9", "type": "negative"},
+            "testScript": {
+                "type": "STEP_BY_STEP",
+                "steps": [
+                    {"description": "Open, then wait", "testData": "", "expectedResult": "Shown"},
+                    {
+                        "description": '=HYPERLINK("x")',
+                        "testData": "-5",
+                        "expectedResult": "Shown",
+                    },
+                ],
+            },
+        }
+    ]
+
+
+async def test_a_person_can_leave_fields_out(
+    migrated_client: AsyncClient, ada: dict[str, str], refund: str
+) -> None:
+    config = {"includeSteps": False, "includeMetadata": False, "includeTags": False}
+
+    file = await download(migrated_client, ada, format="csv", testCaseIds=[refund], config=config)
+
+    assert list(csv.reader(StringIO(file.text))) == [
+        ["Test Case ID", "Title", "Story"],
+        ["900", "Refund", "REQ-9"],
+    ]
+
+
+async def test_the_file_has_the_name_of_the_export(
     migrated_client: AsyncClient, ada: dict[str, str]
 ) -> None:
-    job = await migrated_client.post(URL, json={"format": "excel"}, headers=ada)
-    file = await migrated_client.get(f"{URL}/{job.json()['id']}/download", headers=ada)
+    job = await migrated_client.post(
+        URL, json={"format": "csv", "exportName": "Sprint 14: ../Zahlung (Übersicht)"}, headers=ada
+    )
 
-    rows = list(load_workbook(BytesIO(file.content)).active.iter_rows(values_only=True))
-    assert [row[-1] for row in rows] == ["Steps", *["1. Click -> Done"] * 3]
+    assert job.json()["fileName"] == "sprint-14-zahlung-übersicht.csv"
 
 
 async def test_an_export_that_cannot_be_made_is_refused(
     migrated_client: AsyncClient, ada: dict[str, str]
 ) -> None:
     pdf = await migrated_client.post(URL, json={"format": "pdf"}, headers=ada)
-    zephyr = await migrated_client.post(URL, json={"format": "zephyr"}, headers=ada)
     empty = await migrated_client.post(
         URL, json={"format": "csv", "filters": {"module": "None"}}, headers=ada
     )
 
-    assert [r.status_code for r in (pdf, zephyr, empty)] == [400, 400, 400]
+    assert [r.status_code for r in (pdf, empty)] == [400, 400]
     assert empty.json()["message"] == "No test cases found matching the specified criteria"
     history = await migrated_client.get(URL, headers=ada)
     assert history.json()["data"] == []

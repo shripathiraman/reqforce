@@ -164,6 +164,11 @@ async def test_a_queued_ticket_gets_its_test_cases(
     # $0.33 and $0.71 for a million tokens, on Groq's price page on 2026-12-30
     assert progress["estimatedCostEur"] == pytest.approx(0.000614)
     assert ticket_state(execute) == ("generated", None)
+    # Each new test case is evaluated too, and still waits for a person
+    assert execute(
+        "SELECT status::text, metric_set, test_case_count,"
+        " (SELECT count(DISTINCT test_case_id) FROM evaluation_results) FROM evaluation_runs"
+    ) == [("completed", "full", 4, 4)]
 
     listed = await migrated_client.get(
         "/api/v1/test-cases", headers=jira_admin, params={"ticketId": ticket_id}

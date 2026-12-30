@@ -7,6 +7,8 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audit.models import AuditActionType
+from src.audit.tracking import name_action
 from src.exceptions import ConflictError, NotFoundError
 from src.platform.project_config.models import ProjectScoringConfig, ScoringConfigVersion
 from src.platform.project_config.schemas import (
@@ -218,6 +220,7 @@ async def rollback_project_config(
     db: AsyncSession, project_id: UUID, version_id: UUID, user_id: UUID
 ) -> ProjectConfigResponse:
     cfg, target = await _version(db, project_id, version_id)
+    name_action(db, AuditActionType.SCORING_CONFIG_ROLLBACK)
     snap = target.configSnapshot
     if snap.get("templateId"):
         cfg.template_id = UUID(str(snap["templateId"]))

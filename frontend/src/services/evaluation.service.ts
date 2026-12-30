@@ -2,7 +2,6 @@ import { isAxiosError } from 'axios';
 import { apiClient } from './api.client';
 import { endpoints } from '@/config/api.config';
 import type {
-  EvaluationRun,
   LatestEvaluationResult,
   TriggerEvaluationPayload,
   TriggerEvaluationResponse,
@@ -11,11 +10,6 @@ import type {
 export const evaluationService = {
   trigger: async (payload: TriggerEvaluationPayload): Promise<TriggerEvaluationResponse> => {
     const response = await apiClient.post<TriggerEvaluationResponse>(endpoints.evaluation.trigger, payload);
-    return response.data;
-  },
-
-  getRun: async (runId: string): Promise<EvaluationRun> => {
-    const response = await apiClient.get<EvaluationRun>(endpoints.evaluation.run(runId));
     return response.data;
   },
 

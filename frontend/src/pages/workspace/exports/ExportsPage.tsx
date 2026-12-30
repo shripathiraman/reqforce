@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatDistanceToNow } from 'date-fns';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { EmptyState } from '@/components/shared/EmptyState';
@@ -34,7 +33,6 @@ import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
 const formats: { value: ExportFormat; label: string; icon: typeof FileText; desc: string }[] = [
   { value: 'csv', label: 'CSV', icon: FileText, desc: 'Comma-separated values' },
   { value: 'excel', label: 'Excel', icon: FileSpreadsheet, desc: 'Spreadsheet export' },
-  { value: 'pdf', label: 'PDF', icon: FileText, desc: 'Document export' },
   { value: 'zephyr', label: 'Zephyr / Xray JSON', icon: Code, desc: 'For Jira test management import' },
 ];
 
@@ -98,8 +96,6 @@ export function ExportsPage() {
     includeSteps: true,
     includeMetadata: true,
     includeTags: true,
-    includeCost: false,
-    includeHistory: false,
   });
 
   const exportMutation = useExportData();
@@ -141,13 +137,7 @@ export function ExportsPage() {
       {
         format: selectedFormat,
         filters,
-        config: {
-          includeSteps: config.includeSteps,
-          includeMetadata: config.includeMetadata,
-          includeTags: config.includeTags,
-          includeCost: config.includeCost,
-          includeHistory: config.includeHistory,
-        },
+        config,
         exportName: exportName || undefined,
       },
       {
@@ -221,7 +211,7 @@ export function ExportsPage() {
                       : isCompleted && unlocked
                         ? 'bg-primary/15 text-primary hover:bg-primary/20'
                         : unlocked
-                          ? 'bg-muted text-muted-foreground hover:bg-muted/80'
+                          ? 'bg-muted text-foreground hover:bg-muted/80'
                           : 'bg-muted/40 text-muted-foreground/40 cursor-not-allowed',
                   )}
                 >
@@ -253,6 +243,8 @@ export function ExportsPage() {
               <CardContent>
                 <Input
                   type="text"
+                  aria-label="Export Name"
+                  maxLength={255}
                   value={exportName}
                   onChange={(e) => setExportName(e.target.value)}
                   placeholder={autoName}
@@ -273,6 +265,8 @@ export function ExportsPage() {
                   {formats.map(({ value, label, icon: Icon, desc }) => (
                     <button
                       key={value}
+                      type="button"
+                      aria-pressed={selectedFormat === value}
                       onClick={() => setSelectedFormat(value)}
                       className={cn(
                         'flex flex-col items-center gap-2 rounded-lg border p-4 text-center transition-colors hover:bg-muted/50',
@@ -281,7 +275,7 @@ export function ExportsPage() {
                     >
                       <Icon className={cn('h-8 w-8', selectedFormat === value ? 'text-primary' : 'text-muted-foreground')} />
                       <span className="font-medium">{label}</span>
-                      <span className="text-xs text-muted-foreground">{desc}</span>
+                      <span className="text-xs text-foreground/80">{desc}</span>
                     </button>
                   ))}
                 </div>
@@ -369,6 +363,7 @@ export function ExportsPage() {
                 {/* History Filters */}
                 <div className="flex flex-wrap gap-2 mt-3">
                   <FilterSelect
+                    label="Format"
                     value={historyFormatFilter}
                     onValueChange={(val) => { setHistoryFormatFilter(val); setHistoryPage(1); }}
                     placeholder="All Formats"
@@ -382,6 +377,7 @@ export function ExportsPage() {
                     triggerClassName="h-8 text-xs"
                   />
                   <FilterSelect
+                    label="Export status"
                     value={historyStatusFilter}
                     onValueChange={(val) => { setHistoryStatusFilter(val); setHistoryPage(1); }}
                     placeholder="All Statuses"
@@ -435,6 +431,7 @@ export function ExportsPage() {
                             size="icon"
                             variant="outline"
                             className="h-8 w-8"
+                            aria-label="Previous page"
                             disabled={historyPage === 1}
                             onClick={() => setHistoryPage((p) => p - 1)}
                           >
@@ -444,6 +441,7 @@ export function ExportsPage() {
                             size="icon"
                             variant="outline"
                             className="h-8 w-8"
+                            aria-label="Next page"
                             disabled={historyPage >= Math.ceil(filteredJobs.length / historyPageSize)}
                             onClick={() => setHistoryPage((p) => p + 1)}
                           >

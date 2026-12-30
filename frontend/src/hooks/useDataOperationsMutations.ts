@@ -47,7 +47,7 @@ export const useExportMetricsReport = (): UseMutationResult<Blob, Error, { forma
 
   return useMutation({
     mutationFn: async ({ format = 'csv' }: { format?: ExportFormat }) => {
-      const job = await exportService.triggerExport({ format, config: { includeMetadata: true, includeCost: true } });
+      const job = await exportService.triggerExport({ format, config: { includeMetadata: true } });
       return exportService.downloadExport(job.id);
     },
     onSuccess: () => {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { ColumnDef } from '@tanstack/react-table';
 import { formatDistanceToNow } from 'date-fns';
@@ -133,7 +133,7 @@ function BulkRejectDialog({ open, count, isLoading, onConfirm, onCancel }: BulkR
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="Why are these being rejected?"
-          autoFocus
+          aria-label="Reason"
           onKeyDown={(e) => { if (e.key === 'Enter' && reason.trim()) handleConfirm(); }}
         />
         <DialogFooter>
@@ -153,17 +153,10 @@ export function TestCasesPage() {
   const [filters, setFilters] = useState<TestCaseFilters>({ page: 1, pageSize: 10 });
   const bulkOpsEnabled = useFeatureFlag('bulk_operations');
 
-  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('tc'));
+  const selectedId = searchParams.get('tc');
   const [selectedRows, setSelectedRows] = useState<TestCase[]>([]);
   const [bulkMetricSet, setBulkMetricSet] = useState<'lite' | 'full'>('lite');
   const [showBulkRejectDialog, setShowBulkRejectDialog] = useState(false);
-
-  useEffect(() => {
-    const id = searchParams.get('tc');
-    if (id !== selectedId) {
-      setSelectedId(id);
-    }
-  }, [searchParams]);
 
   const { data, isLoading } = useTestCases(filters);
   const approveMutation = useApproveTestCase();
@@ -185,7 +178,6 @@ export function TestCasesPage() {
   };
 
   const handleSelectRow = (id: string | null) => {
-    setSelectedId(id);
     if (id) {
       setSearchParams((prev) => { prev.set('tc', id); return prev; }, { replace: true });
     } else {
@@ -247,14 +239,15 @@ export function TestCasesPage() {
       {
         testCaseIds: selectedRows.map((tc) => tc.id),
         metricSet: bulkMetricSet,
-        priority: 'normal',
       },
       {
         onSuccess: (response) => {
-          toast.success(`Evaluation run ${response.runId.slice(0, 8)} queued`);
+          toast.success(
+            `${response.testCaseCount} test case${response.testCaseCount !== 1 ? 's' : ''} evaluated`,
+          );
           setSelectedRows([]);
         },
-        onError: (err) => toast.error(getErrorMessage(err, 'Failed to queue evaluation')),
+        onError: (err) => toast.error(getErrorMessage(err, 'The evaluation failed')),
       },
     );
   };
@@ -272,6 +265,8 @@ export function TestCasesPage() {
               {/* Metric set toggle */}
               <div className="flex rounded-md border bg-muted p-0.5">
                 <button
+                  type="button"
+                  aria-pressed={bulkMetricSet === 'lite'}
                   onClick={() => setBulkMetricSet('lite')}
                   className={cn(
                     'px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all',
@@ -283,6 +278,8 @@ export function TestCasesPage() {
                   Lite
                 </button>
                 <button
+                  type="button"
+                  aria-pressed={bulkMetricSet === 'full'}
                   onClick={() => setBulkMetricSet('full')}
                   className={cn(
                     'px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all',

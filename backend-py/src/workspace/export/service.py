@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from datetime import UTC, datetime, time, timedelta
 from uuid import UUID, uuid4
@@ -89,7 +90,7 @@ async def create_export(db: AsyncSession, user_id: UUID, dto: CreateExportReques
     extension = EXTENSIONS.get(dto.format)
     if extension is None:
         raise BadRequestError(
-            f"{dto.format.value.upper()} export is not available yet. Choose CSV or Excel."
+            f"{dto.format.value.upper()} export is not available. Choose CSV, Excel or Zephyr."
         )
     selected = (
         [TestCase.id.in_(dto.test_case_ids)] if dto.test_case_ids else _conditions(dto.filters)
@@ -102,10 +103,15 @@ async def create_export(db: AsyncSession, user_id: UUID, dto: CreateExportReques
 
     now = datetime.now(UTC)
     job_id = uuid4()
-    file_name = f"reqforge-export-{now:%Y%m%d_%H%M%S}.{extension}"
+    name = dto.export_name or _default_name(dto, now)
     path = DIRECTORY / f"{job_id}.{extension}"
     size = await run_in_threadpool(
-        write_file, path, dto.format, test_cases, await _steps(db, [t.id for t in test_cases])
+        write_file,
+        path,
+        dto.format,
+        test_cases,
+        await _steps(db, [t.id for t in test_cases]),
+        dto.config,
     )
     job = ExportJob(
         id=job_id,
@@ -115,8 +121,8 @@ async def create_export(db: AsyncSession, user_id: UUID, dto: CreateExportReques
         filters=dto.filters.model_dump(mode="json", by_alias=True, exclude_none=True),
         test_case_count=len(test_cases),
         file_path=str(path),
-        file_name=file_name,
-        export_name=dto.export_name or _default_name(dto, now),
+        file_name=f"{_file_name(name)}.{extension}",
+        export_name=name,
         file_size=size,
         completed_at=now,
     )
@@ -130,6 +136,11 @@ def _default_name(dto: CreateExportRequest, now: datetime) -> str:
     """The name that the page suggests, such as `login-csv-2026-01-31`."""
     module = "-".join((dto.filters.module or "all").lower().split())
     return f"{module}-{dto.format.value}-{now:%Y-%m-%d}"
+
+
+def _file_name(name: str) -> str:
+    """Letters, digits and dashes, at most 100 characters."""
+    return "-".join(re.sub(r"[^\w\s-]", "", name.lower()).split())[:100] or "test-cases"
 
 
 async def _steps(db: AsyncSession, test_case_ids: list[UUID]) -> dict[UUID, list[TestStep]]:

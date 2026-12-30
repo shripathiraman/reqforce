@@ -46,27 +46,6 @@
       "count": 1
     }
   },
-  "src/components/exports/AdvancedExportFilters.tsx": {
-    "jsx-a11y/label-has-associated-control": {
-      "count": 7
-    }
-  },
-  "src/components/exports/ExportConfiguration.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "jsx-a11y/label-has-associated-control": {
-      "count": 1
-    }
-  },
-  "src/components/exports/ExportJobStatus.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/components/exports/ExportPreview.tsx": {
     "@typescript-eslint/no-unused-vars": {
       "count": 3
@@ -80,11 +59,6 @@
   "src/components/shared/SearchInput.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
-    }
-  },
-  "src/components/test-cases/EvalScoreCard.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
     }
   },
   "src/components/test-cases/TestCaseDrawer.tsx": {
@@ -179,38 +153,6 @@
       "count": 1
     }
   },
-  "src/pages/audit/AuditPage.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    }
-  },
-  "src/pages/audit/ScoringConfigAuditPage.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/pages/audit/UserActivityAuditPage.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/pages/audit/shared/CategoryAuditPage.tsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 1
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 1
-    },
-    "react-hooks/preserve-manual-memoization": {
-      "count": 2
-    }
-  },
   "src/pages/audit/shared/audit-badge-helpers.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 7
@@ -227,11 +169,6 @@
   "src/pages/auth/ForgotPasswordPage.tsx": {
     "jsx-a11y/no-autofocus": {
       "count": 1
-    }
-  },
-  "src/pages/workspace/exports/ExportsPage.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "src/pages/workspace/generation-queue/GenerationQueuePage.tsx": {
@@ -253,14 +190,6 @@
       "count": 1
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/pages/workspace/test-cases/TestCasesPage.tsx": {
-    "jsx-a11y/no-autofocus": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
