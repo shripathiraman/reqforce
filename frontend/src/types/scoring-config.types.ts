@@ -109,13 +109,13 @@ export interface UpsertScoringConfigPayload {
 export interface ConfigTestResult {
   ticketKey: string;
   summary: string;
-  currentScore: number | null;
+  currentScore: number;
   proposedScore: number;
-  delta: number | null;
+  delta: number;
   firedRules: string[];
 }
 
 export interface ConfigTestPayload {
-  proposedRules: ScoringRule[];
+  rules: ScoringRule[];
   limit?: number;
 }

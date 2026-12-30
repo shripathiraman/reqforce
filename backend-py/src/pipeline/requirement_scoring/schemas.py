@@ -82,3 +82,14 @@ class BatchScoreRequest(CamelModel):
 class BatchScoreResponse(CamelModel):
     accepted: bool
     count: int
+
+
+class DryRunResult(CamelModel):
+    """Both scores are those of the rules alone."""
+
+    ticket_key: str
+    summary: str
+    current_score: int
+    proposed_score: int
+    delta: int
+    fired_rules: list[str]

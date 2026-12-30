@@ -36,6 +36,9 @@ class FakeJira:
     def __init__(self) -> None:
         self.issues: dict[str, list[dict[str, Any]]] = {}
         self.searches: list[dict[str, Any]] = []
+        self.fetches: list[dict[str, Any]] = []
+        # New key by old key
+        self.moved: dict[str, str] = {}
         self.during_search: Callable[[], Any] = lambda: None
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -43,6 +46,8 @@ class FakeJira:
             known = request.url.path.rsplit("/", 1)[1] in self.issues
             return httpx.Response(200 if known else 404, json={})
         body = json.loads(request.content)
+        if request.url.path.endswith("/issue/bulkfetch"):
+            return self._fetch(body)
         self.searches.append(body)
         self.during_search()
         match = re.match(r'project = "(\w+)"', body["jql"])
@@ -55,6 +60,15 @@ class FakeJira:
         if start + 2 < len(found):
             page["nextPageToken"] = str(start + 2)
         return httpx.Response(200, json=page)
+
+    def _fetch(self, body: dict[str, Any]) -> httpx.Response:
+        self.fetches.append(body)
+        wanted = body["issueIdsOrKeys"]
+        if len(wanted) > 100:
+            return httpx.Response(400, json={"errorMessages": ["At most 100 issues."]})
+        keys = {self.moved.get(key, key) for key in wanted}
+        found = [i for issues in self.issues.values() for i in issues if i["key"] in keys]
+        return httpx.Response(200, json={"issues": found, "issueErrors": []})
 
     def client(self) -> AsyncClient:
         return AsyncClient(transport=httpx.MockTransport(self.handle))

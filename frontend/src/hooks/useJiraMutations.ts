@@ -20,6 +20,7 @@ import type {
   JiraWorkspaceConfig,
   JiraPolling,
 } from '@/types/jira.types';
+import type { ResyncResult } from '@/services/jira.service';
 
 /**
  * Hook for syncing Jira tickets
@@ -74,17 +75,22 @@ export const useProcessJiraTickets = (): UseMutationResult<{ processed: number; 
 /**
  * Hook for resyncing specific Jira tickets
  */
-export const useResyncSelectedTickets = (): UseMutationResult<{ synced: number }, Error, string[]> => {
+export const useResyncSelectedTickets = (): UseMutationResult<ResyncResult, Error, string[]> => {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (ticketIds: string[]) => jiraService.resyncTickets(ticketIds),
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
-      toast.success(`Resynced ${data.synced} ticket(s) from Jira`);
+      data.errors.forEach((e) => toast.error(`Re-sync problem in ${e.projectKey}: ${e.error}`));
+      if (data.synced > 0) {
+        toast.success(`Updated ${data.synced} ticket(s) from Jira`);
+      } else if (data.errors.length === 0) {
+        toast.info('Nothing changed in Jira for these tickets');
+      }
     },
     onError: (error) => {
-      toast.error(error.message || 'Failed to resync tickets.');
+      toast.error(getErrorMessage(error, 'Failed to re-sync tickets.'));
     },
   });
 };

@@ -22,8 +22,8 @@ class ProjectScoringConfig(Base):
     )
     project_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     template_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
-    rule_overrides: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
-    prompt_override_tags: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    rule_overrides: Mapped[dict[str, Any] | list[Any] | None] = mapped_column(JSONB, nullable=True)
+    prompt_override_tags: Mapped[dict[str, Any] | list[Any] | None] = mapped_column(JSONB, nullable=True)
     custom_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     threshold_blocker: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("3")

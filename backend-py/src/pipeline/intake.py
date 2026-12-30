@@ -14,7 +14,7 @@ from src.identity.security import CurrentUser
 from src.pipeline.generator.jobs import ensure_job, send_generation
 from src.pipeline.jira.models import JiraProject, JiraTicket, JiraTicketStatus
 from src.pipeline.jira.schemas import SyncError, SyncResult
-from src.pipeline.jira.sync import sync_projects
+from src.pipeline.jira.sync import resync_tickets, sync_projects
 from src.pipeline.lifecycle import restart
 from src.pipeline.parser.schemas import ProcessTicketsResponse, TicketError
 from src.pipeline.queue import QueueUnavailableError, send
@@ -72,6 +72,26 @@ async def sync_and_process(
 ) -> SyncResult:
     """Download tickets, then start those that wait in projects with automatic processing."""
     result = await sync_projects(db, jira, projects, user_id=user_id, only_updated=only_updated)
+    await _start_waiting(db, projects, user_id, result)
+    return result
+
+
+async def resync_and_process(
+    db: AsyncSession,
+    jira: httpx.AsyncClient,
+    ticket_ids: Sequence[UUID],
+    visible: ColumnElement[bool],
+    user_id: UUID,
+) -> SyncResult:
+    """The same for tickets that a person chose."""
+    result, projects = await resync_tickets(db, jira, ticket_ids, visible, user_id)
+    await _start_waiting(db, projects, user_id, result)
+    return result
+
+
+async def _start_waiting(
+    db: AsyncSession, projects: Sequence[JiraProject], user_id: UUID | None, result: SyncResult
+) -> None:
     for project in projects:
         if project.sync_mode != "auto":
             continue
@@ -84,7 +104,6 @@ async def sync_and_process(
             await send_generation(without_tests, starter)
         except QueueUnavailableError as error:
             result.errors.append(SyncError(projectKey=project.project_key, error=error.message))
-    return result
 
 
 async def process_tickets(

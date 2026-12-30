@@ -12,5 +12,6 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
-// Radix selects scroll to the chosen option, and jsdom does not scroll.
+// Radix selects scroll to the chosen option and capture the pointer. jsdom does neither.
 Element.prototype.scrollIntoView ??= () => {};
+Element.prototype.hasPointerCapture ??= () => false;

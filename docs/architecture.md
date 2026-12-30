@@ -58,10 +58,10 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Login, users, roles | Works | "Forgot password" replies that an email was sent, but none is. |
 | Test cases | Partial | List, edit (steps included), approve, reject and regenerate work. |
 | Exports | Partial | CSV and Excel work, with filters. PDF and Zephyr requests are refused with a message. People see only their own exports. |
-| Settings, budgets, templates, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. Scoring reads the templates and the project's scoring config. The test button for scoring rules sends fields that the API ignores. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. |
+| Settings, budgets, templates, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. Scoring reads the templates and the project's scoring config. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. |
 | Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
 | Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |
-| Jira ticket sync | Partial | Sync All and polling download tickets, see the [spec](specs/jira-ticket-sync.md). "Resync selected" and webhooks import nothing. |
+| Jira ticket sync | Partial | Sync All, "Re-sync Selected" and polling download tickets, see the [spec](specs/jira-ticket-sync.md). Webhooks import nothing. |
 | AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Used by parsing, scoring, test generation and the test button on the AI settings page. Not tested against a real provider. |
 | Parsing and scoring | Works | In the worker, with retries and routing, see the [spec](specs/ticket-processing.md). Tested with a fake provider and a fake Jira only. |
 | Human review | Works | A ticket in review gets a reviewer and a deadline. A lead approves, rejects or asks for changes on the ticket or in the Review Queue, see the [spec](specs/requirement-review.md). |

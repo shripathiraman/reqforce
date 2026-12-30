@@ -76,6 +76,10 @@ Scoring many tickets at once uses the worker, with the same 3 tries. If all fail
 
 Scoring by a click uses the same steps and answers directly. It moves the ticket only if it was parsed and its test cases are not being generated yet. Without an AI key it gives the score of the rules alone, and moves nothing.
 
+### Try out rules
+
+`POST /projects/{id}/scoring-config/test`, on the scoring form of a project and in the Rule Engine's test console. It applies the given rules to the tickets that were scored last (10 by default, at most 50) and saves nothing. The AI is not asked, so both scores are those of the rules alone.
+
 ## Agents
 
 | | Requirement parser | Requirement scorer |
@@ -96,7 +100,8 @@ Each result is stored with its Jira key and version, the rules and prompt used, 
 - NestJS always scored with no constraints, so a ticket without a config could not reach 80%. Here the parsed constraints count.
 - NestJS scored the description as raw JSON when it came from Jira. Here the rules see its text.
 - NestJS kept the failed step's error only for the last try, and could process one ticket twice at the same time.
+- NestJS compared the rule score of a dry run with the final score, which includes the AI adjustment. The page and the API also used different field names, so the test button never worked.
 
 ## Not included
 
-- Webhooks, "Resync selected" and the test button for scoring rules. They follow in the next pull request.
+- Jira webhooks. They follow in the next pull request.

@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.pipeline.requirement_scoring.configurable import ScoringRule
+
 
 class UpsertProjectConfigRequest(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -30,9 +32,9 @@ class RollbackConfigRequest(BaseModel):
     versionId: UUID
 
 
-class TestRulesRequest(BaseModel):
-    rules: list[dict[str, Any]]
-    limit: int = Field(default=10, ge=1, le=20)
+class DryRunRequest(BaseModel):
+    rules: list[ScoringRule] = Field(max_length=100)
+    limit: int = Field(default=10, ge=1, le=50)
 
 
 class ProjectConfigResponse(BaseModel):
@@ -59,6 +61,8 @@ class ProjectConfigResponse(BaseModel):
 class ConfigVersionResponse(BaseModel):
     id: UUID
     configId: UUID
+    # 1 is the oldest
+    versionNumber: int
     configSnapshot: dict[str, Any]
     changedBy: UUID
     changeSummary: str | None = None

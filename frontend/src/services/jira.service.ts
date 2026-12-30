@@ -25,6 +25,11 @@ import type {
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
 
+export interface ResyncResult {
+  synced: number;
+  errors: { projectKey: string; error: string }[];
+}
+
 /** A sync downloads every ticket before it answers. */
 const SYNC_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -112,10 +117,11 @@ export const jiraService = {
     return response.data;
   },
 
-  resyncTickets: async (ticketIds: string[]): Promise<{ synced: number }> => {
-    const response = await apiClient.post<{ synced: number }>(
+  resyncTickets: async (ticketIds: string[]): Promise<ResyncResult> => {
+    const response = await apiClient.post<ResyncResult>(
       endpoints.jira.resync,
-      { ticketIds }
+      { ticketIds },
+      { timeout: SYNC_TIMEOUT_MS }
     );
     return response.data;
   },
