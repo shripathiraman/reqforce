@@ -282,7 +282,8 @@ async def test_a_ticket_without_criteria_gets_none_from_the_parser(
     saved = await ticket()
     # Title 1, measurable value 2, no criteria 0, one technical constraint 2: 56%
     assert saved["requirementEvaluation"]["rulesScore"] == 5
-    assert (saved["status"], saved["acceptanceCriteria"]) == ("rejected", [])
+    # Not []: that means that a person removed them
+    assert (saved["status"], saved["acceptanceCriteria"]) == ("rejected", None)
 
 
 @pytest.mark.usefixtures("keys")
@@ -339,6 +340,38 @@ async def test_a_new_start_keeps_the_criteria_that_a_person_wrote(
     await run_jobs()
 
     assert "<criterion>Mine</criterion>" in provider.body(2)["messages"][1]["content"]
+
+
+@pytest.mark.usefixtures("keys")
+async def test_criteria_that_a_person_removed_do_not_come_back_from_jira(
+    migrated_client: AsyncClient,
+    jira_admin: Headers,
+    download: Any,
+    ticket: Any,
+    provider: Provider,
+    run_jobs: RunJobs,
+) -> None:
+    mapped = {"id": "customfield_7", "role": "primary", "mapTo": "acceptanceCriteria"}
+    answers = [parsed(acceptanceCriteria=[]), reviewed(confidence=10)]
+    provider.answers[GROQ] = [parsed(), reviewed(confidence=10), *answers, *answers]
+    await download(
+        customfield_7=document("Link works once"), project={"fieldsToExtract": [mapped]}
+    )
+    await run_jobs()
+    ticket_id = (await ticket())["id"]
+    await migrated_client.patch(
+        f"{API}/tickets/{ticket_id}", headers=jira_admin, json={"acceptanceCriteria": []}
+    )
+
+    for _ in range(2):
+        await migrated_client.post(
+            f"{API}/projects/process", headers=jira_admin, json={"ticketIds": [ticket_id]}
+        )
+        await run_jobs()
+
+    assert len(provider.requests) == 6
+    assert "Link works once" not in provider.body(2)["messages"][1]["content"]
+    assert "Link works once" not in provider.body(4)["messages"][1]["content"]
 
 
 @pytest.mark.usefixtures("keys")

@@ -23,7 +23,7 @@ PARSER = Agent(
 
 def _criteria(ticket: JiraTicket, project: JiraProject | None) -> list[str]:
     """Those in ReqForce, or those in Jira after a new start has cleared the parser's."""
-    if ticket.acceptance_criteria or project is None:
+    if ticket.acceptance_criteria is not None or project is None:
         return ticket.acceptance_criteria or []
     fields = (ticket.raw_content or {}).get("fields") or {}
     return jira_columns(fields, mapped_fields(project))["acceptance_criteria"] or []

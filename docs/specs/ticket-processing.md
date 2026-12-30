@@ -17,7 +17,7 @@ The API sends one job per ticket to the Celery worker. If the queue cannot be re
 ## One job
 
 1. **Skip** the ticket if its Jira status is not a trigger status, or a skip condition of the project matches. It becomes `skipped`, with the reason.
-2. **Parse.** The model gets the fields that the project's field mapping allows, and returns title, description, acceptance criteria, preconditions, constraints, module and priority. It only copies what the ticket states: a ticket without acceptance criteria gets none, and loses those points. A new start reads the criteria from Jira again, but keeps those that a person wrote. Status `parsing`.
+2. **Parse.** The model gets the fields that the project's field mapping allows, and returns title, description, acceptance criteria, preconditions, constraints, module and priority. It only copies what the ticket states: a ticket without acceptance criteria gets none, and loses those points. A new start reads the criteria from Jira again, but keeps what a person wrote or removed. Status `parsing`.
 3. **Score.** Rules give 0 to 9 points. The model may change that by one point. Status `scoring`.
 4. **Route** to `generation_queued`, `review_required` or `rejected`.
 

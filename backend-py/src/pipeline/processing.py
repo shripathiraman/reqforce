@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.exceptions import AppException
 from src.pipeline.generator.jobs import send_generation
 from src.pipeline.jira.models import JiraProject, JiraTicket, JiraTicketStatus
-from src.pipeline.lifecycle import ROUTABLE
+from src.pipeline.lifecycle import ROUTABLE, assign
 from src.pipeline.parser import service as parser
 from src.pipeline.requirement_scoring import service as scoring
 from src.pipeline.steps import (
@@ -75,7 +75,8 @@ async def _parse(worker: Worker, ticket: JiraTicket, actor: Actor, job_id: str |
         latest.parsed_fields = requirement.model_dump(mode="json", by_alias=True)
         latest.parsed_at = requirement.provenance.finished_at
         latest.module = requirement.module
-        latest.acceptance_criteria = requirement.acceptance_criteria
+        if latest.acceptance_criteria != []:  # An empty list means that a person removed them
+            assign(latest, {"acceptance_criteria": requirement.acceptance_criteria or None})
         latest.status = JiraTicketStatus.SCORING
         await db.commit()
     return True
