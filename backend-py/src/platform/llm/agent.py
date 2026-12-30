@@ -40,7 +40,8 @@ class Agent:
 class Provenance(CamelModel):
     agent: str
     agent_version: str
-    issue_key: str
+    # None for a conversation, which can be about several tickets or none
+    issue_key: str | None
     issue_updated_at: str | None = None
     rules: str | None = None
     prompt: str
@@ -65,9 +66,9 @@ def provenance(
     prompt: Prompt,
     result: LlmResult | None,
     *,
-    issue_key: str,
-    issue_updated_at: str | None,
-    job_id: str | None,
+    issue_key: str | None = None,
+    issue_updated_at: str | None = None,
+    job_id: str | None = None,
     rules: str | None = None,
 ) -> Provenance:
     return Provenance(

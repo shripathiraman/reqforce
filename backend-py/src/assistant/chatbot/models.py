@@ -81,6 +81,8 @@ class ChatMessage(Base):
     )
     tool_calls: Mapped[dict[str, Any] | list[Any] | None] = mapped_column(JSONB, nullable=True)
     tool_results: Mapped[dict[str, Any] | list[Any] | None] = mapped_column(JSONB, nullable=True)
+    # The agent, prompt and model behind an answer
+    provenance: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     tokens_used: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     feedback_rating: Mapped[str | None] = mapped_column(String(20), nullable=True)
     feedback_comment: Mapped[str | None] = mapped_column(Text, nullable=True)

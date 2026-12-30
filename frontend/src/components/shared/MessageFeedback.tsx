@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { ThumbsUp, ThumbsDown, Check, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSubmitFeedback } from '@/hooks/useChatMutations';
@@ -20,6 +20,7 @@ export const MessageFeedback: React.FC<MessageFeedbackProps> = ({
   const [comment, setComment] = useState(existingComment || '');
   const [showCommentBox, setShowCommentBox] = useState(false);
   const [submitted, setSubmitted] = useState(!!existingRating);
+  const commentId = useId();
   const feedbackMutation = useSubmitFeedback();
 
   const handleRating = (newRating: 'positive' | 'negative') => {
@@ -50,7 +51,7 @@ export const MessageFeedback: React.FC<MessageFeedbackProps> = ({
 
   if (submitted) {
     return (
-      <div className="flex items-center gap-2 mt-2 px-1 text-[10px] font-medium text-muted-foreground animate-in fade-in slide-in-from-top-1 duration-300">
+      <div className="flex items-center gap-2 mt-2 px-1 text-xs font-medium text-muted-foreground animate-in fade-in slide-in-from-top-1 duration-300">
         <Check className="h-3 w-3 text-green-500" />
         Feedback submitted. Thanks!
         {rating === 'positive' ? (
@@ -64,12 +65,13 @@ export const MessageFeedback: React.FC<MessageFeedbackProps> = ({
 
   return (
     <div className="group/feedback mt-2 flex flex-col gap-2">
-      <div className="flex items-center gap-3 opacity-40 hover:opacity-100 transition-opacity duration-200">
-        <span className="text-[10px] text-muted-foreground font-medium">Was this helpful?</span>
+      <div className="flex items-center gap-3">
+        <span className="text-xs text-muted-foreground font-medium">Was this helpful?</span>
         <div className="flex items-center gap-1">
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Helpful"
             onClick={() => handleRating('positive')}
             className={cn(
               "h-7 w-7 rounded-full transition-all",
@@ -82,6 +84,8 @@ export const MessageFeedback: React.FC<MessageFeedbackProps> = ({
           <Button
             variant="ghost"
             size="icon"
+            aria-label="Not helpful"
+            aria-expanded={showCommentBox}
             onClick={() => handleRating('negative')}
             className={cn(
               "h-7 w-7 rounded-full transition-all",
@@ -96,26 +100,26 @@ export const MessageFeedback: React.FC<MessageFeedbackProps> = ({
 
       {showCommentBox && (
         <div className="flex flex-col gap-2 p-3 rounded-lg bg-muted/50 border border-border/50 max-w-sm animate-in zoom-in-95 duration-200">
-          <p className="text-[10px] font-semibold text-foreground/70">What could be improved?</p>
+          <label htmlFor={commentId} className="text-xs font-semibold">What could be improved?</label>
           <textarea
+            id={commentId}
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Tell us more..."
-            className="w-full bg-background/50 border border-border/50 rounded p-2 text-xs focus:outline-none focus:ring-1 focus:ring-primary/30 resize-none min-h-[60px]"
+            className="w-full bg-background/50 border border-input rounded p-2 text-xs focus-visible:outline-2 focus-visible:outline-ring resize-none min-h-[60px]"
             maxLength={200}
           />
           <div className="flex justify-end gap-2">
             <Button 
               variant="ghost" 
               size="sm" 
-              className="h-7 text-[10px]" 
+              className="h-7 text-xs" 
               onClick={() => setShowCommentBox(false)}
             >
               Cancel
             </Button>
             <Button 
               size="sm" 
-              className="h-7 text-[10px] gap-1.5" 
+              className="h-7 text-xs gap-1.5" 
               onClick={() => submitFeedback('negative', comment)}
               disabled={feedbackMutation.isPending}
             >

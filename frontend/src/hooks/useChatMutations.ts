@@ -31,10 +31,21 @@ export const useSendMessage = (): UseMutationResult<ChatMessage, Error, SendChat
 
   return useMutation({
     mutationFn: (payload: SendChatMessagePayload) => chatbotService.sendMessage(payload),
-    onSuccess: (_, payload) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.chatbot.history(payload.sessionId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.chatbot.all });
+    // Show the question at once. The saved conversation replaces it.
+    onMutate: async ({ sessionId, content }) => {
+      const queryKey = queryKeys.chatbot.history(sessionId);
+      await queryClient.cancelQueries({ queryKey });
+      const question: ChatMessage = {
+        id: 'sending',
+        sessionId,
+        role: 'user',
+        content,
+        createdAt: new Date().toISOString(),
+      };
+      queryClient.setQueryData(queryKey, (old: ChatMessage[] = []) => [...old, question]);
     },
+    // Also after an error, because the question can be saved without an answer.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.chatbot.all }),
   });
 };
 

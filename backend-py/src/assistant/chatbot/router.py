@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, status
 
 from src.assistant.chatbot import service
 from src.assistant.chatbot.dependencies import own_message, own_session
+from src.assistant.chatbot.lookup import Reader
 from src.assistant.chatbot.models import ChatMessage, ChatSession
 from src.assistant.chatbot.schemas import (
     CreateSessionRequest,
@@ -16,6 +17,8 @@ from src.assistant.chatbot.schemas import (
     SessionResponse,
 )
 from src.dependencies import Db, User
+from src.pipeline.jira.dependencies import TicketFilter
+from src.platform.llm.dependencies import Llm
 
 router = APIRouter(prefix="/chatbot", tags=["chatbot"])
 
@@ -48,10 +51,15 @@ async def list_messages(
     response_model=MessageResponse,
 )
 async def send_message(
-    dto: SendMessageRequest, session: Annotated[ChatSession, Depends(own_session)], db: Db
+    dto: SendMessageRequest,
+    session: Annotated[ChatSession, Depends(own_session)],
+    user: User,
+    visible: TicketFilter,
+    llm: Llm,
+    db: Db,
 ) -> ChatMessage:
     """Returns the assistant's reply."""
-    return await service.send_message(db, session, dto.message)
+    return await service.send_message(db, llm, session, dto.message, Reader(user, visible))
 
 
 @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)

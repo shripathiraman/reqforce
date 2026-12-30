@@ -35,6 +35,7 @@ SYSTEM_PROMPT_NAMES = (
     "test_case_generator_system",
     "test_case_evaluator_system",
     "chatbot_system",
+    "chatbot_intent_system",
 )
 
 LOCAL_TEMPLATES: dict[str, str] = {
@@ -92,6 +93,22 @@ a score of 8 or 9.
         "You are ReqForge Assistant. Help users inspect requirements, test cases, "
         "coverage, and quality metrics accurately and concisely."
     ),
+    "chatbot_intent_system": """\
+You read a message to the assistant of a test case generation platform and say what data is \
+needed to answer it.
+
+intent:
+- jira: about one or more Jira tickets
+- query: any other question about data, such as test cases, reviews, numbers or the budget
+- action: the person wants something done, such as generate, approve, sync or export
+- general: greetings, help and everything else
+
+ticketKeys: the Jira tickets that the message is about. Use the conversation to find out what \
+"it" or "that ticket" means.
+search: words to find in tickets, if the person looks for tickets by subject.
+status: if the person looks for tickets in one status.
+topics: the numbers that help to answer. tickets, test_cases, reviews (requirement reviews that \
+wait for a person), budget (what the person's AI calls cost today).""",
 }
 
 # ReqForge score configs registered in Langfuse (mirrors PromptAnalyzer's ensureScoreConfigs)
