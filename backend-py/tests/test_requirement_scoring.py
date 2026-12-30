@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from uuid import UUID, uuid4
 
 import pytest
@@ -156,3 +157,17 @@ async def test_a_ticket_of_another_project_cannot_be_scored(
     response = await migrated_client.post(f"{URL}/{ticket}/score", headers=tester)
 
     assert response.status_code == 404
+
+
+async def test_a_very_long_number_does_not_block_the_api(
+    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str]
+) -> None:
+    ticket = add_ticket(empty_database, STORY, criteria=["It works"])
+
+    started = time.monotonic()
+    response = await migrated_client.post(
+        f"{URL}/{ticket}/simulate", json={"descriptionOverride": "9" * 20_000}, headers=lead
+    )
+
+    assert response.json()["requirementEvaluation"]["breakdown"]["businessValue"]["score"] == 1
+    assert time.monotonic() - started < 2

@@ -13,14 +13,15 @@ from src.pipeline.requirement_scoring.schemas import (
 MAX_SCORE = 9
 
 USER_STORY = re.compile(r"as\s+a\s+.+,?\s+i\s+want\s+.+,?\s+so\s+that\s+.+", re.IGNORECASE)
+# One digit before the unit is enough. `\d+` would take minutes on a very long number.
 MEASURABLE = re.compile(
-    r"\d+\s*(%|x|times|seconds?|ms|minutes?|hours?|days?|records?|users?|transactions?)"
+    r"\d\s*(%|x|times|seconds?|ms|minutes?|hours?|days?|records?|users?|transactions?)"
     r"|reduce|increase|save|improve|faster|unblock",
     re.IGNORECASE,
 )
 TECHNICAL = re.compile(
     r"performance|security|scalability|compliance|sla|timeout|max|min|limit|must|only|restricted"
-    r"|exclud|scope|deadline|<\s*\d|\d+\s*ms|\d+\s*s\b",
+    r"|exclud|scope|deadline|<\s*\d|\d\s*ms|\d\s*s\b",
     re.IGNORECASE,
 )
 
