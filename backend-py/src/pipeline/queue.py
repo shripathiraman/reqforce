@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from uuid import UUID
 
-from celery import Task
+from celery import Signature, Task
 from fastapi import status
 from fastapi.concurrency import run_in_threadpool
 from kombu.exceptions import OperationalError
@@ -22,7 +22,7 @@ class QueueUnavailableError(AppException):
         )
 
 
-async def send(task: Task, ticket_ids: Iterable[UUID], user_id: UUID) -> None:
+async def send(task: Task | Signature, ticket_ids: Iterable[UUID], user_id: UUID) -> None:
     """One job per ticket. Commit first, because the worker can be faster than the request."""
 
     def publish() -> None:

@@ -143,6 +143,7 @@ export function GenerationJobDrawer({
                   size="sm"
                   className="h-8 w-8 p-0"
                   onClick={onClose}
+                  aria-label="Close"
                 >
                   <X className="h-4 w-4" />
                 </Button>
@@ -201,6 +202,27 @@ export function GenerationJobDrawer({
                     {displayJob.negativeCount > 0 && <InfoRow label="Negative" value={displayJob.negativeCount} />}
                     {displayJob.boundaryCount > 0 && <InfoRow label="Boundary" value={displayJob.boundaryCount} />}
                     {displayJob.edgeCaseCount > 0 && <InfoRow label="Edge Case" value={displayJob.edgeCaseCount} />}
+                  </>
+                )}
+
+                {displayJob.uncoveredCriteria.length > 0 && (
+                  <>
+                    <SectionHeader title="Not covered" />
+                    <p className="text-sm text-muted-foreground">
+                      No test case covers these acceptance criteria:
+                    </p>
+                    <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+                      {displayJob.uncoveredCriteria.map((criterion) => (
+                        <li key={criterion}>{criterion}</li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+
+                {displayJob.status === 'queued' && displayJob.errorMessage && (
+                  <>
+                    <SectionHeader title="Why it waits" />
+                    <p className="text-sm">{displayJob.errorMessage}</p>
                   </>
                 )}
 

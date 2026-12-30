@@ -56,31 +56,31 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Area | State | Detail |
 |---|---|---|
 | Login, users, roles | Works | "Forgot password" replies that an email was sent, but none is. |
-| Test cases | Partial | List, edit (steps included), approve and reject work. Regenerate is a stub. |
+| Test cases | Partial | List, edit (steps included), approve, reject and regenerate work. |
 | Exports | Partial | CSV and Excel work, with filters. PDF and Zephyr requests are refused with a message. People see only their own exports. |
 | Settings, budgets, templates, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. Scoring reads the templates and the project's scoring config. The test button for scoring rules sends fields that the API ignores. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. |
 | Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
 | Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |
 | Jira ticket sync | Partial | Sync All and polling download tickets, see the [spec](specs/jira-ticket-sync.md). "Resync selected" and webhooks import nothing. |
-| AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Used by parsing, scoring and the test button on the AI settings page. Not tested against a real provider. |
-| Parsing and scoring | Works | In the worker, with retries and routing, see the [spec](specs/ticket-processing.md). Tested with a fake provider and a fake Jira only. Tickets stop at `generation_queued`, because generation is a stub. |
+| AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Used by parsing, scoring, test generation and the test button on the AI settings page. Not tested against a real provider. |
+| Parsing and scoring | Works | In the worker, with retries and routing, see the [spec](specs/ticket-processing.md). Tested with a fake provider and a fake Jira only. |
 | Workflow | Stub | Start saves a row at `extract` / `running`, and nothing advances it. |
 | Human review | Partial | The queue, its counters and decisions work. Nothing creates reviews, and expiry does nothing. |
-| Test generation | Stub | Jobs are saved as `queued`, but no worker is sent the job. |
+| Test generation | Works | In the worker, after scoring, after a review or by a click, see the [spec](specs/test-generation.md). Tested with a fake provider only. |
 | Evaluation | Partial | Runs in the request with word-overlap heuristics, not an LLM. |
-| Coverage | Partial | Counted live from tickets and test cases. The page shows a gap analysis only if the legacy backend saved one, because nothing here creates it. The `generate-missing` endpoint is a stub that no page calls. |
+| Coverage | Partial | Counted live from tickets and test cases. The page shows a gap analysis only if the legacy backend saved one, because nothing here creates it. No page calls the `generate-missing` endpoint. |
 | Chatbot | Stub | Sessions and messages are saved. The reply says that AI replies are not available yet. |
 | Audit log | Partial | Only login events are recorded. |
 | Live updates | Stub | Socket.IO accepts connections, but no feature sends an event. |
 | Langfuse | Partial | Startup setup and `eval_runner` exist. Not tested against a live Langfuse. |
 
-The worker has four tasks. `poll_jira_projects` downloads tickets from Jira. `process_ticket` parses, scores and routes one ticket, and `rescore_ticket` only scores it. `expire_stale_hitl_reviews` returns zero without doing anything.
+The worker has five tasks. `poll_jira_projects` downloads tickets from Jira. `process_ticket` parses, scores and routes one ticket, `rescore_ticket` only scores it, and `generate_tests` writes its test cases. `expire_stale_hitl_reviews` returns zero without doing anything.
 
 ## Known traps
 
 - **`alembic revision --autogenerate` proposes to drop indexes.** The SQLAlchemy models do not declare 30 indexes, 5 unique constraints and 1 check that exist in the database. Remove those lines from a generated migration.
 - **Tenant isolation is not enforced.** The API sets `app.current_tenant_id` on each session, but the database has no row-level security policies, and most queries do not filter by tenant.
-- **Project access covers `/jira`, parsing and scoring only.** Test cases, coverage, dashboard, generation and other endpoints that take a ticket ID do not check project membership. The rule is in `pipeline/jira/dependencies.py`.
+- **Project access covers `/jira`, parsing, scoring and generation only.** Test cases, coverage, dashboard and other endpoints that take a ticket ID do not check project membership. The rule is in `pipeline/jira/dependencies.py`.
 - **Endpoints without login.** `/evaluation/evaluate` and `/evaluation/evaluate/batch` are open. The Jira webhook receiver does not check its secret.
 - **`DEEPEVAL_ENABLED=true` is misleading.** With DeepEval installed, results are labelled `deepeval`, but the scores still come from the heuristics.
 - **Event names do not match.** The API would send `notification` on the `/notifications` namespace. The web app listens for `notification:new` on the default one.

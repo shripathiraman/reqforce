@@ -5,6 +5,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 
 from src.dependencies import Db, Lead, Tester, User
+from src.pipeline.generator import jobs
+from src.pipeline.jira.dependencies import TicketFilter
+from src.platform.llm.dependencies import Llm
 from src.workspace.test_cases import service
 from src.workspace.test_cases.dependencies import existing_test_case
 from src.workspace.test_cases.models import TestCase
@@ -66,9 +69,15 @@ async def reject_test_case(
 
 @router.post("/{tc_id}/regenerate")
 async def regenerate_test_case(
-    _user: Tester, test_case: Annotated[TestCase, Depends(existing_test_case)]
+    user: Tester,
+    test_case: Annotated[TestCase, Depends(existing_test_case)],
+    visible: TicketFilter,
+    db: Db,
+    llm: Llm,
 ) -> RegenerateResponse:
-    """Stub: nothing is generated yet."""
+    """The worker writes a replacement, and archives this one when it is saved."""
+    await llm.require_key(user.user_id)
+    await jobs.regenerate(db, test_case, visible, user)
     return RegenerateResponse(message="Regeneration queued", test_case_id=test_case.id)
 
 

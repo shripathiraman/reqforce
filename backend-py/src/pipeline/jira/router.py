@@ -18,6 +18,7 @@ from src.exceptions import AppException, BadRequestError, ConflictError, NotFoun
 from src.identity.security import CurrentUser, require_roles
 from src.langfuse_client import get_system_prompt
 from src.pipeline import lifecycle
+from src.pipeline.generator.jobs import close_job, ensure_job, send_generation
 from src.pipeline.intake import sync_and_process
 from src.pipeline.jira import tickets
 from src.pipeline.jira.dependencies import (
@@ -169,15 +170,25 @@ async def _saved(db: AsyncSession, ticket: JiraTicket) -> TicketDetailResponse:
     return await tickets.ticket_detail(db, ticket)
 
 
+async def _generate(db: AsyncSession, ticket: JiraTicket, user: User) -> TicketDetailResponse:
+    await ensure_job(db, ticket, user.user_id)
+    saved = await _saved(db, ticket)
+    await send_generation([ticket.id], user.user_id)
+    return saved
+
+
 @jira_router.post("/tickets/{ticket_id}/review")
 async def review_ticket(
     dto: ReviewTicketRequest,
-    _user: Lead,
+    user: Lead,
     ticket: Annotated[JiraTicket, Depends(visible_ticket)],
     db: Db,
 ) -> TicketDetailResponse:
+    """An approved ticket goes on to the generation of its test cases."""
     lifecycle.review(ticket, approved=dto.decision == "approved")
-    return await _saved(db, ticket)
+    if dto.decision == "rejected":
+        return await _saved(db, ticket)
+    return await _generate(db, ticket, user)
 
 
 @jira_router.post("/tickets/{ticket_id}/cancel")
@@ -185,6 +196,7 @@ async def cancel_ticket(
     _user: Tester, ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
 ) -> TicketDetailResponse:
     lifecycle.cancel(ticket)
+    await close_job(db, ticket.id)
     return await _saved(db, ticket)
 
 
@@ -202,10 +214,10 @@ async def reprocess_ticket(
 
 @jira_router.post("/tickets/{ticket_id}/requeue")
 async def requeue_ticket(
-    _user: Tester, ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
+    user: Tester, ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
 ) -> TicketDetailResponse:
     lifecycle.requeue(ticket)
-    return await _saved(db, ticket)
+    return await _generate(db, ticket, user)
 
 
 # ── Projects & Sync ──────────────────────────────────────────────────

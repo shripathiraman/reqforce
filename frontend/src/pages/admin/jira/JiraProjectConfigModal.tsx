@@ -410,7 +410,7 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                         Process tickets automatically
                       </label>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        After each sync, AI reads, scores and routes the waiting tickets. This uses the AI budget.
+                        After each sync, AI reads and scores the waiting tickets, and writes test cases for the good ones. This uses the AI budget.
                       </p>
                     </div>
                   </div>

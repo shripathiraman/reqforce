@@ -28,6 +28,14 @@ ROUTABLE = {
     Status.NEEDS_FIX,
     Status.GENERATION_QUEUED,
 }
+# Parsed, and nothing is under way. A ticket in review needs a person first.
+GENERATABLE = {
+    Status.GENERATION_QUEUED,
+    Status.GENERATED,
+    Status.NEEDS_FIX,
+    Status.CANCELLED,
+    Status.READY_FOR_GENERATION,
+}
 RESULTS = (
     "parsed_fields",
     "requirement_score",
@@ -77,5 +85,17 @@ def requeue(ticket: JiraTicket) -> None:
     _require(ticket, "requeue", {Status.NEEDS_FIX})
     if not ticket.parsed_fields:
         raise BadRequestError("This ticket was never parsed. Reprocess it instead.")
+    ticket.status = Status.GENERATION_QUEUED
+    ticket.last_error = None
+
+
+def queue_generation(ticket: JiraTicket) -> None:
+    if ticket.status not in GENERATABLE:
+        raise BadRequestError(
+            f"{ticket.jira_key} has the status '{ticket.status.value}', so no test cases can be"
+            " generated now."
+        )
+    if not ticket.parsed_fields:
+        raise BadRequestError(f"{ticket.jira_key} was never parsed. Process it first.")
     ticket.status = Status.GENERATION_QUEUED
     ticket.last_error = None

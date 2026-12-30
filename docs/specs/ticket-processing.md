@@ -25,7 +25,7 @@ The API sends one job per ticket to the Celery worker. If the queue cannot be re
 - If the ticket changes in Jira, is cancelled, or is restarted while the model answers, the answer is dropped.
 - A failed step is tried 3 times, 30 and 60 seconds apart. Then the ticket becomes `needs_fix` with the reason, and the person is notified.
 - A rate limit of the AI provider is not a failed try. The job tries again every 5 minutes for a day, and the ticket says so.
-- Without an AI key or budget, the ticket waits. It is not marked as failed. The next poll tries again.
+- Without an AI key or budget, the ticket waits. It is not marked as failed. The next sync reads it again. If it was read but not scored yet, that happens in the first sync after an hour.
 
 ## Ticket lifecycle
 
@@ -37,7 +37,10 @@ The API sends one job per ticket to the Celery worker. If the queue cannot be re
 | `scoring` | `generation_queued`, `review_required`, `rejected` | See [Score](#score) |
 | | `needs_fix` | 3 attempts failed |
 | `review_required` | `generation_queued`, `rejected` | A person decides |
-| `generation_queued` | `generating`, `generated` | Stage 4 |
+| `generation_queued` | `generating` | [Test case generation](test-generation.md) starts |
+| `generating` | `generated` | Test cases saved |
+| | `generation_queued` | The job waits for its next try |
+| | `needs_fix` | 3 attempts failed |
 
 Actions by a person. In any other status the API refuses them:
 
@@ -69,6 +72,8 @@ The project's scoring config decides the rules, the prompt, the weights and the 
 | With a config: score above `thresholdRefinement`, above `thresholdBlocker`, the rest | `generation_queued`, `review_required`, `rejected` |
 | Without: 80% or more, 60% or more, the rest | `generation_queued`, `review_required`, `rejected` |
 
+Scoring many tickets at once uses the worker, with the same 3 tries. If all fail, the old score stays and the ticket shows the reason.
+
 Scoring by a click uses the same steps and answers directly. It moves the ticket only if it was parsed and its test cases are not being generated yet. Without an AI key it gives the score of the rules alone, and moves nothing.
 
 ## Agents
@@ -94,6 +99,5 @@ Each result is stored with its Jira key and version, the rules and prompt used, 
 
 ## Not included
 
-- Test generation. A ticket stays at `generation_queued` until stage 4 adds the worker.
 - Creating review tasks (stage 5).
 - Webhooks, "Resync selected" and the test button for scoring rules. They follow in the next pull request.
