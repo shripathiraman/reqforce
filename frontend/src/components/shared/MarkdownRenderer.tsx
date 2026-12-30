@@ -46,13 +46,14 @@ const MermaidDiagram = ({ chart, isDark }: { chart: string; isDark: boolean }) =
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
-  const id = React.useMemo(() => `mermaid-${Math.random().toString(36).substr(2, 9)}`, []);
+  const id = `mermaid-${React.useId().replace(/\W/g, '')}`;
 
   useEffect(() => {
     mermaid.initialize({
       startOnLoad: false,
       theme: isDark ? 'dark' : 'default',
-      securityLevel: 'loose',
+      // The text can repeat what someone wrote in a ticket
+      securityLevel: 'strict',
       fontFamily: 'inherit',
     });
   }, [isDark]);
@@ -109,10 +110,10 @@ const MermaidDiagram = ({ chart, isDark }: { chart: string; isDark: boolean }) =
               className="w-full flex justify-center"
               dangerouslySetInnerHTML={{ __html: svg }}
             />
-            <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
               <Dialog open={isZoomed} onOpenChange={setIsZoomed}>
                 <DialogTrigger asChild>
-                  <Button variant="secondary" size="icon" className="h-8 w-8 rounded-full backdrop-blur-sm">
+                  <Button variant="secondary" size="icon" aria-label="Enlarge the diagram" className="h-8 w-8 rounded-full backdrop-blur-sm">
                     <Maximize2 className="h-4 w-4" />
                   </Button>
                 </DialogTrigger>
@@ -140,6 +141,7 @@ const MermaidDiagram = ({ chart, isDark }: { chart: string; isDark: boolean }) =
       <div className="flex flex-col rounded-lg border border-border overflow-hidden bg-card/50 backdrop-blur-sm">
         <button
           onClick={() => setShowSource(!showSource)}
+          aria-expanded={showSource}
           className="flex items-center justify-between px-3 py-2 text-[10px] font-semibold text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all"
         >
           <span className="flex items-center gap-2">
@@ -173,7 +175,7 @@ const CodeBlock = ({ language, value, isDark }: { language?: string; value: stri
 
   return (
     <div className="group relative my-4 rounded-lg border border-border overflow-hidden bg-card">
-      <div className="flex items-center justify-between px-4 py-1.5 bg-muted/80 border-b border-border">
+      <div className="flex items-center justify-between px-4 py-1.5 border-b border-border">
         <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
           {language || 'text'}
         </span>
@@ -194,8 +196,8 @@ const CodeBlock = ({ language, value, isDark }: { language?: string; value: stri
           )}
         </button>
       </div>
-      <div className="p-4 overflow-x-auto text-[13px] leading-relaxed">
-        <pre><code className={language ? `language-${language}` : ''}>{value}</code></pre>
+      <div className="p-4 text-[13px] leading-relaxed">
+        <pre className="whitespace-pre-wrap break-words"><code className={language ? `language-${language}` : ''}>{value}</code></pre>
       </div>
     </div>
   );
@@ -225,7 +227,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) =
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeHighlight]}
         components={{
-          code({ node, inline, className, children, ...props }) {
+          code({ inline, className, children, ...props }) {
             const match = /language-(\w+)/.exec(className || '');
             const value = flattenText(children).replace(/\n$/, '');
 
@@ -273,6 +275,8 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) =
               {children}
             </blockquote>
           ),
+          // Loading a picture can send data from the answer to its address
+          img: ({ alt }) => <>{alt}</>,
           a: ({ children, href }) => (
             <a
               href={href}

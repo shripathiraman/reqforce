@@ -12,7 +12,6 @@ Ported: [ticket processing](specs/ticket-processing.md) and [test case generatio
 
 ## Not in `backend-py` at all
 
-- Chatbot intent detection, and its Jira and Confluence adapters
 - PDF and Zephyr export
 
 ## References to `backend.md`

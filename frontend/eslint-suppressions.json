@@ -77,14 +77,6 @@
       "count": 1
     }
   },
-  "src/components/shared/MarkdownRenderer.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "react-hooks/purity": {
-      "count": 1
-    }
-  },
   "src/components/shared/SearchInput.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -175,11 +167,6 @@
     "jsx-a11y/label-has-associated-control": {
       "count": 3
     },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/pages/assistant/chatbot/ChatbotPage.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

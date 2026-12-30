@@ -7,6 +7,9 @@ import { apiClient } from './api.client';
 import { endpoints } from '@/config/api.config';
 import type { ChatMessage, ChatSession, SendChatMessagePayload, SubmitFeedbackPayload } from '@/types/chatbot.types';
 
+/** The API makes two AI calls, and tries a slow or failing provider again and then the other one. */
+const ANSWER_TIMEOUT_MS = 3 * 60 * 1000;
+
 export const chatbotService = {
   createSession: async (title?: string): Promise<ChatSession> => {
     const response = await apiClient.post<ChatSession>(endpoints.chatbot.sessions, { title });
@@ -24,9 +27,11 @@ export const chatbotService = {
   },
 
   sendMessage: async ({ sessionId, content }: SendChatMessagePayload): Promise<ChatMessage> => {
-    const response = await apiClient.post<ChatMessage>(endpoints.chatbot.messages(sessionId), {
-      message: content,
-    });
+    const response = await apiClient.post<ChatMessage>(
+      endpoints.chatbot.messages(sessionId),
+      { message: content },
+      { timeout: ANSWER_TIMEOUT_MS },
+    );
     return response.data;
   },
 

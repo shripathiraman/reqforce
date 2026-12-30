@@ -6,7 +6,20 @@ from uuid import UUID
 from pydantic import Field
 
 from src.assistant.chatbot.models import ChatMessageIntent, ChatMessageRole
+from src.pipeline.jira.models import JiraTicketStatus
 from src.schemas import CamelModel, UtcDatetime
+
+Topic = Literal["tickets", "test_cases", "reviews", "budget"]
+
+
+class Question(CamelModel):
+    """What the model says that a message is about."""
+
+    intent: ChatMessageIntent = ChatMessageIntent.GENERAL
+    ticket_keys: list[str] = []
+    search: str | None = None
+    status: JiraTicketStatus | None = None
+    topics: list[Topic] = []
 
 
 class CreateSessionRequest(CamelModel):
@@ -14,7 +27,7 @@ class CreateSessionRequest(CamelModel):
 
 
 class SendMessageRequest(CamelModel):
-    message: str = Field(min_length=1)
+    message: str = Field(min_length=1, max_length=4000)
 
 
 class FeedbackRequest(CamelModel):
@@ -41,6 +54,7 @@ class MessageResponse(CamelModel):
     intent: ChatMessageIntent | None
     tool_calls: dict[str, Any] | list[Any] | None
     tool_results: dict[str, Any] | list[Any] | None
+    provenance: dict[str, Any] | None
     tokens_used: int
     feedback_rating: str | None
     feedback_comment: str | None

@@ -53,6 +53,11 @@ async def allowed_routes(
     )
 
 
+async def spent_today(db: AsyncSession, user_id: UUID, role: str) -> tuple[float, float]:
+    """What the person's AI calls cost today, and the daily limit. In euros."""
+    return await _spent(db, _today(), user_id), DAILY_LIMITS.get(role, 0)
+
+
 async def alert_admins(db: AsyncSession, cost: float) -> None:
     """Call it after `cost` was recorded. Only the call that passes the threshold alerts."""
     budget = BudgetSettings.model_validate(await get_budget_settings(db))

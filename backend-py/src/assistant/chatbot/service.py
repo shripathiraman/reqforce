@@ -4,16 +4,20 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
+from src.assistant.chatbot.answering import answer
+from src.assistant.chatbot.lookup import Reader
 from src.assistant.chatbot.models import ChatMessage, ChatMessageRole, ChatSession
 from src.identity.security import CurrentUser
+from src.langfuse_client import record_trace_score
+from src.platform.llm.service import LlmService
 
 NEW_SESSION_TITLE = "New Chat"
 TITLE_LENGTH = 100
-# Stub: no LLM is called yet
-NO_AI_REPLY = "Your message is saved, but AI replies are not available yet."
+FEEDBACK_SCORE = "user-feedback"
 
 
 async def create_session(db: AsyncSession, user: CurrentUser, title: str | None) -> ChatSession:
@@ -49,20 +53,40 @@ async def list_messages(db: AsyncSession, session_id: UUID) -> Sequence[ChatMess
     ).all()
 
 
-async def send_message(db: AsyncSession, session: ChatSession, text: str) -> ChatMessage:
+async def send_message(
+    db: AsyncSession, llm: LlmService, session: ChatSession, text: str, reader: Reader
+) -> ChatMessage:
     """Save the user's message, then the reply. Returns the reply."""
+    # First, so that a message nobody can answer is not saved
+    await llm.require_key(reader.user.user_id)
+    history = await list_messages(db, session.id)
     if session.title == NEW_SESSION_TITLE:
         session.title = text[:TITLE_LENGTH]
-    await _add_message(db, session, ChatMessageRole.USER, text)
-    return await _add_message(db, session, ChatMessageRole.ASSISTANT, NO_AI_REPLY)
-
-
-async def _add_message(
-    db: AsyncSession, session: ChatSession, role: ChatMessageRole, content: str
-) -> ChatMessage:
-    message = ChatMessage(
-        session_id=session.id, role=role, content=content, tenant_id=session.tenant_id
+    session.updated_at = func.now()
+    await _save(db, session, ChatMessage(role=ChatMessageRole.USER, content=text))
+    found = await answer(db, llm, reader, session.id, history, text)
+    return await _save(
+        db,
+        session,
+        ChatMessage(
+            role=ChatMessageRole.ASSISTANT,
+            content=found.text,
+            intent=found.question.intent,
+            tool_calls=[
+                {"toolName": lookup.tool, "parameters": lookup.parameters}
+                for lookup in found.lookups
+            ],
+            tool_results=[lookup.result for lookup in found.lookups],
+            provenance=found.provenance.model_dump(mode="json", by_alias=True),
+            tokens_used=sum(r.input_tokens + r.output_tokens for r in found.results),
+            langfuse_trace_id=found.results[-1].trace_id,
+        ),
     )
+
+
+async def _save(db: AsyncSession, session: ChatSession, message: ChatMessage) -> ChatMessage:
+    message.session_id = session.id
+    message.tenant_id = session.tenant_id
     db.add(message)
     # One transaction per message, because its start time is what orders the conversation
     await db.commit()
@@ -83,4 +107,12 @@ async def save_feedback(
     message.feedback_given_at = datetime.now(UTC)
     await db.commit()
     await db.refresh(message)
+    if message.langfuse_trace_id:
+        await run_in_threadpool(
+            record_trace_score,
+            message.langfuse_trace_id,
+            FEEDBACK_SCORE,
+            1 if rating == "positive" else 0,
+            comment=comment,
+        )
     return message

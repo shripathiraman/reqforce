@@ -12,10 +12,9 @@ export interface ChatMessage {
   content: string;
   createdAt: string;
   
-  // For bot responses
-  sources?: ChatSource[];
-  tokenCost?: number;
-  confidence?: number;
+  // What the answer is based on: result n belongs to call n
+  toolCalls?: ChatToolCall[] | null;
+  toolResults?: { found?: boolean }[] | null;
 
   // Feedback fields
   feedbackRating?: 'positive' | 'negative' | null;
@@ -28,10 +27,9 @@ export interface SubmitFeedbackPayload {
   comment?: string;
 }
 
-export interface ChatSource {
-  type: 'database' | 'document' | 'jira' | 'calculation';
-  reference: string;
-  confidence?: number;
+export interface ChatToolCall {
+  toolName: string;
+  parameters: { key?: string };
 }
 
 export interface IntentClassification {

@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
+import { createElement } from 'react';
+import { http, HttpResponse } from 'msw';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '@/config/query-client';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useSendMessage, useDeleteChatSession } from '@/hooks/useChatMutations';
+import { server } from '../mocks/server';
 import { createWrapper } from '../utils/testQueryWrapper';
 
 describe('useChatMutations hooks', () => {
@@ -34,4 +39,22 @@ describe('useChatMutations hooks', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
   });
+});
+
+it('sends a question once, because each try costs money and saves the question again', async () => {
+  let requests = 0;
+  server.use(
+    http.post('http://localhost:3000/api/v1/chatbot/sessions/sess-1/messages', () => {
+      requests += 1;
+      return HttpResponse.json({ message: 'The AI provider did not answer' }, { status: 502 });
+    }),
+  );
+  const { result } = renderHook(() => useSendMessage(), {
+    wrapper: ({ children }) => createElement(QueryClientProvider, { client: queryClient }, children),
+  });
+
+  act(() => result.current.mutate({ content: 'Hello', sessionId: 'sess-1' }));
+
+  await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 5000 });
+  expect(requests).toBe(1);
 });

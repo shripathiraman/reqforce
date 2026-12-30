@@ -15,7 +15,8 @@ export const queryClient = new QueryClient({
       retryDelay: (attempt) => Math.min(1000 * Math.pow(2, attempt), 10000),
     },
     mutations: {
-      retry: 1,
+      // The API may have done the work, or paid for an AI call, before it failed
+      retry: false,
     },
   },
 });

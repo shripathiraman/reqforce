@@ -62,13 +62,13 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
 | Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |
 | Jira ticket sync | Works | Sync All, "Re-sync Selected", polling and webhooks download tickets, see the [spec](specs/jira-ticket-sync.md). Webhooks have no page and were tested with a fake Jira only. |
-| AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Used by parsing, scoring, test generation and the test button on the AI settings page. Not tested against a real provider. |
+| AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Used by parsing, scoring, test generation, the Smart Helper and the test button on the AI settings page. Not tested against a real provider. |
 | Parsing and scoring | Works | In the worker, with retries and routing, see the [spec](specs/ticket-processing.md). Tested with a fake provider and a fake Jira only. |
 | Human review | Works | A ticket in review gets a reviewer and a deadline. A lead approves, rejects or asks for changes on the ticket or in the Review Queue, see the [spec](specs/requirement-review.md). |
 | Test generation | Works | In the worker, after scoring, after a review or by a click, see the [spec](specs/test-generation.md). Tested with a fake provider only. |
 | Evaluation | Partial | Runs in the request with word-overlap heuristics, not an LLM. |
 | Coverage | Partial | Counted live from tickets and test cases. The page shows a gap analysis only if the legacy backend saved one, because nothing here creates it. No page calls the `generate-missing` endpoint. |
-| Chatbot | Stub | Sessions and messages are saved. The reply says that AI replies are not available yet. |
+| Smart Helper (chatbot) | Works | Answers questions from tickets, test cases, open reviews and the person's AI budget, see the [spec](specs/smart-helper.md). It changes nothing. Tested with a fake provider only. The floating chat window has no button that opens it. |
 | Audit log | Partial | Logins, the polling interval and decisions on tickets are recorded. |
 | Live updates | Stub | Socket.IO accepts connections, but no feature sends an event. |
 | Langfuse | Partial | Startup setup and `eval_runner` exist. Not tested against a live Langfuse. |
