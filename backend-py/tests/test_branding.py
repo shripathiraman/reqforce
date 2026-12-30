@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import struct
+import zlib
 from typing import Any
 
 import pytest
@@ -20,9 +21,27 @@ QYNTRA = {
 
 
 def png(width: int = 128, height: int = 128, size: int = 100) -> str:
-    """The start of a PNG file, filled up to `size` bytes."""
-    head = b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height)
-    return "data:image/png;base64," + base64.b64encode(head.ljust(size, b"\0")).decode()
+    """A black PNG picture, with a comment that makes it at least `size` bytes."""
+    return data_url(png_bytes(width, height, size))
+
+
+def png_bytes(width: int, height: int, size: int = 100) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    pixels = zlib.compress(bytes((width + 1) * height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"tEXt", b"Comment\0" + b"x" * size)
+        + chunk(b"IDAT", pixels)
+        + chunk(b"IEND", b"")
+    )
+
+
+def data_url(image: bytes) -> str:
+    return "data:image/png;base64," + base64.b64encode(image).decode()
 
 
 @pytest.fixture
@@ -65,6 +84,9 @@ async def test_only_an_admin_changes_the_look(
         ({"logo": "https://example.com/logo.png"}, "PNG"),
         ({"logo": "data:image/png;base64,PHN2Zz4="}, "PNG"),
         ({"logo": "data:image/png;base64,!!"}, "PNG"),
+        ({"logo": data_url(png_bytes(128, 128)[:40])}, "damaged"),
+        ({"logo": data_url(png_bytes(128, 128)[:-12])}, "damaged"),
+        ({"logo": data_url(png_bytes(128, 128).replace(b"xxx", b"xyx", 1))}, "damaged"),
         ({"logo": png(128, 64)}, "square"),
         ({"logo": png(32, 32)}, "64 to 1024"),
         ({"logo": png(size=200 * 1024 + 1)}, "200 KB"),

@@ -9,9 +9,9 @@ An admin sets one look for everyone on `/admin/branding`: icon, app name, taglin
 | App name | 1 to 40 characters |
 | Tagline | Up to 80 characters. Empty shows the name alone. |
 | Main colour | `#rrggbb`. Refused if text in it has less than 4.5:1 contrast in the light theme, on the page or on a highlighted menu item. |
-| Icon | A square PNG from 64 to 1024 px, up to 200 KB. Without one, the first letter of the name is shown. |
+| Icon | A square PNG from 64 to 1024 px, up to 200 KB. The API refuses a damaged file. Without one, the first letter of the name is shown. |
 
-- The page shows a preview in the light and the dark theme. Nothing changes for other people before Save. They see the new look the next time they load the app, or within a few minutes.
+- The page shows a preview in the light and the dark theme. Nothing changes for other people before Save. They see the new look the next time they load the app, or when they come back to its tab after two minutes or more.
 - The dark theme uses a lighter shade of the main colour, calculated so that it reaches 4.5:1 as well.
 - If a colour is too light, the page offers the nearest darker shade that passes.
 - "Use the Qyntra look" fills in the original values. They count after Save.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import struct
+import zlib
 from typing import Annotated
 
 from pydantic import AfterValidator, Field, StringConstraints
@@ -52,6 +53,24 @@ def _readable(color: str) -> str:
     return color
 
 
+def _is_complete(image: bytes) -> bool:
+    """Every part of the PNG file is there and matches its checksum."""
+    kinds = []
+    at = len(PNG_START)
+    while at < len(image) and b"IEND" not in kinds:
+        try:
+            (length,) = struct.unpack_from(">I", image, at)
+            (checksum,) = struct.unpack_from(">I", image, at + 8 + length)
+        except struct.error:
+            return False
+        part = image[at + 4 : at + 8 + length]
+        if zlib.crc32(part) != checksum:
+            return False
+        kinds.append(part[:4])
+        at += length + 12
+    return b"IDAT" in kinds and b"IEND" in kinds
+
+
 def _square_png(logo: str) -> str:
     try:
         if not logo.startswith(PNG_PREFIX):
@@ -70,6 +89,8 @@ def _square_png(logo: str) -> str:
         raise ValueError("The icon must be square")
     if width not in LOGO_SIDE:
         raise ValueError("The icon must be 64 to 1024 pixels wide")
+    if not _is_complete(image):
+        raise ValueError("The icon file is damaged. Export it again")
     return logo
 
 
