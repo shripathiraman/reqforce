@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends
 
 from src.dependencies import Admin, Db, User
 from src.platform.llm.dependencies import Llm
-from src.platform.settings import llm, service
+from src.platform.settings import branding, llm, service
+from src.platform.settings.branding import Branding
 from src.platform.settings.llm_schemas import (
     LlmConnectionResult,
     LlmSettings,
@@ -94,6 +95,17 @@ async def patch_feature_flags(
 @router.post("/feature-flags/reset")
 async def reset_feature_flags(admin: Admin, db: Db) -> FeatureFlagsResponse:
     return await service.reset_feature_flags(db, admin.sub)
+
+
+# Public, because the sign-in page shows the name, icon and colour
+@router.get("/branding")
+async def read_branding(db: Db) -> Branding:
+    return await branding.get_branding(db)
+
+
+@router.put("/branding")
+async def put_branding(dto: Branding, admin: Admin, db: Db) -> Branding:
+    return await branding.replace_branding(db, dto, admin.sub)
 
 
 @router.get("/jira")

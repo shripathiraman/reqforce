@@ -155,6 +155,7 @@ export const endpoints = {
     llmReset: '/settings/llm/reset',
     featureFlags: '/settings/feature-flags',
     featureFlagsReset: '/settings/feature-flags/reset',
+    branding: '/settings/branding',
     jiraWorkspace: '/settings/jira',
     jiraWorkspaceTest: '/settings/jira/test-connection',
   },

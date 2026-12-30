@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Mail, Lock, User, Loader2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../providers/AuthProvider';
 import { AuthLayout } from '@/components/auth/AuthLayout';
-import { BRAND } from '@/config/brand.config';
+import { useBranding } from '@/providers/BrandingProvider';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,7 @@ import { getErrorMessage } from '@/utils/http';
 import { cn } from '@/utils/cn';
 
 export function RegisterPage() {
+  const { appName } = useBranding();
   const { login } = useAuth();
   const navigate = useNavigate();
   const [firstName, setFirstName] = useState('');
@@ -82,7 +83,7 @@ export function RegisterPage() {
         lastName: parsedName.lastName,
         role: response.user.role,
       } as AppUser, response.refreshToken);
-      navigate('/dashboard');
+      navigate('/apps');
     } catch (error: unknown) {
       setErrors({ general: getErrorMessage(error, 'Registration failed. Please try again.') });
     } finally {
@@ -98,7 +99,7 @@ export function RegisterPage() {
             Create your account
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Get started with {BRAND.name} in seconds
+            Get started with {appName} in seconds
           </p>
         </div>
 

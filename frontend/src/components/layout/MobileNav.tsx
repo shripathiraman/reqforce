@@ -1,5 +1,6 @@
 import { navSections } from '@/config/navigation.config';
-import { BRAND } from '@/config/brand.config';
+import { BrandMark } from '@/components/shared/BrandMark';
+import { useBranding } from '@/providers/BrandingProvider';
 import { SidebarItem } from './SidebarItem';
 import { Separator } from '@/components/ui/separator';
 import { useMobileNav } from '@/providers/MobileNavProvider';
@@ -11,6 +12,7 @@ import {
 } from '@/components/ui/sheet';
 
 export function MobileNav() {
+  const { appName } = useBranding();
   const { isOpen, close } = useMobileNav();
   const { user } = useAuth();
 
@@ -23,11 +25,9 @@ export function MobileNav() {
       >
         {/* Brand */}
         <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-slate-200 px-4 dark:border-slate-800">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 dark:bg-white">
-            <span className="text-xs font-bold text-white dark:text-slate-900">{BRAND.initial}</span>
-          </div>
-          <SheetTitle className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
-            {BRAND.name}
+          <BrandMark className="h-7 w-7 text-xs" />
+          <SheetTitle className="truncate text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+            {appName}
           </SheetTitle>
           <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
             Beta

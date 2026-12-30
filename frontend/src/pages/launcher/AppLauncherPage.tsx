@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom';
 import { APPS } from '@/config/apps.config';
-import { BRAND } from '@/config/brand.config';
 import { AppTile } from '@/components/launcher/AppTile';
+import { BrandMark } from '@/components/shared/BrandMark';
 import { UserMenu } from '@/components/layout/UserMenu';
 import { useRecentPages } from '@/hooks/useRecentPages';
 import { useAuth } from '@/providers/AuthProvider';
+import { useBranding } from '@/providers/BrandingProvider';
 
 export function AppLauncherPage() {
+  const { appName, tagline } = useBranding();
   const { user } = useAuth();
   const recentPages = useRecentPages();
   const role = user?.role ?? 'viewer';
@@ -24,15 +26,10 @@ export function AppLauncherPage() {
     <div className="flex min-h-screen flex-col bg-background">
       <header className="flex min-h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-4 py-2 md:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary"
-            aria-hidden="true"
-          >
-            <span className="font-bold text-primary-foreground">{BRAND.initial}</span>
-          </div>
+          <BrandMark />
           <div className="min-w-0 leading-tight">
-            <p className="font-semibold text-foreground">{BRAND.name}</p>
-            <p className="text-xs text-muted-foreground">{BRAND.tagline}</p>
+            <p className="font-semibold text-foreground">{appName}</p>
+            <p className="text-xs text-muted-foreground">{tagline}</p>
           </div>
         </div>
         <UserMenu />

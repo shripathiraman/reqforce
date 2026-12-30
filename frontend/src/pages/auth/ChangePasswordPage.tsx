@@ -84,7 +84,7 @@ export function ChangePasswordPage() {
           lastName: parsedName.lastName,
           role: response.user.role,
         } as AppUser, response.refreshToken);
-        navigate('/dashboard', { replace: true });
+        navigate('/apps', { replace: true });
       }
     } catch (error: unknown) {
       setErrors({ general: getErrorMessage(error, 'Failed to change password. Please try again.') });
