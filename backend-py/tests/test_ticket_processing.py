@@ -384,7 +384,7 @@ async def test_a_ticket_says_that_it_waits_for_the_rate_limit(
     saved = await ticket()
     assert saved["status"] == "parsing"
     assert "Groq is limiting requests" in saved["lastError"]
-    assert "tries again" in saved["lastError"]
+    assert "Qyntra tries again every 5 minutes." in saved["lastError"]
 
 
 @pytest.mark.usefixtures("keys")

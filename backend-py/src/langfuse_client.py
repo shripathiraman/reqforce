@@ -90,7 +90,7 @@ a score of 8 or 9.
         "completeness, relevancy, and structural quality."
     ),
     "chatbot_system": (
-        "You are ReqForge Assistant. Help users inspect requirements, test cases, "
+        "You are Qyntra Assistant. Help users inspect requirements, test cases, "
         "coverage, and quality metrics accurately and concisely."
     ),
     "chatbot_intent_system": """\

@@ -60,7 +60,7 @@ async def _ticket(db: AsyncSession, reader: Reader, key: str) -> Lookup:
     parameters = {"key": key}
     ticket = await db.scalar(select(JiraTicket).where(JiraTicket.jira_key == key, reader.visible))
     if ticket is None:
-        reason = "ReqForce does not have this ticket, or this person may not see it"
+        reason = "Qyntra does not have this ticket, or this person may not see it"
         return Lookup("get_ticket", parameters, {"key": key, "found": False, "reason": reason})
     where = TestCase.ticket_id == ticket.id
     total = await db.scalar(select(func.count()).select_from(TestCase).where(where))

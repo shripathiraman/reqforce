@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { PageContainer } from '@/components/shared/PageContainer';
+import { BRAND } from '@/config/brand.config';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -302,7 +303,7 @@ function LlmApiKeysSection({
           Personal LLM API Keys
         </CardTitle>
         <CardDescription className="text-slate-600 dark:text-slate-400">
-          Your personal key is used first; if not present, ReqForge automatically falls back to the org key.
+          Your personal key is used first; if not present, {BRAND.name} automatically falls back to the org key.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6 p-6 pt-0">

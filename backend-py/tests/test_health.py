@@ -39,3 +39,8 @@ async def test_readiness_degraded(client: AsyncClient) -> None:
     assert body["status"] == "degraded"
     assert body["checks"]["database"]["status"] == "up"
     assert body["checks"]["redis"]["status"] == "down"
+
+
+async def test_api_reference_carries_the_product_name(client: AsyncClient) -> None:
+    response = await client.get("/api/openapi.json")
+    assert response.json()["info"]["title"] == "Qyntra API"

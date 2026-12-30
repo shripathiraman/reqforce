@@ -58,7 +58,7 @@ describe('the details of a generation job', () => {
     await openDrawer({
       status: 'queued',
       progress: { stage: 'queued', progress: 0 },
-      errorMessage: 'Groq is limiting requests. ReqForce tries again every 5 minutes.',
+      errorMessage: 'Groq is limiting requests. Qyntra tries again every 5 minutes.',
     });
 
     expect(screen.getByRole('heading', { name: 'Why it waits' })).toBeInTheDocument();

@@ -15,7 +15,7 @@ from src.platform.notifications.models import Notification, NotificationType
 MAX_TRIES = 3
 FIRST_WAIT_SECONDS = 30
 RATE_LIMIT_WAIT_SECONDS = 300
-UNEXPECTED = "Something went wrong in ReqForce. The log of the worker has the details."
+UNEXPECTED = "Something went wrong in Qyntra. The log of the worker has the details."
 
 
 def wait_after(tries: int) -> int | None:
@@ -24,7 +24,7 @@ def wait_after(tries: int) -> int | None:
 
 
 def rate_limit_text(reason: str) -> str:
-    return f"{reason} ReqForce tries again every 5 minutes."
+    return f"{reason} Qyntra tries again every 5 minutes."
 
 
 @dataclass(frozen=True)

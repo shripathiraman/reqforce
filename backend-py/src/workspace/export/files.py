@@ -162,7 +162,7 @@ def _write_zephyr(
     content = {
         "version": 1,
         "exportedAt": datetime.now(UTC).isoformat(),
-        "source": "ReqForge",
+        "source": "Qyntra",
         "testCases": cases,
     }
     path.write_text(json.dumps(content, indent=2, ensure_ascii=False), encoding="utf-8")
