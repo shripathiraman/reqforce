@@ -1,5 +1,6 @@
+import { focusManager } from '@tanstack/react-query';
 import { http, HttpResponse } from 'msw';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { BrandMark } from '@/components/shared/BrandMark';
@@ -113,6 +114,26 @@ describe('BrandingPage', () => {
 
     expect(code).toBeValid();
     expect(save()).toBeEnabled();
+  });
+
+  it('keeps what another admin saved in the meantime', async () => {
+    const { user } = await renderPage();
+    await user.clear(screen.getByLabelText('App name'));
+    await user.type(screen.getByLabelText('App name'), 'Mine');
+
+    stored = { ...stored, appName: 'Theirs', tagline: 'Their tagline' };
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() =>
+      expect(screen.getByLabelText('Tagline (optional)')).toHaveValue('Their tagline'),
+    );
+    expect(screen.getByLabelText('App name')).toHaveValue('Mine');
+    await user.click(save());
+
+    await waitFor(() =>
+      expect(stored).toMatchObject({ appName: 'Mine', tagline: 'Their tagline' }),
+    );
+    act(() => focusManager.setFocused(undefined));
   });
 
   it('uses an uploaded icon', async () => {

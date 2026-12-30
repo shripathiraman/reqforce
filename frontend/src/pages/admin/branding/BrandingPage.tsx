@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
@@ -67,13 +67,28 @@ function BrandingForm({ saved }: { saved: Branding }) {
     mode: 'onChange',
     defaultValues: saved,
   });
-  const { errors, isDirty, isValid } = form.formState;
+  const { dirtyFields, errors, isDirty, isValid } = form.formState;
   const values = useWatch({ control: form.control }) as Branding;
   const isColor = HEX.test(values.primaryColor);
   const color = isColor ? values.primaryColor.toLowerCase() : saved.primaryColor;
 
   const change = <K extends keyof Branding>(field: K, value: Branding[K]) =>
     form.setValue(field, value as never, { shouldDirty: true, shouldValidate: true });
+
+  // Saving replaces all settings, so fields that were not touched follow what others save
+  const shown = useRef(saved);
+  useEffect(() => {
+    if (shown.current === saved) return;
+    shown.current = saved;
+    const mine = form.getValues();
+    const touched = (Object.keys(dirtyFields) as (keyof Branding)[]).filter(
+      (field) => dirtyFields[field],
+    );
+    form.reset(saved);
+    touched.forEach((field) =>
+      form.setValue(field, mine[field] as never, { shouldDirty: true, shouldValidate: true }),
+    );
+  }, [saved, form, dirtyFields]);
 
   async function pickIcon(event: ChangeEvent<HTMLInputElement>) {
     const input = event.target;

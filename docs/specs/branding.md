@@ -14,6 +14,7 @@ An admin sets one look for everyone on `/admin/branding`: icon, app name, taglin
 - The page shows a preview in the light and the dark theme. Nothing changes for other people before Save. They see the new look the next time they load the app, or when they come back to its tab after two minutes or more.
 - The dark theme uses a lighter shade of the main colour, calculated so that it reaches 4.5:1 as well.
 - If a colour is too light, the page offers the nearest darker shade that passes.
+- If two admins edit at the same time, fields that one did not touch follow what the other saved, once the page has loaded it again.
 - "Use the Qyntra look" fills in the original values. They count after Save.
 - The look is used in the header, sidebar, mobile menu, landing page, sign-in pages and browser tab.
 
