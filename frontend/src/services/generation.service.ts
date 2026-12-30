@@ -28,6 +28,7 @@ type GenerationJobRecord = {
     estimatedCostEur?: number;
     estimatedCompletionTime?: string;
     errorDetails?: Record<string, unknown>;
+    coverageSummary?: { uncovered?: string[] };
   };
   startedAt?: string;
   completedAt?: string;
@@ -70,6 +71,7 @@ const normalizeJob = (job: GenerationJobRecord): GenerationJob => {
     negativeCount: Number(progressData.negativeCount ?? 0),
     boundaryCount: Number(progressData.boundaryCount ?? 0),
     edgeCaseCount: Number(progressData.edgeCaseCount ?? 0),
+    uncoveredCriteria: progressData.coverageSummary?.uncovered ?? [],
     inputTokens: Number(progressData.inputTokens ?? 0),
     outputTokens: Number(progressData.outputTokens ?? 0),
     estimatedCostEur: Number(progressData.estimatedCostEur ?? 0),
@@ -137,6 +139,7 @@ export const generationService = {
       negativeCount: 0,
       boundaryCount: 0,
       edgeCaseCount: 0,
+      uncoveredCriteria: [],
       inputTokens: 0,
       outputTokens: 0,
       estimatedCostEur: 0,
@@ -162,6 +165,7 @@ export const generationService = {
           negativeCount: 0,
           boundaryCount: 0,
           edgeCaseCount: 0,
+          uncoveredCriteria: [],
           inputTokens: 0,
           outputTokens: 0,
           estimatedCostEur: 0,

@@ -78,7 +78,7 @@ describe('a ticket that was processed', () => {
   });
 
   it('refreshes the list until the worker is done', async () => {
-    const statuses = ['parsing', 'scoring', 'rejected'];
+    const statuses = ['parsing', 'generating', 'generated'];
     let requests = 0;
     server.use(
       http.get(`${API}/jira/tickets`, () => {
@@ -89,7 +89,7 @@ describe('a ticket that was processed', () => {
 
     const { result } = renderHook(() => useJiraTickets({ page: 1 }), { wrapper: createWrapper() });
 
-    await waitFor(() => expect(result.current.data?.data?.[0].status).toBe('rejected'), {
+    await waitFor(() => expect(result.current.data?.data?.[0].status).toBe('generated'), {
       timeout: 10_000,
     });
     await new Promise((resolve) => setTimeout(resolve, 4_000));

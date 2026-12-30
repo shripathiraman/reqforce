@@ -15,6 +15,7 @@ from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.identity.security import CurrentUser
+from src.pipeline.generator.jobs import ensure_job, send_generation
 from src.pipeline.jira.client import description_text, field_text
 from src.pipeline.jira.models import JiraTicket, JiraTicketStatus, requirement_score_label
 from src.pipeline.jira.prompt import element
@@ -250,6 +251,18 @@ def save_score(ticket: JiraTicket, evaluation: RequirementEvaluation) -> None:
     ticket.hitl_required = bool(evaluation.hitl_required)
 
 
+def route(ticket: JiraTicket, score: Score) -> bool:
+    """Save the score. A parsed ticket also moves to its next step, which returns True."""
+    moves = bool(ticket.parsed_fields) and ticket.status in ROUTABLE
+    score.evaluation.auto_generate_triggered = (
+        moves and score.next_status == JiraTicketStatus.GENERATION_QUEUED
+    )
+    save_score(ticket, score.evaluation)
+    if moves:
+        ticket.status = score.next_status
+    return moves
+
+
 async def score_ticket(
     db: AsyncSession, llm: LlmService, ticket: JiraTicket, user: CurrentUser
 ) -> ScoreResponse:
@@ -261,10 +274,13 @@ async def score_ticket(
         rules = _apply_rules(ticket, description_text(ticket.description), config)
         score = Score(rules, ticket.status)
     await db.refresh(ticket, with_for_update=True)
-    save_score(ticket, score.evaluation)
-    if ticket.parsed_fields and ticket.status in ROUTABLE:
-        ticket.status = score.next_status
+    route(ticket, score)
+    queued = ticket.status == JiraTicketStatus.GENERATION_QUEUED
+    if queued:
+        await ensure_job(db, ticket, user.user_id)
     await db.commit()
+    if queued:
+        await send_generation([ticket.id], user.user_id)
     await db.refresh(ticket)
     return stored_score(ticket)
 

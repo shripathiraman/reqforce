@@ -7,6 +7,7 @@ from uuid import UUID
 from celery import Task
 
 from src.celery_app import celery_app
+from src.pipeline.generator.generation import generate_tests as generate
 from src.pipeline.processing import process, rescore
 from src.pipeline.worker import Worker, open_worker
 
@@ -42,3 +43,9 @@ def process_ticket(self: Task, ticket_id: str, user_id: str) -> None:
 def rescore_ticket(self: Task, ticket_id: str, user_id: str) -> None:
     """Score one ticket again."""
     _run(self, rescore, ticket_id, user_id)
+
+
+@celery_app.task(name="src.pipeline.tasks.generate_tests", bind=True, queue="generation")
+def generate_tests(self: Task, ticket_id: str, user_id: str) -> None:
+    """Write the test cases of one ticket."""
+    _run(self, generate, ticket_id, user_id)

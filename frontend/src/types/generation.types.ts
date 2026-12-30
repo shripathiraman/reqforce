@@ -50,6 +50,9 @@ export interface GenerationJob {
   boundaryCount: number;
   edgeCaseCount: number;
   
+  /** Acceptance criteria that no test case covers. */
+  uncoveredCriteria: string[];
+
   // Tokens
   inputTokens: number;
   outputTokens: number;

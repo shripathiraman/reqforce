@@ -14,7 +14,7 @@ from src.main import app
 from src.pipeline.requirement_scoring.configurable import RULES, evaluate_rules
 from src.platform.settings.llm import get_llm_http_client
 from tests.conftest import SignIn, connect
-from tests.fake_llm import GROQ, Execute, Provider, answer, configure
+from tests.fake_llm import GROQ, OPENAI, Execute, Provider, answer, configure, refusal
 
 URL = "/api/v1/requirement-scoring"
 STORY = "As a tester, I want to log in, so that I can see my tickets"
@@ -173,6 +173,41 @@ async def test_a_batch_is_scored_by_the_worker(
     # 1 x 0.5 + 2 x 0.5 is 1.5, and half rounds up
     assert stored["requirementScore"] == 2
     assert execute("SELECT status::text FROM jira_tickets") == [("new",)]
+
+
+@pytest.mark.parametrize(
+    ("failures", "score", "reason"),
+    [
+        (1, 2, None),
+        # The old score stays
+        (3, 7, "The AI call failed. Groq refused the API key. OpenAI refused the API key."),
+    ],
+)
+async def test_a_failed_batch_score_is_tried_three_times(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    execute: Execute,
+    provider: Provider,
+    run_jobs: Any,
+    failures: int,
+    score: int,
+    reason: str | None,
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    execute("UPDATE jira_tickets SET status = 'rejected', requirement_score = 7")
+    configure(execute)
+    provider.answers = {
+        GROQ: [refusal(401)] * failures + [review()],
+        OPENAI: [refusal(401)] * failures,
+    }
+
+    await migrated_client.post(f"{URL}/batch", json={"ticketIds": [str(ticket)]}, headers=lead)
+    await run_jobs()
+
+    assert execute("SELECT status::text, requirement_score, last_error FROM jira_tickets") == [
+        ("rejected", score, reason)
+    ]
 
 
 async def test_a_ticket_of_another_project_cannot_be_scored(

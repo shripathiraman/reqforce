@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel
+
+from src.schemas import CamelModel
 
 CoverageStatus = Literal["covered", "partial", "missing"]
 
@@ -30,3 +33,7 @@ class ModuleCoverageItem(BaseModel):
 
 class CoverageSummaryResponse(BaseModel):
     modules: list[ModuleCoverageItem]
+
+
+class GenerateMissingRequest(CamelModel):
+    ticket_id: UUID

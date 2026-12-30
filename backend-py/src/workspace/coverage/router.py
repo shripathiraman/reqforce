@@ -1,42 +1,39 @@
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.database import get_db
-from src.identity.security import CurrentUser, get_current_user, require_roles
+from src.dependencies import Db, Tester, User
+from src.pipeline.generator import jobs
+from src.pipeline.generator.schemas import JobOptions, QueueGenerationResponse
+from src.pipeline.jira.dependencies import TicketFilter
+from src.platform.llm.dependencies import Llm
 from src.workspace.coverage.models import TicketCoverage
-from src.workspace.coverage.schemas import CoverageSummaryResponse, TicketCoverageItem
+from src.workspace.coverage.schemas import (
+    CoverageSummaryResponse,
+    GenerateMissingRequest,
+    TicketCoverageItem,
+)
 from src.workspace.coverage.service import list_ticket_coverage, summarise_modules
 
 router = APIRouter(prefix="/coverage", tags=["coverage"])
 
-SignedIn = Annotated[CurrentUser, Depends(get_current_user)]
-Db = Annotated[AsyncSession, Depends(get_db)]
-
-
-class GenericPayload(BaseModel):
-    model_config = ConfigDict(extra="allow")
-
-
 @router.get("/summary")
-async def get_coverage_summary(_user: SignedIn, db: Db) -> CoverageSummaryResponse:
+async def get_coverage_summary(_user: User, db: Db) -> CoverageSummaryResponse:
     return await summarise_modules(db)
 
 
 @router.get("/tickets")
-async def get_ticket_coverage(_user: SignedIn, db: Db) -> list[TicketCoverageItem]:
+async def get_ticket_coverage(_user: User, db: Db) -> list[TicketCoverageItem]:
     return await list_ticket_coverage(db)
 
 
 @router.get("/gaps/{ticket_id}")
 async def get_coverage_gaps(
     ticket_id: str,
-    _user: SignedIn,
+    _user: User,
     db: Db,
 ) -> dict[str, Any]:
     row = (
@@ -54,7 +51,9 @@ async def get_coverage_gaps(
 
 @router.post("/generate-missing")
 async def generate_missing_coverage(
-    dto: GenericPayload,
-    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
-) -> dict[str, Any]:
-    return {"queued": True, "payload": dto.model_dump()}
+    dto: GenerateMissingRequest, user: Tester, visible: TicketFilter, db: Db, llm: Llm
+) -> QueueGenerationResponse:
+    """Test cases for what the ticket's existing ones do not cover."""
+    await llm.require_key(user.user_id)
+    options = JobOptions(missing_only=True)
+    return await jobs.queue_tickets(db, [dto.ticket_id], visible, user, options)

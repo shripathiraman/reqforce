@@ -23,7 +23,12 @@ import type {
 import type { PaginatedResponse } from '@/types/api.types';
 import { getPaginatedItems } from '@/utils/http';
 
-const WORKING_STATUSES: JiraTicket['status'][] = ['parsing', 'scoring'];
+const WORKING_STATUSES: JiraTicket['status'][] = [
+  'parsing',
+  'scoring',
+  'generation_queued',
+  'generating',
+];
 const REFRESH_MS = 3000;
 
 /** Ask again while the worker is busy with one of the tickets on screen. */

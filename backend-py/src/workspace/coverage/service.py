@@ -16,7 +16,7 @@ from src.workspace.coverage.schemas import (
     ModuleCoverageItem,
     TicketCoverageItem,
 )
-from src.workspace.test_cases.models import TestCase
+from src.workspace.test_cases.models import TestCase, TestCaseStatus
 
 DEFAULT_EXPECTED_TESTS = 5
 COVERED_FROM = 80
@@ -26,6 +26,7 @@ def _scored_tickets() -> Subquery:
     """One row per ticket, with its test count, expected count and score from 0 to 100."""
     test_counts = (
         select(TestCase.ticket_id, func.count().label("test_count"))
+        .where(TestCase.status != TestCaseStatus.ARCHIVED)
         .group_by(TestCase.ticket_id)
         .subquery()
     )

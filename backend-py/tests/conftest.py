@@ -198,7 +198,9 @@ def run_jobs(
         """The names of the jobs that ran."""
         done = []
         for name, arguments in sent_jobs():
-            await asyncio.to_thread(celery_app.tasks[name].apply, arguments)
+            result = await asyncio.to_thread(celery_app.tasks[name].apply, arguments)
+            if result.failed():
+                raise result.result
             done.append(name.rsplit(".", 1)[1])
         return done
 
@@ -210,7 +212,7 @@ def sent_jobs() -> list[tuple[str, list[Any]]]:
     """Take all jobs out of the queues."""
     jobs = []
     with celery_app.connection_for_write() as connection:
-        for queue in ("requirement-parsing", "requirement-scoring"):
+        for queue in ("requirement-parsing", "requirement-scoring", "generation"):
             with connection.SimpleQueue(celery_app.amqp.queues[queue]) as waiting:
                 while waiting.qsize():
                     message = waiting.get_nowait()

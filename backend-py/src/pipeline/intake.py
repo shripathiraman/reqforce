@@ -11,6 +11,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.identity.security import CurrentUser
+from src.pipeline.generator.jobs import ensure_job, send_generation
 from src.pipeline.jira.models import JiraProject, JiraTicket, JiraTicketStatus
 from src.pipeline.jira.schemas import SyncError, SyncResult
 from src.pipeline.jira.sync import sync_projects
@@ -40,6 +41,26 @@ async def _waiting_tickets(db: AsyncSession, project: JiraProject) -> list[UUID]
     )
 
 
+async def _lost_generations(db: AsyncSession, project: JiraProject, starter: UUID) -> list[UUID]:
+    """Tickets whose test cases should be there by now. Each gets a job if it has none."""
+    tickets = await db.scalars(
+        select(JiraTicket)
+        .where(
+            JiraTicket.project_id == project.id,
+            JiraTicket.status.in_([JiraTicketStatus.GENERATION_QUEUED, JiraTicketStatus.GENERATING]),
+            JiraTicket.parsed_fields.is_not(None),
+            JiraTicket.updated_at < func.now() - LOST_AFTER,
+        )
+        .order_by(JiraTicket.created_at)
+        .with_for_update()
+    )
+    found = []
+    for ticket in tickets:
+        await ensure_job(db, ticket, starter)
+        found.append(ticket.id)
+    return found
+
+
 async def sync_and_process(
     db: AsyncSession,
     jira: httpx.AsyncClient,
@@ -53,10 +74,13 @@ async def sync_and_process(
     for project in projects:
         if project.sync_mode != "auto":
             continue
+        starter = user_id or project.created_by
         waiting = await _waiting_tickets(db, project)
+        without_tests = await _lost_generations(db, project, starter)
         await db.commit()
         try:
-            await send(process_ticket, waiting, user_id or project.created_by)
+            await send(process_ticket, waiting, starter)
+            await send_generation(without_tests, starter)
         except QueueUnavailableError as error:
             result.errors.append(SyncError(projectKey=project.project_key, error=error.message))
     return result

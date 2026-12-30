@@ -309,6 +309,23 @@ async def test_a_matching_condition_skips_the_ticket(
         assert saved["status"] == "generation_queued"
 
 
+@pytest.mark.usefixtures("keys")
+async def test_a_ticket_that_reaches_the_generation_queue_gets_a_job(
+    download: Any, ticket: Any, provider: Provider, run_jobs: RunJobs, execute: Execute
+) -> None:
+    provider.answers[GROQ] = [parsed(), reviewed()]
+
+    await download()
+    await run_jobs()
+
+    waiting = await ticket()
+    assert waiting["requirementEvaluation"]["autoGenerateTriggered"] is True
+    assert sent_jobs()[0][0] == "src.pipeline.tasks.generate_tests"
+    assert execute("SELECT ticket_id::text, status::text FROM generation_jobs") == [
+        (waiting["id"], "queued")
+    ]
+
+
 # ── What can go wrong ────────────────────────────────────────────────
 
 
@@ -636,7 +653,7 @@ async def test_an_action_needs_the_right_status(
     saved = await ticket()
     assert response.status_code == (200 if expected else 400), response.text
     assert saved["status"] == (expected or status)
-    assert len(sent_jobs()) == (action == "reprocess" and expected is not None)
+    assert len(sent_jobs()) == (action != "cancel" and expected is not None)
     if action == "reprocess" and expected:
         assert (saved["parsedFields"], saved["requirementScore"], saved["lastError"]) == (
             None,
