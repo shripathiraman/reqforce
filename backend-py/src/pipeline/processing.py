@@ -11,7 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import AppException
-from src.pipeline.generator.jobs import ensure_job, send_generation
+from src.pipeline.generator.jobs import send_generation
 from src.pipeline.jira.models import JiraProject, JiraTicket, JiraTicketStatus
 from src.pipeline.lifecycle import ROUTABLE
 from src.pipeline.parser import service as parser
@@ -36,6 +36,7 @@ from src.platform.llm.errors import (
 from src.platform.llm.service import LlmCall
 from src.platform.notifications.models import NotificationType
 from src.platform.token_usage.models import TokenUsageActionType, TokenUsageRelatedEntityType
+from src.workspace.hitl.reviews import pending_review, why
 
 logger = structlog.get_logger(__name__)
 
@@ -98,28 +99,25 @@ async def _score(worker: Worker, ticket_id: UUID, actor: Actor, job_id: str | No
             return
         if latest.status in ROUTABLE:
             latest.last_error = None
-        if scoring.route(latest, score):
-            _announce(db, actor, latest)
+        if await scoring.apply(db, latest, score, actor.id):
+            await _announce(db, actor, latest)
         queued = latest.status == JiraTicketStatus.GENERATION_QUEUED
-        if queued:
-            await ensure_job(db, latest, actor.id)
         await db.commit()
     if queued:
         await send_generation([ticket_id], actor.id)
 
 
-def _announce(db: AsyncSession, actor: Actor, ticket: JiraTicket) -> None:
+async def _announce(db: AsyncSession, actor: Actor, ticket: JiraTicket) -> None:
     pct = ticket.requirement_score_pct
     if ticket.status == JiraTicketStatus.REJECTED:
         text = f"The requirement scored {pct}%, which is too low to generate test cases."
         notify(db, actor, ticket, NotificationType.TICKET_REJECTED, "Ticket rejected", text)
     elif ticket.status == JiraTicketStatus.REVIEW_REQUIRED:
-        reason = (ticket.requirement_evaluation or {}).get("hitlReason")
-        text = f"The requirement scored {pct}%. A person must decide on it."
+        review = await pending_review(db, ticket.id)
+        if review and review.assigned_to == actor.id:
+            return  # Notified as the reviewer
         kind = NotificationType.REVIEW_REQUIRED
-        if ticket.hitl_required:
-            kind, text = NotificationType.HITL_REVIEW_REQUIRED, f"{text} {reason}."
-        notify(db, actor, ticket, kind, "Review required", text)
+        notify(db, actor, ticket, kind, "Waits for a review", why(ticket))
 
 
 async def _record_failure(

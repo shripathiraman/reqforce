@@ -2,7 +2,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/services/api.client';
 import { endpoints } from '@/config/api.config';
 import { queryKeys } from '@/config/query-keys.config';
-import type { HitlReview, HitlStats, HitlStatus, SubmitHitlDecisionDto } from '@/types/hitl.types';
+import type {
+  HitlReview,
+  HitlStats,
+  HitlStatus,
+  ReviewTarget,
+  SubmitHitlDecisionDto,
+} from '@/types/hitl.types';
 
 export function useMyHitlTasks() {
   return useQuery({
@@ -40,23 +46,22 @@ export function useHitlStats() {
   });
 }
 
-export function useSubmitHitlDecision() {
+export function useDecideReview() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
-      hitlReviewId,
-      dto,
-    }: {
-      hitlReviewId: string;
-      dto: SubmitHitlDecisionDto;
-    }) => {
-      const res = await apiClient.post(endpoints.workflow.decide(hitlReviewId), dto);
-      return res.data;
+    mutationFn: async ({ target, dto }: { target: ReviewTarget; dto: SubmitHitlDecisionDto }) => {
+      const url =
+        'reviewId' in target
+          ? endpoints.hitl.decide(target.reviewId)
+          : endpoints.jira.ticketReview(target.ticketId);
+      await apiClient.post(url, dto);
     },
-    onSuccess: () => {
+    // Also after an error, because somebody else may have decided
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.hitl.all });
-      queryClient.invalidateQueries({ queryKey: queryKeys.workflow.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
+      queryClient.invalidateQueries({ queryKey: queryKeys.generationQueue.all });
     },
   });
 }

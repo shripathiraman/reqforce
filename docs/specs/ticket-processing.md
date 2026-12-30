@@ -36,7 +36,7 @@ The API sends one job per ticket to the Celery worker. If the queue cannot be re
 | | `skipped`, `needs_fix` | See [One job](#one-job) |
 | `scoring` | `generation_queued`, `review_required`, `rejected` | See [Score](#score) |
 | | `needs_fix` | 3 attempts failed |
-| `review_required` | `generation_queued`, `rejected` | A person decides |
+| `review_required` | `generation_queued`, `rejected` | [A person decides](requirement-review.md) |
 | `generation_queued` | `generating` | [Test case generation](test-generation.md) starts |
 | `generating` | `generated` | Test cases saved |
 | | `generation_queued` | The job waits for its next try |
@@ -46,7 +46,7 @@ Actions by a person. In any other status the API refuses them:
 
 | Action | Allowed from | Result |
 |---|---|---|
-| Review | `review_required` | `generation_queued` or `rejected` |
+| Review | `review_required` | `generation_queued` or `rejected`. After a request for changes, the status stays. |
 | Cancel | Every status from `ready_for_parsing` to `generating` | `cancelled` |
 | Reprocess | `generated`, `needs_fix` | Clears parsed fields, scores and errors, then starts a job |
 | Requeue | `needs_fix`, when parsed fields exist | `generation_queued` |
@@ -99,5 +99,4 @@ Each result is stored with its Jira key and version, the rules and prompt used, 
 
 ## Not included
 
-- Creating review tasks (stage 5).
 - Webhooks, "Resync selected" and the test button for scoring rules. They follow in the next pull request.

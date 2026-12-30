@@ -24,7 +24,7 @@ What exists and what works, checked against the code on 2026-12-30. When you tur
 | Package | Contents |
 |---|---|
 | `identity/` | Login, users, profile, tenants, roles, encryption |
-| `pipeline/` | Jira, parsing, scoring, workflow, generation, evaluation |
+| `pipeline/` | Jira, parsing, scoring, generation, evaluation |
 | `workspace/` | Test cases, templates, coverage, human review (HITL), exports |
 | `platform/` | Settings, LLM calls, project scoring config, dashboard, notifications, token usage |
 | `assistant/`, `audit/`, `health/` | Chatbot, audit log, health checks |
@@ -64,17 +64,16 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Jira ticket sync | Partial | Sync All and polling download tickets, see the [spec](specs/jira-ticket-sync.md). "Resync selected" and webhooks import nothing. |
 | AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Used by parsing, scoring, test generation and the test button on the AI settings page. Not tested against a real provider. |
 | Parsing and scoring | Works | In the worker, with retries and routing, see the [spec](specs/ticket-processing.md). Tested with a fake provider and a fake Jira only. |
-| Workflow | Stub | Start saves a row at `extract` / `running`, and nothing advances it. |
-| Human review | Partial | The queue, its counters and decisions work. Nothing creates reviews, and expiry does nothing. |
+| Human review | Works | A ticket in review gets a reviewer and a deadline. A lead approves, rejects or asks for changes on the ticket or in the Review Queue, see the [spec](specs/requirement-review.md). |
 | Test generation | Works | In the worker, after scoring, after a review or by a click, see the [spec](specs/test-generation.md). Tested with a fake provider only. |
 | Evaluation | Partial | Runs in the request with word-overlap heuristics, not an LLM. |
 | Coverage | Partial | Counted live from tickets and test cases. The page shows a gap analysis only if the legacy backend saved one, because nothing here creates it. No page calls the `generate-missing` endpoint. |
 | Chatbot | Stub | Sessions and messages are saved. The reply says that AI replies are not available yet. |
-| Audit log | Partial | Only login events are recorded. |
+| Audit log | Partial | Logins, the polling interval and decisions on tickets are recorded. |
 | Live updates | Stub | Socket.IO accepts connections, but no feature sends an event. |
 | Langfuse | Partial | Startup setup and `eval_runner` exist. Not tested against a live Langfuse. |
 
-The worker has five tasks. `poll_jira_projects` downloads tickets from Jira. `process_ticket` parses, scores and routes one ticket, `rescore_ticket` only scores it, and `generate_tests` writes its test cases. `expire_stale_hitl_reviews` returns zero without doing anything.
+The worker has five tasks. `poll_jira_projects` downloads tickets from Jira. `process_ticket` parses, scores and routes one ticket, `rescore_ticket` only scores it, and `generate_tests` writes its test cases. `expire_stale_hitl_reviews` ends the reviews that nobody decided in time.
 
 ## Known traps
 

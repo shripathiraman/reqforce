@@ -14,13 +14,13 @@ from sqlalchemy.sql import func
 from src.database import Base
 
 
-class HitlReviewStatus(str, enum.Enum):
+class HitlReviewStatus(enum.StrEnum):
     PENDING = "pending"
     RESOLVED = "resolved"
     EXPIRED = "expired"
 
 
-class HitlReviewDecision(str, enum.Enum):
+class HitlReviewDecision(enum.StrEnum):
     APPROVED = "approved"
     REJECTED = "rejected"
     REQUESTED_CHANGES = "requested_changes"
@@ -33,7 +33,8 @@ class HitlReview(Base):
         PG_UUID(as_uuid=True), primary_key=True, server_default=text("uuid_generate_v4()")
     )
     tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
-    workflow_state_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    # Only the legacy backend sets this
+    workflow_state_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True), nullable=True)
     jira_ticket_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
     initial_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     requirement_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)

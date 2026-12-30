@@ -5,11 +5,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
+from sqlalchemy import true
 
 from src.dependencies import Db, Lead, User
+from src.pipeline.jira.dependencies import visible_ticket
 from src.workspace.hitl import service
+from src.workspace.hitl.decisions import decide
 from src.workspace.hitl.models import HitlReview, HitlReviewStatus
-from src.workspace.hitl.schemas import ReviewResponse, ReviewStats
+from src.workspace.hitl.schemas import DecisionRequest, ReviewResponse, ReviewStats
 
 router = APIRouter(prefix="/hitl", tags=["hitl"])
 
@@ -32,6 +35,14 @@ async def get_all_tasks(
 @router.get("/tasks/{task_id}", response_model=ReviewResponse)
 async def get_task_detail(task_id: UUID, user: User, db: Db) -> HitlReview:
     return await service.get_review(db, user, task_id)
+
+
+@router.post("/tasks/{task_id}/decide", response_model=ReviewResponse)
+async def decide_task(task_id: UUID, dto: DecisionRequest, user: Lead, db: Db) -> HitlReview:
+    """An approval starts the test generation."""
+    review = await service.get_review(db, user, task_id)
+    ticket = await visible_ticket(review.jira_ticket_id, true(), db)
+    return await decide(db, ticket, user, dto, review)
 
 
 @router.get("/stats")

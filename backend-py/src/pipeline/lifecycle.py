@@ -10,6 +10,7 @@ from sqlalchemy import null
 from src.exceptions import BadRequestError
 from src.pipeline.jira.models import JiraTicket
 from src.pipeline.jira.models import JiraTicketStatus as Status
+from src.workspace.hitl.models import HitlReviewDecision as Decision
 
 CANCELLABLE = {
     Status.READY_FOR_PARSING,
@@ -66,9 +67,14 @@ def _require(ticket: JiraTicket, action: str, allowed: Collection[Status]) -> No
         raise BadRequestError(f"You cannot {action} a ticket with the status '{ticket.status}'")
 
 
-def review(ticket: JiraTicket, *, approved: bool) -> None:
+def review(ticket: JiraTicket, decision: Decision) -> None:
     _require(ticket, "review", {Status.REVIEW_REQUIRED})
-    ticket.status = Status.GENERATION_QUEUED if approved else Status.REJECTED
+    if decision == Decision.REQUESTED_CHANGES:
+        return  # It waits until its text changes in Jira, or a person decides again
+    ticket.status = (
+        Status.GENERATION_QUEUED if decision == Decision.APPROVED else Status.REJECTED
+    )
+    ticket.last_error = None
 
 
 def cancel(ticket: JiraTicket) -> None:
