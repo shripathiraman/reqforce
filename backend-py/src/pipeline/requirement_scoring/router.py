@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from src.dependencies import Db, Lead, Tester
 from src.pipeline.jira.dependencies import TicketFilter, visible_ticket
 from src.pipeline.jira.models import JiraTicket
+from src.pipeline.queue import send
 from src.pipeline.requirement_scoring import service
 from src.pipeline.requirement_scoring.schemas import (
     BatchScoreRequest,
@@ -14,33 +15,40 @@ from src.pipeline.requirement_scoring.schemas import (
     ScoreResponse,
     SimulateScoreRequest,
 )
+from src.pipeline.tasks import rescore_ticket
+from src.platform.llm.dependencies import Llm
 
 router = APIRouter(prefix="/requirement-scoring", tags=["requirement-scoring"])
 
 
 @router.post("/{ticket_id}/score", response_model_exclude_none=True)
 async def score_ticket(
-    _user: Tester, ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
+    user: Tester, ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db, llm: Llm
 ) -> ScoreResponse:
-    return await service.score_ticket(db, ticket)
+    return await service.score_ticket(db, llm, ticket, user)
 
 
 @router.post("/{ticket_id}/simulate", response_model_exclude_none=True)
 async def simulate_score(
     dto: SimulateScoreRequest,
-    _user: Tester,
+    user: Tester,
     ticket: Annotated[JiraTicket, Depends(visible_ticket)],
+    db: Db,
+    llm: Llm,
 ) -> ScoreResponse:
     """Scores the draft text in place of the ticket's description, and saves nothing."""
-    return service.simulate_score(ticket, dto.description_override)
+    return await service.simulate_score(db, llm, ticket, dto.description_override, user)
 
 
 @router.post("/batch")
 async def batch_score(
-    dto: BatchScoreRequest, _user: Lead, visible: TicketFilter, db: Db
+    dto: BatchScoreRequest, user: Lead, visible: TicketFilter, db: Db, llm: Llm
 ) -> BatchScoreResponse:
-    count = await service.score_batch(db, dto.ticket_ids, visible)
-    return BatchScoreResponse(accepted=True, count=count)
+    """Sends one job per ticket to the worker."""
+    await llm.require_key(user.user_id)
+    ticket_ids = await service.visible_ids(db, dto.ticket_ids, visible)
+    await send(rescore_ticket, ticket_ids, user.user_id)
+    return BatchScoreResponse(accepted=True, count=len(ticket_ids))
 
 
 @router.get("/{ticket_id}", response_model_exclude_none=True)

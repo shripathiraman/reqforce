@@ -407,10 +407,10 @@ export function JiraProjectConfigModal({ project, open, onClose }: JiraProjectCo
                     />
                     <div className="grid gap-1 leading-none">
                       <label htmlFor="auto-sync" className="text-xs font-semibold leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-foreground">
-                        Enable Auto-Generation
+                        Process tickets automatically
                       </label>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Automatically generate test cases when a ticket enters a trigger status.
+                        After each sync, AI reads, scores and routes the waiting tickets. This uses the AI budget.
                       </p>
                     </div>
                   </div>

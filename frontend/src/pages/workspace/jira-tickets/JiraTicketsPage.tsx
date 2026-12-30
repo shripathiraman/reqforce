@@ -16,7 +16,6 @@ import {
   SearchX,
   Sparkles,
   Ticket,
-  ClipboardCheck,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { PageContainer } from '@/components/shared/PageContainer';
@@ -576,7 +575,7 @@ export function JiraTicketsPage() {
                 }}
                 disabled={isProcessingTickets}
               >
-                <ClipboardCheck className="mr-1 h-3.5 w-3.5" /> Request Review
+                <RefreshCw className="mr-1 h-3.5 w-3.5" /> Process Again
               </Button>
             ) : (
               <Button

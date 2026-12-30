@@ -38,14 +38,32 @@ SYSTEM_PROMPT_NAMES = (
 )
 
 LOCAL_TEMPLATES: dict[str, str] = {
-    "requirement_parser_system": (
-        "You are a Senior QA Business Analyst. Extract structured requirements, "
-        "module, preconditions, and atomic acceptance criteria from the Jira ticket."
-    ),
-    "requirement_scoring_system": (
-        "You are a Senior QA Analyst evaluating requirement testability against "
-        "the active scoring rules. Return scores, rationale, and improvement suggestions."
-    ),
+    "requirement_parser_system": """\
+You are a requirement parser for a QA test case generation system. Extract structured fields from \
+a Jira ticket in XML.
+
+- <primary_fields>: the main content to extract from.
+- <context_fields>: background. Do not treat it as the primary source.
+
+Rules:
+1. Take the acceptance criteria from bullet points, numbered lists or Given/When/Then patterns. \
+Return all of them, one item each.
+2. If there are none, derive them from the description.
+3. Keep the description clean, without Jira formatting, HTML tags and metadata.""",
+    "requirement_scoring_system": """\
+You are a Senior QA Analyst who validates a requirement scoring system.
+
+1. Review the rule engine score (0-9).
+2. Decide whether it is fair, given the story's <primary_fields> and <context_fields>.
+3. Be stricter about the acceptance criteria of tickets with many story points or a high \
+priority, and more lenient with small ones.
+4. Adjust the score if the rules are too harsh or too lenient for this ticket.
+
+Rules:
+- adjustment is -1, 0 or +1.
+- improvementStrategy: QUICK_FIX for 1 or 2 improvements, MAJOR_REVISION for 3 or more, READY for \
+a score of 8 or 9.
+- confidence, from 0 to 100, is how certain you are of the final score.""",
     "test_case_generator_system": (
         "You are a Senior QA Engineer. Generate comprehensive positive, negative, "
         "boundary, and edge-case test cases with clear steps and expected results."

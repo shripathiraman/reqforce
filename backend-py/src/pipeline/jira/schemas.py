@@ -73,6 +73,11 @@ class PollingResponse(BaseModel):
     errors: list[SyncError]
 
 
+class ReviewTicketRequest(CamelModel):
+    decision: Literal["approved", "rejected"]
+    comment: str | None = None
+
+
 ScoreLabel = Literal["Auto-Generate Ready", "Needs Improvement", "Poor", "Unscored"]
 
 

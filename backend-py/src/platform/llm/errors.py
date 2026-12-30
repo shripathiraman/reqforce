@@ -24,7 +24,9 @@ class LlmBudgetExceededError(LlmError):
 
 
 class LlmUnavailableError(LlmError):
-    def __init__(self, reasons: list[str]) -> None:
+    def __init__(self, reasons: list[str], *, answered: bool = False) -> None:
+        """`answered`: every provider answered, but never in the expected format."""
+        self.answered = answered
         super().__init__(
             status.HTTP_502_BAD_GATEWAY,
             f"The AI call failed. {'. '.join(reasons)}.",

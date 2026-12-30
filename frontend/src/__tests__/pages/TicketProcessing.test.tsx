@@ -1,0 +1,130 @@
+import { http, HttpResponse } from 'msw';
+import { render, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Toaster } from 'sonner';
+import { MemoryRouter } from 'react-router-dom';
+import { useJiraTickets } from '@/hooks/useJira';
+import { JiraTicketsPage } from '@/pages/workspace/jira-tickets/JiraTicketsPage';
+import { TicketDetailDrawer } from '@/pages/workspace/jira-tickets/TicketDetailDrawer';
+import { FeatureFlagsProvider } from '@/providers/FeatureFlagsProvider';
+import type { JiraTicket } from '@/types/jira.types';
+import { findWcagViolations } from '../a11y/wcag';
+import { server } from '../mocks/server';
+import { createWrapper } from '../utils/testQueryWrapper';
+
+const API = 'http://localhost:3000/api/v1';
+
+const ticket: JiraTicket = {
+  id: 't1',
+  jiraKey: 'DM-1',
+  summary: 'Log in',
+  projectKey: 'DM',
+  status: 'needs_fix',
+  priority: 'High',
+  fetchedAt: '2026-12-30T08:00:00Z',
+  updatedAt: '2026-12-30T08:00:00Z',
+  lastError: 'The AI call failed. Groq refused the API key.',
+};
+
+function openDrawer(changes: Partial<JiraTicket> = {}) {
+  const Wrapper = createWrapper();
+  render(
+    <Wrapper>
+      <MemoryRouter>
+        <Toaster />
+        <TicketDetailDrawer
+          ticket={{ ...ticket, ...changes }}
+          open
+          onClose={() => {}}
+          tickets={[]}
+          onNavigate={() => {}}
+        />
+      </MemoryRouter>
+    </Wrapper>,
+  );
+}
+
+describe('a ticket that was processed', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('says why the processing stopped', async () => {
+    openDrawer();
+
+    const note = await screen.findByRole('note', { name: 'Why processing stopped' });
+
+    expect(note).toHaveTextContent('Groq refused the API key');
+    expect(await findWcagViolations(note)).toEqual([]);
+  });
+
+  it('shows no reason when nothing went wrong', async () => {
+    openDrawer({ status: 'generated', lastError: null });
+
+    expect(await screen.findByText('DM-1')).toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
+  it('shows the message of the API when scoring fails', async () => {
+    server.use(
+      http.post(`${API}/requirement-scoring/t1/score`, () =>
+        HttpResponse.json({ message: 'You have reached your daily limit' }, { status: 429 }),
+      ),
+    );
+    openDrawer();
+
+    await userEvent.click(await screen.findByRole('tab', { name: /Requirement/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Score' }));
+
+    expect(await screen.findByText('You have reached your daily limit')).toBeInTheDocument();
+  });
+
+  it('refreshes the list until the worker is done', async () => {
+    const statuses = ['parsing', 'scoring', 'rejected'];
+    let requests = 0;
+    server.use(
+      http.get(`${API}/jira/tickets`, () => {
+        const status = statuses[Math.min(requests++, 2)];
+        return HttpResponse.json({ data: [{ ...ticket, status }], pagination: { total: 1 } });
+      }),
+    );
+
+    const { result } = renderHook(() => useJiraTickets({ page: 1 }), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.data?.data?.[0].status).toBe('rejected'), {
+      timeout: 10_000,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 4_000));
+    expect(requests).toBe(3);
+  }, 20_000);
+
+  it('does not call it a review request when a click runs the AI again', async () => {
+    server.use(
+      http.get(`${API}/jira/tickets`, () =>
+        HttpResponse.json({
+          data: [
+            { ...ticket, status: 'review_required', requirementScore: 6, requirementScorePct: 67 },
+          ],
+          pagination: { total: 1 },
+        }),
+      ),
+    );
+    // jsdom has no matchMedia. This is a desktop screen.
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const Wrapper = createWrapper();
+    render(
+      <Wrapper>
+        <MemoryRouter>
+          <FeatureFlagsProvider>
+            <JiraTicketsPage />
+          </FeatureFlagsProvider>
+        </MemoryRouter>
+      </Wrapper>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Process Again' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request Review' })).not.toBeInTheDocument();
+  });
+});

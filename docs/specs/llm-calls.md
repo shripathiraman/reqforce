@@ -4,8 +4,8 @@ One service, `backend-py/src/platform/llm/`, makes every LLM call. Parsing, scor
 
 ## A call
 
-1. Pick the model: the workflow's own model if it has one, else the simple or large model of the provider.
-2. Check the [budget](#budget).
+1. Pick the model: the one the caller names (primary provider only), else the workflow's own model, else the simple or large model of the provider.
+2. Check the [budget](#budget), again before each further try.
 3. Call the primary provider. After a timeout, a rate limit or a server error, wait and try again. The wait doubles each time, and doubles once more for a rate limit. The number of retries is a setting of the workflow.
 4. If that fails, or the provider refuses the call (for example a wrong key), do the same with the fallback provider.
 5. If both fail, raise an error that says why. Never return an empty answer.

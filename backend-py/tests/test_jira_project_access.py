@@ -79,7 +79,8 @@ async def test_a_tester_sees_only_tickets_of_assigned_projects(
         assert change.status_code == expected
         for action in ("cancel", "reprocess", "requeue"):
             response = await migrated_client.post(f"{url}/{action}", headers=tester)
-            assert response.status_code == expected, action
+            # Some actions need another status of the ticket, which is a 400
+            assert (response.status_code == 404) == (expected == 404), action
 
 
 @pytest.mark.parametrize("path", ["members", "config", "meta"])

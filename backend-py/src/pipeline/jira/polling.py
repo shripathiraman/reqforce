@@ -14,9 +14,9 @@ from src.audit.models import AuditActionType, AuditEntityType
 from src.audit.service import log_audit_event
 from src.exceptions import AppException
 from src.identity.security import CurrentUser
+from src.pipeline.intake import sync_and_process
 from src.pipeline.jira.models import JiraProject
 from src.pipeline.jira.schemas import PollingInterval, PollingResponse, SyncError
-from src.pipeline.jira.sync import sync_projects
 from src.platform.settings.models import AppConfig
 
 SETTINGS_KEY = "jira_polling"
@@ -98,7 +98,7 @@ async def poll_if_due(db: AsyncSession, jira: httpx.AsyncClient) -> int:
     await db.commit()
     synced = 0
     try:
-        result = await sync_projects(db, jira, projects, only_updated=True)
+        result = await sync_and_process(db, jira, projects, only_updated=True)
         synced, errors = result.synced, result.errors
     except AppException as exc:
         errors = [SyncError(projectKey=p.project_key, error=exc.message) for p in projects]

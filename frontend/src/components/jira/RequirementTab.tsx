@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
+import { getErrorMessage } from '@/utils/http';
 import { requirementScoringService } from '@/services/requirement-scoring.service';
 import { parseADFToText } from '@/utils/parse-adf';
 import type { JiraTicket, RequirementEvaluation, RequirementScoreLabel } from '@/types/jira.types';
@@ -191,8 +192,8 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
         toast.success(`Scored ${result.requirementScorePct}% (${result.requirementScore}/9)`);
       }
       onTicketUpdated?.();
-    } catch {
-      toast.error('Scoring failed. Please try again.');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Scoring failed. Please try again.'));
     } finally {
       setIsScoring(false);
     }
@@ -216,8 +217,8 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
         ? ` (${delta > 0 ? '+' : ''}${delta} vs current)`
         : '';
       toast.success(`Simulated score: ${result.requirementScorePct}%${deltaStr} — preview only, not saved.`);
-    } catch {
-      toast.error('Simulation failed. Please try again.');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Simulation failed. Please try again.'));
     } finally {
       setIsSimulating(false);
     }

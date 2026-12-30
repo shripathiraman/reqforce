@@ -146,6 +146,12 @@ class JiraTicket(Base):
         return requirement_score_label(self.requirement_score, self.requirement_score_pct)
 
     @property
+    def jira_updated_at(self) -> str | None:
+        """The version of the issue that ReqForce has."""
+        updated = ((self.raw_content or {}).get("fields") or {}).get("updated")
+        return str(updated) if updated else None
+
+    @property
     def readable_evaluation(self) -> dict[str, Any] | None:
         """Without the results of an older FastAPI version, which have no breakdown to show."""
         evaluation = self.requirement_evaluation
