@@ -245,6 +245,23 @@ async def test_a_busy_provider_is_tried_again_after_a_growing_wait(
     assert [row[2] for row in usage(execute)] == ["failed", "failed", "success"]
 
 
+async def test_a_used_up_credit_goes_to_the_fallback_at_once(
+    service: LlmService, call: LlmCall, provider: Provider, waits: list[float]
+) -> None:
+    # What OpenAI sends when the prepaid credit is gone
+    empty = refusal(429, type="insufficient_quota", code="insufficient_quota")
+    provider.answers[GROQ] = [empty]
+    provider.answers[OPENAI] = [empty]
+
+    with pytest.raises(LlmUnavailableError) as failure:
+        await service.complete(call, system="s", prompt="p")
+
+    assert (provider.hosts, waits) == ([GROQ, OPENAI], [])
+    assert "no credit left" in failure.value.message
+    # Waiting does not help
+    assert not failure.value.rate_limited
+
+
 async def test_the_fallback_provider_takes_over_when_the_retries_are_used_up(
     service: LlmService, call: LlmCall, provider: Provider, execute: Execute
 ) -> None:

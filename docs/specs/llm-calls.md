@@ -6,7 +6,7 @@ One service, `backend-py/src/platform/llm/`, makes every LLM call. Parsing, scor
 
 1. Pick the model: the one the caller names (primary provider only), else the workflow's own model, else the simple or large model of the provider.
 2. Check the [budget](#budget), again before each further try.
-3. Call the primary provider. After a timeout, a rate limit or a server error, wait and try again. The wait doubles each time, and doubles once more for a rate limit. The number of retries is a setting of the workflow.
+3. Call the primary provider. After a timeout, a rate limit or a server error, wait and try again. The wait doubles each time, and doubles once more for a rate limit. If the provider says that the credit is used up, go on with step 4 at once. The number of retries is a setting of the workflow.
 4. If that fails, or the provider refuses the call (for example a wrong key), do the same with the fallback provider.
 5. If both fail, raise an error that says why. Never return an empty answer. When a provider refuses the request itself, the error has the provider's explanation, unless it could repeat a key or the prompt.
 
@@ -59,6 +59,7 @@ The test button of a workflow on the settings page sends one short question to e
 
 ## Not included
 
-- The response cache switch, the cost ceiling per workflow, streaming, top-p and the penalties have no effect. The first is planned for the final comparison, stage 7.
+- The cost ceiling per workflow, streaming, top-p and the penalties have no effect.
+- Answers are not cached.
 - The split of the budget between generation, chatbot and parsing is not enforced. NestJS only logged it.
 - Anthropic and TestLeaf cannot be chosen, because neither backend can call them.

@@ -76,6 +76,17 @@ async function openDrawer(button: 'RULES' | 'SCORING') {
 }
 
 describe('Jira admin page', () => {
+  it('claims no protection that does not exist', async () => {
+    render(
+      <MemoryRouter>
+        <JiraPage />
+      </MemoryRouter>,
+      { wrapper: createWrapper() },
+    );
+    expect(await screen.findByText('Test Project')).toBeInTheDocument();
+    expect(screen.queryByText(/PII scrubbing|read-only API key/i)).not.toBeInTheDocument();
+  });
+
   it('changes how often Jira is polled', async () => {
     let saved = polling;
     server.use(

@@ -139,8 +139,8 @@ async def save(
     options: JobOptions,
     cases: list[GeneratedTestCase],
     result: LlmResult,
-) -> None:
-    """Add the new test cases, and archive those that they replace."""
+) -> list[UUID]:
+    """Add the new test cases, and archive those that they replace. Returns the new ids."""
     if not options.missing_only:
         replaced = (
             TestCase.id == options.replaces
@@ -152,6 +152,7 @@ async def save(
             .where(TestCase.ticket_id == ticket.id, replaced)
             .values(status=TestCaseStatus.ARCHIVED)
         )
+    ids = []
     for case in cases:
         row = TestCase(
             ticket_id=ticket.id,
@@ -176,3 +177,5 @@ async def save(
             TestStep(test_case_id=row.id, step_number=number, **step.model_dump())
             for number, step in enumerate(case.steps, 1)
         )
+        ids.append(row.id)
+    return ids

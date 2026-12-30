@@ -9,6 +9,7 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import AppException
+from src.pipeline.evaluation.service import evaluate_test_cases
 from src.pipeline.generator import service
 from src.pipeline.generator.jobs import WAITING, close_job, open_job
 from src.pipeline.generator.models import GenerationJob, GenerationJobStatus
@@ -108,7 +109,7 @@ async def _generate(
         if latest is None:
             return
         current, current_job = latest
-        await service.save(db, current, current_job, options, cases, result)
+        ids = await service.save(db, current, current_job, options, cases, result)
         progress = service.summarise(ticket, cases, result, source)
         current.status = JiraTicketStatus.GENERATED
         current_job.status = GenerationJobStatus.COMPLETED
@@ -124,6 +125,16 @@ async def _generate(
             )
         notify(db, actor, current, NotificationType.APPROVAL_NEEDED, "Test cases ready", text)
         await db.commit()
+    await _evaluate(worker, ids, actor)
+
+
+async def _evaluate(worker: Worker, ids: list[UUID], actor: Actor) -> None:
+    async with worker.sessions() as db:
+        try:
+            await evaluate_test_cases(db, ids, "full", actor.id)
+        except Exception:
+            # The test cases are saved and paid for. A missing score must not undo that.
+            logger.exception("evaluation_failed", test_case_ids=[str(id_) for id_ in ids])
 
 
 def _json(progress: JobProgress) -> dict[str, object]:

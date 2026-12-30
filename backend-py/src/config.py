@@ -63,9 +63,6 @@ class Settings(BaseSettings):
     # The public address of this API, which Jira calls for webhooks
     app_base_url: str = "http://localhost:3000"
 
-    # Evaluation (consolidated eval-service)
-    deepeval_enabled: bool = False
-    deepeval_model: str = "gpt-4o-mini"
 
     # HITL
     hitl_review_expiry_hours: int = 24

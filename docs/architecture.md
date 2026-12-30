@@ -66,10 +66,10 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Parsing and scoring | Works | In the worker, with retries and routing, see the [spec](specs/ticket-processing.md). Tested with a fake provider and a fake Jira only. |
 | Human review | Works | A ticket in review gets a reviewer and a deadline. A lead approves, rejects or asks for changes on the ticket or in the Review Queue, see the [spec](specs/requirement-review.md). |
 | Test generation | Works | In the worker, after scoring, after a review or by a click, see the [spec](specs/test-generation.md). Tested with a fake provider only. |
-| Evaluation | Partial | Runs in the request with word-overlap heuristics, not an LLM. |
+| Evaluation | Works | After each generation and by a click, see the [spec](specs/test-evaluation.md). It compares words and asks no LLM. |
 | Coverage | Partial | Counted live from tickets and test cases. The page shows a gap analysis only if the legacy backend saved one, because nothing here creates it. No page calls the `generate-missing` endpoint. |
 | Smart Helper (chatbot) | Works | Answers questions from tickets, test cases, open reviews and the person's AI budget, see the [spec](specs/smart-helper.md). It changes nothing. Tested with a fake provider only. The floating chat window has no button that opens it. |
-| Audit log | Partial | Logins, the polling interval and decisions on tickets are recorded. |
+| Audit log | Works | Records what people change, see the [spec](specs/audit-log.md). |
 | Live updates | Stub | Socket.IO accepts connections, but no feature sends an event. |
 | Langfuse | Partial | Startup setup and `eval_runner` exist. Not tested against a live Langfuse. |
 
@@ -80,7 +80,5 @@ The worker has five tasks. `poll_jira_projects` downloads tickets from Jira. `pr
 - **`alembic revision --autogenerate` proposes to drop indexes.** The SQLAlchemy models do not declare 30 indexes, 5 unique constraints and 1 check that exist in the database. Remove those lines from a generated migration.
 - **Tenant isolation is not enforced.** The API sets `app.current_tenant_id` on each session, but the database has no row-level security policies, and most queries do not filter by tenant.
 - **Project access covers `/jira`, parsing, scoring and generation only.** Test cases, coverage, dashboard and other endpoints that take a ticket ID do not check project membership. The rule is in `pipeline/jira/dependencies.py`.
-- **Endpoints without login.** `/evaluation/evaluate` and `/evaluation/evaluate/batch` are open.
-- **`DEEPEVAL_ENABLED=true` is misleading.** With DeepEval installed, results are labelled `deepeval`, but the scores still come from the heuristics.
 - **Event names do not match.** The API would send `notification` on the `/notifications` namespace. The web app listens for `notification:new` on the default one.
 - **Secrets in code.** `docker-compose.yml`, the `jwt_secret` default in `config.py` and the monitoring page's Langfuse login are development values.

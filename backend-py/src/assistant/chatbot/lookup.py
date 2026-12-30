@@ -46,9 +46,11 @@ def _evaluation(ticket: JiraTicket) -> dict[str, Any]:
     if ticket.requirement_score is None:
         return {"score": "Not scored yet"}
     stored = ticket.readable_evaluation or {}
+    score = f"{ticket.requirement_score} of 9"
+    if ticket.requirement_score_pct is not None:
+        score += f" ({ticket.requirement_score_pct}%), {ticket.requirement_score_label}"
     return {
-        "score": f"{ticket.requirement_score} of 9 ({ticket.requirement_score_pct}%),"
-        f" {ticket.requirement_score_label}",
+        "score": score,
         "suggestedImprovements": stored.get("improvements"),
         "whyAPersonMustDecide": stored.get("hitlReason"),
     }

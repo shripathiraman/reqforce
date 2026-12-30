@@ -1,4 +1,4 @@
-"""Run an experiment against a Langfuse dataset using ReqForge's EvaluationEngine.
+"""Run an experiment against a Langfuse dataset using ReqForge's evaluation engine.
 
 Mirrors PromptAnalyzer's runExperiment.ts.
 Usage (inside backend-py container):
@@ -19,8 +19,8 @@ from src.langfuse_client import (
     is_langfuse_configured,
     record_trace_score,
 )
-from src.pipeline.evaluation.engine import EvaluationEngine
-from src.pipeline.evaluation.eval_schemas import SingleEvaluationRequest
+from src.pipeline.evaluation.engine import MODEL, evaluate
+from src.pipeline.evaluation.schemas import EvaluationItemRequest
 
 
 async def run_experiment(
@@ -36,14 +36,13 @@ async def run_experiment(
     if lf is None:
         raise RuntimeError("Failed to initialize Langfuse client.")
 
-    engine = EvaluationEngine()
     dataset = lf.get_dataset(dataset_name)
 
     results = []
     matches = 0
     for item in dataset.items:
-        req = SingleEvaluationRequest.model_validate(item.input)
-        eval_res = await engine.evaluate_single(req)
+        req = EvaluationItemRequest.model_validate(item.input)
+        eval_res = evaluate(req)
         expected_pass = bool((item.expected_output or {}).get("shouldPass", True))
         matched = eval_res.passed == expected_pass
         if matched:
@@ -56,12 +55,11 @@ async def run_experiment(
             metadata={
                 "runName": run_name,
                 "dataset": dataset_name,
-                "engine": eval_res.engine,
-                "model": eval_res.model_used,
+                "engine": MODEL,
                 "environment": "experiment",
             },
         )
-        item.link(trace, run_name, run_description=f"EvaluationEngine ({engine.engine_name})")
+        item.link(trace, run_name, run_description=MODEL)
 
         record_trace_score(trace.id, "eval_overall_score", eval_res.overall_score)
         record_trace_score(trace.id, "eval_passed", 1 if eval_res.passed else 0)
@@ -87,7 +85,7 @@ async def run_experiment(
     summary = {
         "runName": run_name,
         "dataset": dataset_name,
-        "engine": engine.engine_name,
+        "engine": MODEL,
         "totalItems": total,
         "matched": matches,
         "accuracyPct": accuracy,

@@ -19,7 +19,6 @@ import {
   Eye, EyeOff, Zap, Settings2, LayoutTemplate
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { cn } from '@/utils/cn';
 import { useLlmConfig } from '@/hooks/useSettings';
 import type { WorkflowTuning, LlmConfig } from '@/hooks/useSettings';
 import { useUpdateLlmConfig, useResetLlmConfig, useTestLlmConnection } from '@/hooks/useSettingsMutations';
@@ -46,8 +45,6 @@ interface GlobalRoutingState {
 interface ResilienceState {
   maxConcurrency: number;
   retryBackoffBaseMs: number;
-  cacheEnabled: boolean;
-  cacheTtlMs: number;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────
@@ -78,8 +75,6 @@ function extractResilience(config: LlmConfig | undefined): ResilienceState {
   return {
     maxConcurrency: config?.maxConcurrency ?? 5,
     retryBackoffBaseMs: config?.retryBackoffBaseMs ?? 1000,
-    cacheEnabled: config?.cacheEnabled ?? false,
-    cacheTtlMs: config?.cacheTtlMs ?? 86400000,
   };
 }
 
@@ -341,7 +336,7 @@ function ResilienceCard({
         <h2 className="text-sm font-semibold">Global Resilience</h2>
       </div>
       <p className="text-xs text-muted-foreground mb-4">
-        Concurrency, retry backoff, and response caching behaviour applied workspace-wide.
+        Concurrency and retry backoff, applied workspace-wide.
       </p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div>
@@ -370,45 +365,6 @@ function ResilienceCard({
             onChange={(e) => onChange({ ...resilience, retryBackoffBaseMs: Math.max(100, parseInt(e.target.value) || 100) })}
             className="h-8 text-xs"
           />
-        </div>
-        <div>
-          <label htmlFor={`${id}-ttl`} className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
-            Cache TTL (ms)
-          </label>
-          <Input
-            id={`${id}-ttl`}
-            type="number"
-            min={0}
-            value={resilience.cacheTtlMs}
-            onChange={(e) => onChange({ ...resilience, cacheTtlMs: Math.max(0, parseInt(e.target.value) || 0) })}
-            className="h-8 text-xs"
-          />
-        </div>
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
-            Response Cache
-          </p>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={resilience.cacheEnabled}
-            aria-label="Response Cache"
-            onClick={() => onChange({ ...resilience, cacheEnabled: !resilience.cacheEnabled })}
-            className={cn(
-              'relative inline-flex h-6 w-11 items-center rounded-full transition-colors mt-1',
-              resilience.cacheEnabled ? 'bg-emerald-500' : 'bg-muted border border-border',
-            )}
-          >
-            <span
-              className={cn(
-                'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform',
-                resilience.cacheEnabled ? 'translate-x-6' : 'translate-x-1',
-              )}
-            />
-          </button>
-          <span className="ml-2 text-xs text-muted-foreground align-middle">
-            {resilience.cacheEnabled ? 'On' : 'Off'}
-          </span>
         </div>
       </div>
     </Card>
@@ -515,8 +471,6 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
       },
       maxConcurrency: resilience.maxConcurrency,
       retryBackoffBaseMs: resilience.retryBackoffBaseMs,
-      cacheEnabled: resilience.cacheEnabled,
-      cacheTtlMs: resilience.cacheTtlMs,
     };
     updateLlm.mutate(payload, {
       onSuccess: () => {

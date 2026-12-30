@@ -51,8 +51,6 @@ export type LlmConfig = {
   // Global resilience settings
   maxConcurrency?: number;
   retryBackoffBaseMs?: number;
-  cacheEnabled?: boolean;
-  cacheTtlMs?: number;
 };
 
 export interface ProviderStatus {

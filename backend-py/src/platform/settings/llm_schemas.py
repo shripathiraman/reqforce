@@ -54,8 +54,6 @@ class LlmSettings(CamelModel):
     max_concurrency: int = Field(default=5, ge=1)
     retry_count: int = Field(default=2, ge=0)
     retry_backoff_base_ms: int = Field(default=1000, ge=0)
-    cache_enabled: bool = False
-    cache_ttl_ms: int = Field(default=86_400_000, ge=0)
     requirement_parsing: WorkflowTuning = WorkflowTuning(timeout_ms=15000)
     requirement_scoring: WorkflowTuning = WorkflowTuning(max_tokens=1200, timeout_ms=20000)
     test_case_generation: WorkflowTuning = WorkflowTuning(

@@ -6,7 +6,6 @@ import { Input } from '@/components/ui/input';
 import {
   Loader2,
   RefreshCw,
-  CheckCircle2,
   Settings2,
   Clock,
   Trash2,
@@ -276,23 +275,6 @@ export function JiraPage() {
           <div className="xl:col-span-1 space-y-6">
             
             <PollingCard />
-
-            <div className="rounded-2xl bg-card border border-border shadow-sm p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <CheckCircle2 className="w-5 h-5 text-muted-foreground" />
-                <h2 className="text-sm font-bold tracking-widest uppercase text-muted-foreground">Security Guardrails</h2>
-              </div>
-              <ul className="space-y-3">
-                <li className="flex items-start gap-3">
-                  <div className="mt-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="text-sm font-medium text-foreground">PII scrubbing enabled on description fields.</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <div className="mt-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="text-sm font-medium text-foreground">Read-only API key access enforced.</span>
-                </li>
-              </ul>
-            </div>
 
           </div>
         </div>

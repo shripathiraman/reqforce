@@ -47,8 +47,6 @@ const config = {
   intentClassification: tuning,
   maxConcurrency: 5,
   retryBackoffBaseMs: 1000,
-  cacheEnabled: false,
-  cacheTtlMs: 86400000,
 };
 
 let saved: unknown;
@@ -76,6 +74,12 @@ function renderPage() {
 }
 
 describe('LlmOrchestrationPage', () => {
+  it('offers no switch for a cache that does not exist', async () => {
+    renderPage();
+    expect(await screen.findByLabelText('Max Concurrency')).toBeInTheDocument();
+    expect(screen.queryByText(/cache/i)).not.toBeInTheDocument();
+  });
+
   it('shows the models that the API uses', async () => {
     renderPage();
 
