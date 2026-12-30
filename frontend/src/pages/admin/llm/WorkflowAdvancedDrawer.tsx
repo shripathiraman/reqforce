@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId } from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Slider } from '@/components/ui/slider';
 import { Input } from '@/components/ui/input';
@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/utils/cn';
 import type { WorkflowTuning } from '@/hooks/useSettings';
-import { WORKFLOW_META, type WorkflowKey } from './WorkflowConfigTable';
+import { WORKFLOW_META, type WorkflowKey } from './workflows';
 
 interface WorkflowAdvancedDrawerProps {
   open: boolean;
@@ -43,6 +43,7 @@ export function WorkflowAdvancedDrawer({ open, onOpenChange, workflowKey, tuning
     if (values) update(values);
   };
 
+  const id = useId();
   const isSmartHelper = workflowKey === 'smartHelper';
 
   return (
@@ -56,7 +57,7 @@ export function WorkflowAdvancedDrawer({ open, onOpenChange, workflowKey, tuning
         <div className="px-6 pb-6 space-y-6">
           {/* Preset buttons */}
           <div>
-            <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Apply Preset</label>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Apply Preset</p>
             <div className="flex flex-wrap gap-2 mt-2">
               {Object.keys(PRESETS).map((p) => (
                 <Button key={p} variant="outline" size="sm" className="text-xs capitalize" onClick={() => applyPreset(p)}>
@@ -71,66 +72,66 @@ export function WorkflowAdvancedDrawer({ open, onOpenChange, workflowKey, tuning
           {/* Temperature */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-sm font-medium">Temperature</label>
+              <p id={`${id}-temperature`} className="text-sm font-medium">Temperature</p>
               <Badge variant="outline" className={cn('text-xs tabular-nums text-white border-0', tempColor(tuning.temperature))}>
                 {tuning.temperature.toFixed(2)}
               </Badge>
             </div>
             <div className="flex items-center gap-3">
               <span className="text-[10px] text-muted-foreground w-5">0.0</span>
-              <Slider value={[tuning.temperature]} onValueChange={([v]) => update({ temperature: v })} min={0} max={1} step={0.01} className="flex-1" />
+              <Slider aria-labelledby={`${id}-temperature`} value={[tuning.temperature]} onValueChange={([v]) => update({ temperature: v })} min={0} max={1} step={0.01} className="flex-1" />
               <span className="text-[10px] text-muted-foreground w-5">1.0</span>
             </div>
           </div>
 
           {/* Max Tokens */}
           <div>
-            <label className="text-sm font-medium">Max Tokens</label>
-            <Input type="number" value={tuning.maxTokens} onChange={(e) => update({ maxTokens: parseInt(e.target.value) || 0 })} className="mt-1" />
+            <label htmlFor={`${id}-max-tokens`} className="text-sm font-medium">Max Tokens</label>
+            <Input id={`${id}-max-tokens`} type="number" value={tuning.maxTokens} onChange={(e) => update({ maxTokens: parseInt(e.target.value) || 0 })} className="mt-1" />
             <p className="text-[10px] text-muted-foreground mt-1">Response length limit. Parsing ≈ 1024, Generation ≈ 4096.</p>
           </div>
 
           {/* Timeout */}
           <div>
-            <label className="text-sm font-medium">Timeout (ms)</label>
-            <Input type="number" value={tuning.timeoutMs} onChange={(e) => update({ timeoutMs: parseInt(e.target.value) || 0 })} className="mt-1" />
+            <label htmlFor={`${id}-timeout`} className="text-sm font-medium">Timeout (ms)</label>
+            <Input id={`${id}-timeout`} type="number" value={tuning.timeoutMs} onChange={(e) => update({ timeoutMs: parseInt(e.target.value) || 0 })} className="mt-1" />
             <p className="text-[10px] text-muted-foreground mt-1">e.g. 15000 = 15s, 60000 = 60s</p>
           </div>
 
           {/* Top P */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-sm font-medium">Top P</label>
+              <p id={`${id}-top-p`} className="text-sm font-medium">Top P</p>
               <span className="text-xs tabular-nums text-muted-foreground">{tuning.topP.toFixed(2)}</span>
             </div>
-            <Slider value={[tuning.topP]} onValueChange={([v]) => update({ topP: v })} min={0} max={1} step={0.01} className="flex-1" />
+            <Slider aria-labelledby={`${id}-top-p`} value={[tuning.topP]} onValueChange={([v]) => update({ topP: v })} min={0} max={1} step={0.01} className="flex-1" />
           </div>
 
           {/* Frequency Penalty */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-sm font-medium">Frequency Penalty</label>
+              <p id={`${id}-frequency`} className="text-sm font-medium">Frequency Penalty</p>
               <span className="text-xs tabular-nums text-muted-foreground">{tuning.frequencyPenalty.toFixed(2)}</span>
             </div>
-            <Slider value={[tuning.frequencyPenalty]} onValueChange={([v]) => update({ frequencyPenalty: v })} min={-2} max={2} step={0.01} />
+            <Slider aria-labelledby={`${id}-frequency`} value={[tuning.frequencyPenalty]} onValueChange={([v]) => update({ frequencyPenalty: v })} min={-2} max={2} step={0.01} />
           </div>
 
           {/* Presence Penalty */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="text-sm font-medium">Presence Penalty</label>
+              <p id={`${id}-presence`} className="text-sm font-medium">Presence Penalty</p>
               <span className="text-xs tabular-nums text-muted-foreground">{tuning.presencePenalty.toFixed(2)}</span>
             </div>
-            <Slider value={[tuning.presencePenalty]} onValueChange={([v]) => update({ presencePenalty: v })} min={-2} max={2} step={0.01} />
+            <Slider aria-labelledby={`${id}-presence`} value={[tuning.presencePenalty]} onValueChange={([v]) => update({ presencePenalty: v })} min={-2} max={2} step={0.01} />
           </div>
 
           <Separator />
 
           {/* Response Mode */}
           <div>
-            <label className="text-sm font-medium">Response Mode</label>
+            <p id={`${id}-mode`} className="text-sm font-medium">Response Mode</p>
             <Select value={tuning.responseMode} onValueChange={(v) => update({ responseMode: v as 'text' | 'json' | 'schema' })}>
-              <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-labelledby={`${id}-mode`} className="mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="text">Text</SelectItem>
                 <SelectItem value="json">JSON</SelectItem>
@@ -151,6 +152,10 @@ export function WorkflowAdvancedDrawer({ open, onOpenChange, workflowKey, tuning
               </p>
             </div>
             <button
+              type="button"
+              role="switch"
+              aria-checked={tuning.streaming}
+              aria-label="Streaming"
               onClick={() => update({ streaming: !tuning.streaming })}
               className={cn(
                 'relative inline-flex h-6 w-11 items-center rounded-full transition-colors',
@@ -166,14 +171,14 @@ export function WorkflowAdvancedDrawer({ open, onOpenChange, workflowKey, tuning
 
           {/* Retry Count */}
           <div>
-            <label className="text-sm font-medium">Retry Count</label>
-            <Input type="number" value={tuning.retryCount} onChange={(e) => update({ retryCount: parseInt(e.target.value) || 0 })} className="mt-1" min={0} max={5} />
+            <label htmlFor={`${id}-retries`} className="text-sm font-medium">Retry Count</label>
+            <Input id={`${id}-retries`} type="number" value={tuning.retryCount} onChange={(e) => update({ retryCount: parseInt(e.target.value) || 0 })} className="mt-1" min={0} max={5} />
           </div>
 
           {/* Budget Ceiling */}
           <div>
-            <label className="text-sm font-medium">Budget Ceiling per Call (USD)</label>
-            <Input type="number" value={tuning.budgetCeilingUsd} onChange={(e) => update({ budgetCeilingUsd: parseFloat(e.target.value) || 0 })} className="mt-1" step="0.01" min={0} />
+            <label htmlFor={`${id}-ceiling`} className="text-sm font-medium">Budget Ceiling per Call (USD)</label>
+            <Input id={`${id}-ceiling`} type="number" value={tuning.budgetCeilingUsd} onChange={(e) => update({ budgetCeilingUsd: parseFloat(e.target.value) || 0 })} className="mt-1" step="0.01" min={0} />
           </div>
 
           {/* Logging Flag */}
@@ -183,6 +188,10 @@ export function WorkflowAdvancedDrawer({ open, onOpenChange, workflowKey, tuning
               <p className="text-[11px] text-muted-foreground">Enable detailed logging for this workflow</p>
             </div>
             <button
+              type="button"
+              role="switch"
+              aria-checked={tuning.loggingEnabled}
+              aria-label="Logging / Trace"
               onClick={() => update({ loggingEnabled: !tuning.loggingEnabled })}
               className={cn(
                 'relative inline-flex h-6 w-11 items-center rounded-full transition-colors',

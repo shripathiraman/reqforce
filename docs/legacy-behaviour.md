@@ -92,14 +92,6 @@ Source: `pipeline/generator/`
 
 `backend-py` already has the same five metrics and pass marks: correctness 0.6, faithfulness 0.7, completeness 0.5, relevancy 0.6, structural quality 0.5. A test case passes only if every metric passes.
 
-## LLM budget
-
-Source: `platform/llm/budget-manager.service.ts`
-
-- The monthly limit defaults to €25. When it runs out, the `exhaustionBehavior` setting either blocks calls (`hard_stop`) or switches to the fallback provider (`fallback_to_groq`, the default).
-- Daily limits per user: `admin` €5, `qa_lead` €2, `qa_tester` €1. Going over blocks the call.
-- The split between generation (40%), chatbot (40%) and parsing (20%) only logs a warning.
-
 ## Human review tasks
 
 Source: `pipeline/requirement-workflow/nodes/hitl.node.ts`, `workspace/hitl/hitl.service.ts`
@@ -108,7 +100,6 @@ A review is assigned to a person, who is notified. It expires after 24 hours: an
 
 ## Not in `backend-py` at all
 
-- LLM providers: OpenAI, Groq and Google, with fallback
 - Chatbot intent detection, and its Jira and Confluence adapters
 - PDF and Zephyr export
 

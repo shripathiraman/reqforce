@@ -2,23 +2,21 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncGenerator
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 import httpx
 from pydantic.alias_generators import to_snake
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.identity.crypto import encrypt_token
+from src.platform.llm.catalog import current_model
 from src.platform.settings.llm_schemas import (
     LlmConnectionResult,
     LlmSettings,
     ProviderSettings,
     ProviderStatus,
     Workflow,
-    WorkflowProviderResult,
-    WorkflowTestResult,
 )
 from src.platform.settings.store import is_mask, load_value, mask, reveal, save_value
 
@@ -27,6 +25,7 @@ NESTJS_KEY = "llm_settings"
 
 Slot = Literal["primary", "fallback"]
 SLOTS: tuple[Slot, Slot] = ("primary", "fallback")
+WORKFLOWS = [to_snake(workflow) for workflow in get_args(Workflow)]
 
 PROVIDER_LABELS = {
     "openai": "OpenAI",
@@ -54,7 +53,19 @@ def _merge(settings: LlmSettings, changes: dict[str, Any]) -> LlmSettings:
     return LlmSettings.model_validate(merged)
 
 
-async def _load(db: AsyncSession) -> LlmSettings:
+def _replace_retired_models(settings: LlmSettings) -> None:
+    for slot in SLOTS:
+        provider: ProviderSettings = getattr(settings, slot)
+        provider.simple_model = current_model(provider.provider, provider.simple_model)
+        provider.large_model = current_model(provider.provider, provider.large_model)
+        for workflow in WORKFLOWS:
+            tuning = getattr(settings, workflow)
+            model = getattr(tuning, f"{slot}_model")
+            if model:
+                setattr(tuning, f"{slot}_model", current_model(provider.provider, model))
+
+
+async def load_llm_settings(db: AsyncSession) -> LlmSettings:
     """With the keys as stored. What NestJS saved counts until the first save here."""
     nestjs = await load_value(db, NESTJS_KEY) or {}
     own = await load_value(db, KEY)
@@ -65,6 +76,7 @@ async def _load(db: AsyncSession) -> LlmSettings:
             earlier = nestjs.get(slot) or {}
             same_provider = earlier.get("provider") == provider.provider
             provider.api_key = str(earlier.get("apiKey") or "") if same_provider else ""
+    _replace_retired_models(settings)
     return settings
 
 
@@ -94,12 +106,12 @@ def _masked(settings: LlmSettings) -> LlmSettings:
 
 
 async def get_llm_settings(db: AsyncSession) -> LlmSettings:
-    return _masked(await _load(db))
+    return _masked(await load_llm_settings(db))
 
 
 async def update_llm_settings(db: AsyncSession, changes: LlmSettings, user_id: str) -> LlmSettings:
     """A key that comes back masked was not edited, so the stored one stays."""
-    current = await _load(db)
+    current = await load_llm_settings(db)
     settings = _merge(current, changes.model_dump(by_alias=True, exclude_unset=True))
     for slot in SLOTS:
         provider: ProviderSettings = getattr(settings, slot)
@@ -118,7 +130,7 @@ async def reset_llm_settings(db: AsyncSession, user_id: str) -> LlmSettings:
 
 
 async def get_provider_statuses(db: AsyncSession) -> list[ProviderStatus]:
-    settings = await _load(db)
+    settings = await load_llm_settings(db)
     connected = {
         provider.provider
         for provider in (settings.primary, settings.fallback)
@@ -161,33 +173,3 @@ async def check_connection(
         429: "is limiting requests. Wait a minute and try again",
     }.get(response.status_code, f"answered with HTTP {response.status_code}")
     return LlmConnectionResult(success=False, message=f"{label} {reason}")
-
-
-async def check_workflow(
-    db: AsyncSession, client: httpx.AsyncClient, workflow: Workflow
-) -> WorkflowTestResult:
-    settings = await _load(db)
-    tuning = getattr(settings, to_snake(workflow))
-
-    async def check(slot: Slot, model: str | None) -> WorkflowProviderResult:
-        provider: ProviderSettings = getattr(settings, slot)
-        key = reveal(provider.api_key)
-        result = (
-            await check_connection(client, provider.provider, key)
-            if key
-            else LlmConnectionResult(
-                success=False,
-                message=f"No API key configured for {slot} provider ({provider.provider})",
-            )
-        )
-        return WorkflowProviderResult(
-            success=result.success,
-            message=result.message,
-            provider=provider.provider,
-            model=model or provider.simple_model,
-        )
-
-    primary, fallback = await asyncio.gather(
-        check("primary", tuning.primary_model), check("fallback", tuning.fallback_model)
-    )
-    return WorkflowTestResult(primary=primary, fallback=fallback)

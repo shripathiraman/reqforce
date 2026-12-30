@@ -11,3 +11,6 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+
+// Radix selects scroll to the chosen option, and jsdom does not scroll.
+Element.prototype.scrollIntoView ??= () => {};

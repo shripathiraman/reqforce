@@ -7,8 +7,7 @@ import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
 import { useTestWorkflowConnectivity } from '@/hooks/useSettingsMutations';
 import type { WorkflowTuning } from '@/hooks/useSettings';
-import type { WorkflowKey } from './WorkflowConfigTable';
-import { WORKFLOW_META, MODEL_MAP } from './WorkflowConfigTable';
+import { WORKFLOW_META, defaultModel, getModels, type WorkflowKey } from './workflows';
 import { ExecutionProfileBadge } from './ExecutionProfileBadge';
 import { WorkflowAdvancedDrawer } from './WorkflowAdvancedDrawer';
 import { getErrorMessage } from '@/utils/http';
@@ -19,12 +18,6 @@ interface WorkflowConfigRowProps {
   globalPrimary: { provider: string; simpleModel: string; largeModel: string };
   globalFallback: { provider: string; simpleModel: string; largeModel: string };
   onTuningChange: (tuning: WorkflowTuning) => void;
-}
-
-function getModelsForProvider(provider: string): string[] {
-  const map = MODEL_MAP[provider];
-  if (!map) return [];
-  return [...map.simple, ...map.large];
 }
 
 export function WorkflowConfigRow({
@@ -39,14 +32,17 @@ export function WorkflowConfigRow({
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'success' | 'partial' | 'error'>('idle');
   const testWorkflow = useTestWorkflowConnectivity();
 
+  const primaryDefault = defaultModel(workflowKey, globalPrimary);
+  const fallbackDefault = defaultModel(workflowKey, globalFallback);
+
   const isDeepEval = workflowKey === 'deepevalEvaluation';
   const hasOverride = !!(tuning.primaryModel || tuning.fallbackModel);
 
   const enableOverride = () => {
     onTuningChange({
       ...tuning,
-      primaryModel: globalPrimary.simpleModel,
-      fallbackModel: globalFallback.simpleModel,
+      primaryModel: primaryDefault,
+      fallbackModel: fallbackDefault,
     });
   };
 
@@ -122,11 +118,11 @@ export function WorkflowConfigRow({
                   value={tuning.primaryModel || ''}
                   onValueChange={(v) => onTuningChange({ ...tuning, primaryModel: v || null })}
                 >
-                  <SelectTrigger className="h-7 text-xs w-full">
-                    <SelectValue placeholder={globalPrimary.simpleModel} />
+                  <SelectTrigger aria-label={`${meta.label} primary model`} className="h-7 text-xs w-full">
+                    <SelectValue placeholder={primaryDefault} />
                   </SelectTrigger>
                   <SelectContent>
-                    {getModelsForProvider(globalPrimary.provider).map((m) => (
+                    {getModels(globalPrimary.provider).map((m) => (
                       <SelectItem key={m} value={m}>{m}</SelectItem>
                     ))}
                   </SelectContent>
@@ -142,11 +138,11 @@ export function WorkflowConfigRow({
                   value={tuning.fallbackModel || ''}
                   onValueChange={(v) => onTuningChange({ ...tuning, fallbackModel: v || null })}
                 >
-                  <SelectTrigger className="h-7 text-xs w-full">
-                    <SelectValue placeholder={globalFallback.simpleModel} />
+                  <SelectTrigger aria-label={`${meta.label} fallback model`} className="h-7 text-xs w-full">
+                    <SelectValue placeholder={fallbackDefault} />
                   </SelectTrigger>
                   <SelectContent>
-                    {getModelsForProvider(globalFallback.provider).map((m) => (
+                    {getModels(globalFallback.provider).map((m) => (
                       <SelectItem key={m} value={m}>{m}</SelectItem>
                     ))}
                   </SelectContent>
@@ -165,7 +161,7 @@ export function WorkflowConfigRow({
             <div className="flex items-center gap-2 flex-wrap pt-1">
               <Badge variant="secondary" className="gap-1.5 text-[11px] font-normal">
                 <ArrowDownToLine className="h-3 w-3" />
-                {globalPrimary.simpleModel} → {globalFallback.simpleModel}
+                {primaryDefault} → {fallbackDefault}
               </Badge>
               <Button
                 variant="ghost"

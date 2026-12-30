@@ -6,6 +6,7 @@ import httpx
 from fastapi import APIRouter, Depends
 
 from src.dependencies import Admin, Db, User
+from src.platform.llm.dependencies import Llm
 from src.platform.settings import llm, service
 from src.platform.settings.llm_schemas import (
     LlmConnectionResult,
@@ -48,10 +49,8 @@ async def test_llm_connection(
 
 
 @router.post("/llm/test-workflow")
-async def test_workflow(
-    dto: TestWorkflowRequest, _admin: Admin, client: LlmClient, db: Db
-) -> WorkflowTestResult:
-    return await llm.check_workflow(db, client, dto.workflow)
+async def test_workflow(dto: TestWorkflowRequest, admin: Admin, service: Llm) -> WorkflowTestResult:
+    return await service.test_workflow(admin.user_id, admin.role, dto.workflow)
 
 
 @router.get("/llm/provider-statuses")

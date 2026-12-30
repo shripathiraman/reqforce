@@ -89,6 +89,17 @@ async def test_an_edit_without_steps_keeps_them(
     assert [s["action"] for s in saved.json()["steps"]] == ["Open the page"]
 
 
+async def test_deleting_the_last_step_is_saved(
+    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str]
+) -> None:
+    test_case = add_test_case(empty_database)
+
+    await migrated_client.patch(f"{URL}/{test_case}", json={"steps": []}, headers=lead)
+
+    detail = await migrated_client.get(f"{URL}/{test_case}", headers=lead)
+    assert detail.json()["steps"] == []
+
+
 async def test_the_drawer_gets_the_ticket_key_and_the_cost(
     migrated_client: AsyncClient, empty_database: str, lead: dict[str, str]
 ) -> None:

@@ -150,52 +150,9 @@
       "count": 1
     }
   },
-  "src/pages/admin/budget/BudgetPage.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "jsx-a11y/label-has-associated-control": {
-      "count": 6
-    }
-  },
   "src/pages/admin/jira/JiraWorkspaceSettings.tsx": {
     "jsx-a11y/label-has-associated-control": {
       "count": 3
-    }
-  },
-  "src/pages/admin/llm/GuardrailSidebar.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "src/pages/admin/llm/LlmOrchestrationPage.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "jsx-a11y/label-has-associated-control": {
-      "count": 6
-    },
-    "react-hooks/refs": {
-      "count": 3
-    }
-  },
-  "src/pages/admin/llm/WorkflowAdvancedDrawer.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "jsx-a11y/label-has-associated-control": {
-      "count": 10
-    }
-  },
-  "src/pages/admin/llm/WorkflowConfigTable.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 5
     }
   },
   "src/pages/admin/rule-engine/PromptEditorSheet.tsx": {

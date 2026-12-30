@@ -66,8 +66,8 @@ async def test_the_llm_page_starts_with_the_factory_settings(
     assert config["primary"] == {
         "provider": "groq",
         "apiKey": "",
-        "simpleModel": "llama-3.1-8b-instant",
-        "largeModel": "llama-3.3-70b-versatile",
+        "simpleModel": "openai/gpt-oss-20b",
+        "largeModel": "openai/gpt-oss-120b",
     }
     assert config["fallback"]["provider"] == "openai"
     assert {
@@ -196,7 +196,7 @@ async def test_a_workflow_test_reports_both_providers(
             "success": False,
             "message": "No API key configured for fallback provider (openai)",
             "provider": "openai",
-            "model": "gpt-4o-mini",
+            "model": "gpt-6.2-sol",
         },
     }
 

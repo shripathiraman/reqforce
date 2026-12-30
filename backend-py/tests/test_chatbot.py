@@ -83,6 +83,19 @@ async def test_a_deleted_session_leaves_the_list(
     assert [s["id"] for s in sessions.json()] == [kept]
 
 
+async def test_a_deleted_session_cannot_be_used(
+    migrated_client: AsyncClient, ada: dict[str, str]
+) -> None:
+    session_id = await start_session(migrated_client, ada)
+    await migrated_client.delete(f"{SESSIONS}/{session_id}", headers=ada)
+
+    messages = f"{SESSIONS}/{session_id}/messages"
+    read = await migrated_client.get(messages, headers=ada)
+    written = await migrated_client.post(messages, json={"message": "Hello"}, headers=ada)
+
+    assert (read.status_code, written.status_code) == (404, 404)
+
+
 async def test_only_the_owner_can_use_a_session(
     migrated_client: AsyncClient, ada: dict[str, str], sign_in: SignIn
 ) -> None:

@@ -1,16 +1,17 @@
-import { useState, useMemo } from 'react';
+import { useId, useState } from 'react';
 import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, AlertTriangle, AlertCircle, BarChart3, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useBudgetSettings, useBudgetUsage, useSaveBudget } from '@/hooks/useBudget';
 import { getErrorMessage } from '@/utils/http';
 import { cn } from '@/utils/cn';
-import type { BudgetSettings } from '@/types/budget';
+import type { BudgetSettings, BudgetUsage, ExhaustionBehavior } from '@/types/budget';
 
 type BudgetFormState = {
   monthlyLimit: string;
@@ -18,6 +19,7 @@ type BudgetFormState = {
   generationAllocation: string;
   chatbotAllocation: string;
   parsingAllocation: string;
+  exhaustionBehavior: ExhaustionBehavior;
 };
 
 function getInitialBudgetValues(config?: BudgetSettings): BudgetFormState {
@@ -27,17 +29,18 @@ function getInitialBudgetValues(config?: BudgetSettings): BudgetFormState {
     generationAllocation: String(config?.allocations?.generation ?? 40),
     chatbotAllocation: String(config?.allocations?.chatbot ?? 40),
     parsingAllocation: String(config?.allocations?.parsing ?? 20),
+    exhaustionBehavior: config?.exhaustionBehavior ?? 'fallback_to_groq',
   };
 }
 
 /**
  * Current Month Usage Card - Shows spending against limit
  */
-function CurrentUsageCard({ usage }: { usage?: any }) {
+function CurrentUsageCard({ usage, alertThreshold }: { usage?: BudgetUsage; alertThreshold: number }) {
   if (!usage) return null;
 
   const percentUsed = usage.percentage || 0;
-  const isWarning = percentUsed >= usage.limit * 0.6 && percentUsed < 100;
+  const isWarning = percentUsed >= alertThreshold && percentUsed < 100;
   const isError = percentUsed >= 100;
   
   const getProgressColor = () => {
@@ -109,7 +112,7 @@ function CurrentUsageCard({ usage }: { usage?: any }) {
               <div>
                 <p className="text-sm font-medium text-red-800 dark:text-red-200">Monthly Budget Exceeded</p>
                 <p className="text-sm text-red-700 dark:text-red-300">
-                  You have used {percentUsed.toFixed(1)}% of your monthly budget. Generation and chatbot features are rate-limited.
+                  You have used {percentUsed.toFixed(1)}% of your monthly budget. AI calls now use only Groq, or stop, as chosen below.
                 </p>
               </div>
             </div>
@@ -124,7 +127,7 @@ function CurrentUsageCard({ usage }: { usage?: any }) {
               <div>
                 <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">Budget Alert</p>
                 <p className="text-sm text-yellow-700 dark:text-yellow-300">
-                  You have used {percentUsed.toFixed(1)}% of your monthly budget (threshold: {usage.limit}%).
+                  You have used {percentUsed.toFixed(1)}% of your monthly budget (threshold: {alertThreshold}%).
                 </p>
               </div>
             </div>
@@ -141,6 +144,7 @@ function CurrentUsageCard({ usage }: { usage?: any }) {
 function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
   const updateBudget = useSaveBudget();
   const { data: usage } = useBudgetUsage();
+  const id = useId();
   const budgetAlertsEnabled = useFeatureFlag('budget_alerts');
   const initialValues = getInitialBudgetValues(config);
   const [monthlyLimit, setMonthlyLimit] = useState(initialValues.monthlyLimit);
@@ -148,6 +152,7 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
   const [generationAllocation, setGenerationAllocation] = useState(initialValues.generationAllocation);
   const [chatbotAllocation, setChatbotAllocation] = useState(initialValues.chatbotAllocation);
   const [parsingAllocation, setParsingAllocation] = useState(initialValues.parsingAllocation);
+  const [exhaustionBehavior, setExhaustionBehavior] = useState(initialValues.exhaustionBehavior);
 
   const allocationTotal = Number(generationAllocation) + Number(chatbotAllocation) + Number(parsingAllocation);
   const isValid = allocationTotal === 100;
@@ -156,7 +161,8 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
     alertThreshold === initialValues.alertThreshold &&
     generationAllocation === initialValues.generationAllocation &&
     chatbotAllocation === initialValues.chatbotAllocation &&
-    parsingAllocation === initialValues.parsingAllocation;
+    parsingAllocation === initialValues.parsingAllocation &&
+    exhaustionBehavior === initialValues.exhaustionBehavior;
 
   const handleReset = () => {
     setMonthlyLimit(initialValues.monthlyLimit);
@@ -164,6 +170,7 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
     setGenerationAllocation(initialValues.generationAllocation);
     setChatbotAllocation(initialValues.chatbotAllocation);
     setParsingAllocation(initialValues.parsingAllocation);
+    setExhaustionBehavior(initialValues.exhaustionBehavior);
   };
 
   const handleSave = () => {
@@ -175,6 +182,7 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
         chatbot: Number(chatbotAllocation),
         parsing: Number(parsingAllocation),
       },
+      exhaustionBehavior,
     }, {
       onSuccess: () => {
         toast.success('Budget configuration saved');
@@ -188,7 +196,7 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
   return (
     <div className="space-y-6">
       {/* Current Usage Section */}
-      {budgetAlertsEnabled && <CurrentUsageCard usage={usage} />}
+      {budgetAlertsEnabled && <CurrentUsageCard usage={usage} alertThreshold={Number(initialValues.alertThreshold)} />}
 
       {/* Configuration Card */}
       <Card>
@@ -221,10 +229,11 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
           {/* Monthly Limit & Alert Threshold - Top Row */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="text-sm font-medium">Monthly Limit</label>
+              <label htmlFor={`${id}-limit`} className="text-sm font-medium">Monthly Limit</label>
               <div className="flex items-center mt-1">
                 <span className="absolute ml-3 text-sm font-medium text-muted-foreground">€</span>
-                <Input 
+                <Input
+                  id={`${id}-limit`} 
                   type="number" 
                   value={monthlyLimit} 
                   onChange={(e) => setMonthlyLimit(e.target.value)} 
@@ -236,30 +245,54 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
             </div>
             {budgetAlertsEnabled && (
               <div>
-                <label className="text-sm font-medium">Alert Threshold</label>
-                <div className="flex items-center mt-1">
+                <label htmlFor={`${id}-threshold`} className="text-sm font-medium">Alert Threshold</label>
+                <div className="relative flex items-center mt-1">
                   <Input
+                  id={`${id}-threshold`}
                     type="number"
                     value={alertThreshold}
                     onChange={(e) => setAlertThreshold(e.target.value)}
-                    className="pr-7"
+                    className="pr-12"
                     step="1"
                     min="0"
                     max="100"
                   />
-                  <span className="absolute mr-3 text-sm font-medium text-muted-foreground">%</span>
+                  <span className="absolute right-8 text-sm font-medium text-muted-foreground">%</span>
                 </div>
               </div>
             )}
           </div>
 
+          <div>
+            <p id={`${id}-exhausted`} className="text-sm font-medium">When the budget is used up</p>
+            <Select
+              value={exhaustionBehavior}
+              onValueChange={(value) => setExhaustionBehavior(value as ExhaustionBehavior)}
+            >
+              <SelectTrigger
+                aria-labelledby={`${id}-exhausted`}
+                aria-describedby={`${id}-exhausted-help`}
+                className="mt-1 sm:w-64"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="fallback_to_groq">Use only Groq</SelectItem>
+                <SelectItem value="hard_stop">Stop all AI calls</SelectItem>
+              </SelectContent>
+            </Select>
+            <p id={`${id}-exhausted-help`} className="text-xs text-muted-foreground mt-1">
+              Groq also costs money, so the cost can go above the limit unless you stop all calls.
+            </p>
+          </div>
+
           {/* Allocation Breakdown */}
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <label className="text-sm font-semibold flex items-center gap-2">
+              <p className="text-sm font-semibold flex items-center gap-2">
                 <BarChart3 className="h-4 w-4" />
                 Budget Allocation
-              </label>
+              </p>
               <span className={cn(
                 'text-sm font-medium',
                 isValid ? 'text-green-600 dark:text-green-400' : 'text-destructive'
@@ -271,8 +304,9 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
             {/* Allocation Inputs */}
             <div className="grid gap-3 sm:grid-cols-3">
               <div>
-                <label className="text-sm font-medium">Generation</label>
-                <Input 
+                <label htmlFor={`${id}-generation`} className="text-sm font-medium">Generation</label>
+                <Input
+                  id={`${id}-generation`} 
                   type="number" 
                   value={generationAllocation} 
                   onChange={(e) => setGenerationAllocation(e.target.value)} 
@@ -283,8 +317,9 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
                 />
               </div>
               <div>
-                <label className="text-sm font-medium">Chatbot</label>
-                <Input 
+                <label htmlFor={`${id}-chatbot`} className="text-sm font-medium">Chatbot</label>
+                <Input
+                  id={`${id}-chatbot`} 
                   type="number" 
                   value={chatbotAllocation} 
                   onChange={(e) => setChatbotAllocation(e.target.value)} 
@@ -295,8 +330,9 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
                 />
               </div>
               <div>
-                <label className="text-sm font-medium">Parsing</label>
-                <Input 
+                <label htmlFor={`${id}-parsing`} className="text-sm font-medium">Parsing</label>
+                <Input
+                  id={`${id}-parsing`} 
                   type="number" 
                   value={parsingAllocation} 
                   onChange={(e) => setParsingAllocation(e.target.value)} 

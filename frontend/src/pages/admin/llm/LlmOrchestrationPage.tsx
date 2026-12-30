@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback, useId } from 'react';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { Button } from '@/components/ui/button';
@@ -25,8 +25,8 @@ import type { WorkflowTuning, LlmConfig } from '@/hooks/useSettings';
 import { useUpdateLlmConfig, useResetLlmConfig, useTestLlmConnection } from '@/hooks/useSettingsMutations';
 import { getErrorMessage } from '@/utils/http';
 import { CredentialStatusBanner } from './CredentialStatusBanner';
-import { WorkflowConfigTable, WORKFLOW_KEYS, WORKFLOW_DEFAULTS, PROVIDERS, MODEL_MAP } from './WorkflowConfigTable';
-import type { WorkflowKey } from './WorkflowConfigTable';
+import { WorkflowConfigTable } from './WorkflowConfigTable';
+import { MODEL_MAP, PROVIDERS, WORKFLOW_DEFAULTS, WORKFLOW_KEYS, getModels, type WorkflowKey } from './workflows';
 import { GuardrailSidebar } from './GuardrailSidebar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -64,12 +64,12 @@ function extractWorkflows(config: LlmConfig | undefined): Record<WorkflowKey, Wo
 function extractGlobalRouting(config: LlmConfig | undefined): GlobalRoutingState {
   return {
     primaryProvider: config?.primary?.provider || 'groq',
-    primarySimpleModel: config?.primary?.simpleModel || 'llama-3.1-8b-instant',
-    primaryLargeModel: config?.primary?.largeModel || 'llama-3.3-70b-versatile',
+    primarySimpleModel: config?.primary?.simpleModel || 'openai/gpt-oss-20b',
+    primaryLargeModel: config?.primary?.largeModel || 'openai/gpt-oss-120b',
     primaryApiKey: config?.primary?.apiKey || '',
     fallbackProvider: config?.fallback?.provider || 'openai',
-    fallbackSimpleModel: config?.fallback?.simpleModel || 'gpt-4o-mini',
-    fallbackLargeModel: config?.fallback?.largeModel || 'gpt-4o',
+    fallbackSimpleModel: config?.fallback?.simpleModel || 'gpt-6-luna',
+    fallbackLargeModel: config?.fallback?.largeModel || 'gpt-6.2-sol',
     fallbackApiKey: config?.fallback?.apiKey || '',
   };
 }
@@ -87,12 +87,6 @@ function isMaskedKey(value: string): boolean {
   return /^\*+/.test(value);
 }
 
-function getModels(provider: string): string[] {
-  const map = MODEL_MAP[provider];
-  if (!map) return [];
-  return [...map.simple, ...map.large];
-}
-
 // ─── ApiKeyInput ─────────────────────────────────────────────
 
 function ApiKeyInput({
@@ -106,6 +100,7 @@ function ApiKeyInput({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const id = useId();
   const [show, setShow] = useState(false);
   const testConnection = useTestLlmConnection();
 
@@ -121,12 +116,13 @@ function ApiKeyInput({
 
   return (
     <div className="space-y-1.5">
-      <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <label htmlFor={id} className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
         {label}
       </label>
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Input
+            id={id}
             type={show ? 'text' : 'password'}
             value={value}
             onChange={(e) => onChange(e.target.value)}
@@ -135,6 +131,7 @@ function ApiKeyInput({
           />
           <button
             type="button"
+            aria-label={`${show ? 'Hide' : 'Show'} ${label}`}
             onClick={() => setShow((v) => !v)}
             className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
           >
@@ -178,9 +175,7 @@ function DefaultRoutingCard({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Primary */}
         <div className="space-y-3">
-          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Primary Provider
-          </label>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Primary Provider</p>
           <div className="space-y-2">
             <div className="flex gap-2 items-center">
               <Select
@@ -194,7 +189,7 @@ function DefaultRoutingCard({
                   })
                 }
               >
-                <SelectTrigger className="h-8 text-xs w-36">
+                <SelectTrigger aria-label="Primary provider" className="h-8 text-xs w-36">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -211,7 +206,7 @@ function DefaultRoutingCard({
                   value={routing.primarySimpleModel}
                   onValueChange={(v) => onChange({ ...routing, primarySimpleModel: v })}
                 >
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger aria-label="Primary standard model" className="h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -227,7 +222,7 @@ function DefaultRoutingCard({
                   value={routing.primaryLargeModel}
                   onValueChange={(v) => onChange({ ...routing, primaryLargeModel: v })}
                 >
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger aria-label="Primary advanced model" className="h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -243,9 +238,7 @@ function DefaultRoutingCard({
 
         {/* Fallback */}
         <div className="space-y-3">
-          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Fallback Provider
-          </label>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Fallback Provider</p>
           <div className="space-y-2">
             <div className="flex gap-2 items-center">
               <Select
@@ -259,7 +252,7 @@ function DefaultRoutingCard({
                   })
                 }
               >
-                <SelectTrigger className="h-8 text-xs w-36">
+                <SelectTrigger aria-label="Fallback provider" className="h-8 text-xs w-36">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -276,7 +269,7 @@ function DefaultRoutingCard({
                   value={routing.fallbackSimpleModel}
                   onValueChange={(v) => onChange({ ...routing, fallbackSimpleModel: v })}
                 >
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger aria-label="Fallback standard model" className="h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -292,7 +285,7 @@ function DefaultRoutingCard({
                   value={routing.fallbackLargeModel}
                   onValueChange={(v) => onChange({ ...routing, fallbackLargeModel: v })}
                 >
-                  <SelectTrigger className="h-8 text-xs">
+                  <SelectTrigger aria-label="Fallback advanced model" className="h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -340,6 +333,7 @@ function ResilienceCard({
   resilience: ResilienceState;
   onChange: (r: ResilienceState) => void;
 }) {
+  const id = useId();
   return (
     <Card className="p-5">
       <div className="flex items-center gap-2 mb-1">
@@ -351,10 +345,11 @@ function ResilienceCard({
       </p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div>
-          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+          <label htmlFor={`${id}-concurrency`} className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
             Max Concurrency
           </label>
           <Input
+            id={`${id}-concurrency`}
             type="number"
             min={1}
             max={50}
@@ -364,10 +359,11 @@ function ResilienceCard({
           />
         </div>
         <div>
-          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+          <label htmlFor={`${id}-backoff`} className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
             Retry Backoff (ms)
           </label>
           <Input
+            id={`${id}-backoff`}
             type="number"
             min={100}
             value={resilience.retryBackoffBaseMs}
@@ -376,10 +372,11 @@ function ResilienceCard({
           />
         </div>
         <div>
-          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+          <label htmlFor={`${id}-ttl`} className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
             Cache TTL (ms)
           </label>
           <Input
+            id={`${id}-ttl`}
             type="number"
             min={0}
             value={resilience.cacheTtlMs}
@@ -388,11 +385,14 @@ function ResilienceCard({
           />
         </div>
         <div>
-          <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1.5">
             Response Cache
-          </label>
+          </p>
           <button
             type="button"
+            role="switch"
+            aria-checked={resilience.cacheEnabled}
+            aria-label="Response Cache"
             onClick={() => onChange({ ...resilience, cacheEnabled: !resilience.cacheEnabled })}
             className={cn(
               'relative inline-flex h-6 w-11 items-center rounded-full transition-colors mt-1',
@@ -461,14 +461,14 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
   const [globalRouting, setGlobalRouting] = useState<GlobalRoutingState>(() => extractGlobalRouting(config));
   const [resilience, setResilience] = useState<ResilienceState>(() => extractResilience(config));
 
-  const initialWorkflowSnapshot = useRef(JSON.stringify(extractWorkflows(config)));
-  const initialRoutingSnapshot = useRef(JSON.stringify(extractGlobalRouting(config)));
-  const initialResilienceSnapshot = useRef(JSON.stringify(extractResilience(config)));
+  const [savedWorkflow, setSavedWorkflow] = useState(() => JSON.stringify(extractWorkflows(config)));
+  const [savedRouting, setSavedRouting] = useState(() => JSON.stringify(extractGlobalRouting(config)));
+  const [savedResilience, setSavedResilience] = useState(() => JSON.stringify(extractResilience(config)));
 
-  const isWorkflowDirty = JSON.stringify(workflows) !== initialWorkflowSnapshot.current;
+  const isWorkflowDirty = JSON.stringify(workflows) !== savedWorkflow;
   const isGlobalDirty =
-    JSON.stringify(globalRouting) !== initialRoutingSnapshot.current ||
-    JSON.stringify(resilience) !== initialResilienceSnapshot.current;
+    JSON.stringify(globalRouting) !== savedRouting ||
+    JSON.stringify(resilience) !== savedResilience;
 
   const isDirty = isWorkflowDirty || isGlobalDirty;
 
@@ -499,7 +499,8 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
   };
 
   const handleSave = () => {
-    const payload: any = {
+    const payload: LlmConfig = {
+      ...workflows,
       primary: {
         provider: globalRouting.primaryProvider,
         simpleModel: globalRouting.primarySimpleModel,
@@ -517,16 +518,12 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
       cacheEnabled: resilience.cacheEnabled,
       cacheTtlMs: resilience.cacheTtlMs,
     };
-    for (const key of WORKFLOW_KEYS) {
-      const { primaryProvider: _pp, fallbackProvider: _fp, ...tuning } = workflows[key] as any;
-      payload[key] = tuning;
-    }
     updateLlm.mutate(payload, {
       onSuccess: () => {
         toast.success('Routing policy saved');
-        initialWorkflowSnapshot.current = JSON.stringify(workflows);
-        initialRoutingSnapshot.current = JSON.stringify(globalRouting);
-        initialResilienceSnapshot.current = JSON.stringify(resilience);
+        setSavedWorkflow(JSON.stringify(workflows));
+        setSavedRouting(JSON.stringify(globalRouting));
+        setSavedResilience(JSON.stringify(resilience));
       },
       onError: (error: unknown) => toast.error(getErrorMessage(error, 'Failed to save routing policy')),
     });
@@ -542,9 +539,9 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
         setWorkflows(defaultWorkflows);
         setGlobalRouting(defaultRouting);
         setResilience(defaultResilience);
-        initialWorkflowSnapshot.current = JSON.stringify(defaultWorkflows);
-        initialRoutingSnapshot.current = JSON.stringify(defaultRouting);
-        initialResilienceSnapshot.current = JSON.stringify(defaultResilience);
+        setSavedWorkflow(JSON.stringify(defaultWorkflows));
+        setSavedRouting(JSON.stringify(defaultRouting));
+        setSavedResilience(JSON.stringify(defaultResilience));
         setShowResetDialog(false);
       },
       onError: (error: unknown) => {
