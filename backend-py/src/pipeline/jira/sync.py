@@ -44,6 +44,8 @@ BASE_FIELDS = [
 ]
 # Asked again on each poll, so that a ticket saved during the last one is not missed
 OVERLAP_MINUTES = 2
+# Only Jira sets these, so a difference always means that Jira changed
+JIRA_OWNED = ("issue_type", "reporter", "story_points", "custom_fields")
 # Cleared when the content of a ticket changes
 PARSE_RESULTS = (
     "parsed_fields",
@@ -156,7 +158,11 @@ def _update(
     fields = issue["fields"]
     now = datetime.now(UTC)
     content_changed = _content_changed(ticket, fields, mapped)
-    metadata = _metadata(fields)
+    content = _content(fields, mapped)
+    metadata = {**_metadata(fields), **{column: content[column] for column in JIRA_OWNED}}
+    # People and the parser can change the module, so only a change in Jira replaces it
+    if content["module"] != _content((ticket.raw_content or {}).get("fields") or {}, mapped)["module"]:
+        metadata["module"] = content["module"]
     moved = ticket.project_id != project.id
     if not (content_changed or moved or any(getattr(ticket, k) != v for k, v in metadata.items())):
         return False
@@ -164,7 +170,7 @@ def _update(
     _assign(ticket, metadata)
     ticket.project_id = project.id
     if content_changed:
-        _assign(ticket, _content(fields, mapped))
+        _assign(ticket, content)
         if ticket.status != JiraTicketStatus.GENERATING:
             _assign(ticket, dict.fromkeys(PARSE_RESULTS))
             ticket.parse_retry_count = 0

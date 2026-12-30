@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import threading
 from collections.abc import AsyncGenerator, Callable, Iterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -42,6 +43,7 @@ class FakeJira:
     def __init__(self) -> None:
         self.issues: dict[str, list[dict[str, Any]]] = {}
         self.searches: list[dict[str, Any]] = []
+        self.during_search: Callable[[], Any] = lambda: None
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.path.startswith("/rest/api/3/project/"):
@@ -49,6 +51,7 @@ class FakeJira:
             return httpx.Response(200 if known else 404, json={})
         body = json.loads(request.content)
         self.searches.append(body)
+        self.during_search()
         match = re.match(r'project = "(\w+)"', body["jql"])
         assert match
         if match[1] == "BAD":
@@ -211,6 +214,40 @@ async def test_a_second_sync_only_restarts_tickets_with_new_content(
     assert saved["DM-3"]["parsedFields"] is None
 
 
+async def test_other_changed_fields_are_saved_without_parsing_again(
+    migrated_client: AsyncClient,
+    admin: Headers,
+    monitor: Any,
+    jira: FakeJira,
+    empty_database: str,
+) -> None:
+    await monitor("DM")
+    jira.issues["DM"] = [issue("DM-1", "Story", customfield_10016=3)]
+    await sync(migrated_client, admin)
+    with connect(empty_database) as database:
+        database.execute("UPDATE jira_tickets SET status = 'generated'")
+    jira.issues["DM"] = [
+        issue(
+            "DM-1",
+            "Story",
+            customfield_10016=5,
+            issuetype={"name": "Bug"},
+            components=[{"name": "Login"}],
+        )
+    ]
+
+    assert (await sync(migrated_client, admin))["synced"] == 1
+    assert (await sync(migrated_client, admin))["synced"] == 0
+
+    ticket = (await tickets(migrated_client, admin))["DM-1"]
+    assert (ticket["storyPoints"], ticket["issueType"], ticket["module"], ticket["status"]) == (
+        5,
+        "Bug",
+        "Login",
+        "generated",
+    )
+
+
 async def test_an_edit_in_reqforce_survives_a_sync(
     migrated_client: AsyncClient, admin: Headers, monitor: Any, jira: FakeJira
 ) -> None:
@@ -331,6 +368,30 @@ async def test_polling_downloads_tickets_once_per_interval(
 
     jql = jira.searches[1]["jql"]
     assert re.fullmatch(r'project = "DM" AND updated >= "-1[789]m" ORDER BY updated DESC', jql)
+
+
+async def test_a_poll_does_not_start_while_another_runs(
+    monitor: Any, jira: FakeJira, poll: Any, empty_database: str
+) -> None:
+    await monitor("DM")
+    jira.issues["DM"] = [issue("DM-1", "Story")]
+
+    def next_tick_after_the_interval() -> None:
+        jira.during_search = lambda: None
+        with connect(empty_database) as database:
+            database.execute(
+                "UPDATE app_configs SET value = jsonb_set(value, '{lastRunAt}',"
+                " to_jsonb(now() - interval '1 hour')) WHERE key = 'jira_polling_state'"
+            )
+        worker = threading.Thread(target=tasks.poll_jira_projects)
+        worker.start()
+        worker.join()
+
+    jira.during_search = next_tick_after_the_interval
+
+    await poll()
+
+    assert len(jira.searches) == 1
 
 
 async def test_admin_changes_the_polling_frequency(
