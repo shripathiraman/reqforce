@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audit.models import AuditActionType, AuditEntityType
+from src.audit.tracking import record
 from src.exceptions import BadRequestError
 from src.pipeline.jira.models import JiraProject, JiraTicket
 from src.schemas import paginate
@@ -76,7 +79,18 @@ async def update_test_case(
     for field in changes.model_fields_set - {"steps"}:
         setattr(test_case, field, getattr(changes, field))
     if "steps" in changes.model_fields_set:
+        before = await _step_snapshot(db, test_case.id)
         await _replace_steps(db, test_case.id, changes.steps)
+        after = await _step_snapshot(db, test_case.id)
+        if after != before:
+            record(
+                db,
+                AuditActionType.EDIT,
+                AuditEntityType.TEST_CASE,
+                str(test_case.id),
+                before={"steps": before},
+                after={"steps": after},
+            )
     await db.commit()
     await db.refresh(test_case)
     return await with_steps(db, test_case)
@@ -85,6 +99,14 @@ async def update_test_case(
 async def _replace_steps(db: AsyncSession, test_case_id: UUID, steps: list[StepInput]) -> None:
     await db.execute(delete(TestStep).where(TestStep.test_case_id == test_case_id))
     db.add_all(TestStep(test_case_id=test_case_id, **step.model_dump()) for step in steps)
+    await db.flush()
+
+
+async def _step_snapshot(db: AsyncSession, test_case_id: UUID) -> list[dict[str, Any]]:
+    steps = await db.scalars(
+        select(TestStep).where(TestStep.test_case_id == test_case_id).order_by(TestStep.step_number)
+    )
+    return [StepInput.model_validate(step).model_dump(by_alias=True) for step in steps]
 
 
 def _require_pending(test_case: TestCase, action: str) -> None:

@@ -8,7 +8,7 @@ const todayStr = format(new Date(), 'yyyy-MM-dd');
 const config: CategoryPageConfig = {
   entityType: 'configuration',
   title: 'Configuration Audit',
-  description: 'Monitor all system configuration changes, setting updates, and integration events.',
+  description: 'Monitor all system changes to settings, Jira projects and their members.',
   pageIcon: Settings2,
   statCards: [
     {
@@ -28,12 +28,12 @@ const config: CategoryPageConfig = {
       filterOnClick: { startDate: todayStr, endDate: todayStr, page: 1 },
     },
     {
-      label: 'Integration Events Today',
+      label: 'Config Changes Today',
       icon: Link2,
       color: 'text-lime-600 dark:text-lime-400',
       bg: 'bg-lime-500/10',
       valueKey: 'configChangesToday',
-      filterOnClick: { actionType: 'integration_connected', startDate: todayStr, endDate: todayStr, page: 1 },
+      filterOnClick: { actionType: 'config_change', startDate: todayStr, endDate: todayStr, page: 1 },
     },
     {
       label: 'Unique Admins',
@@ -44,6 +44,7 @@ const config: CategoryPageConfig = {
       filterOnClick: { startDate: todayStr, endDate: todayStr, page: 1 },
     },
   ],
+  allowedActionTypes: [{ value: 'config_change', label: 'Config Change' }],
   emptyStateMessage: 'No configuration events found',
 };
 

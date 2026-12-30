@@ -9,6 +9,8 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audit.models import AuditActionType
+from src.audit.tracking import name_action
 from src.celery_app import celery_app
 from src.exceptions import BadRequestError
 from src.identity.security import CurrentUser
@@ -121,6 +123,7 @@ async def regenerate(
     ticket = await locked_ticket(db, test_case.ticket_id, visible)
     if await open_job(db, ticket.id):
         raise BadRequestError(f"Test cases of {ticket.jira_key} are being generated already")
+    name_action(db, AuditActionType.REGENERATE)
     lifecycle.queue_generation(ticket)
     await ensure_job(db, ticket, user.user_id, JobOptions(replaces=test_case.id))
     await db.commit()

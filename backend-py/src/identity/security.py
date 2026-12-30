@@ -2,15 +2,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 import bcrypt
 import jwt
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audit.tracking import Actor, track
 from src.config import settings
 from src.database import get_db, set_tenant_context
 from src.exceptions import ForbiddenError, UnauthorizedError
@@ -60,8 +61,9 @@ def decode_jwt_token(token: str) -> dict[str, Any]:
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: AsyncSession = Depends(get_db),
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CurrentUser:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise UnauthorizedError("Missing or invalid authorization header")
@@ -75,19 +77,25 @@ async def get_current_user(
     # Enforce PostgreSQL RLS for this authenticated user's tenant
     await set_tenant_context(db, tenant_id)
 
-    return CurrentUser(
+    user = CurrentUser(
         sub=str(sub),
         email=str(payload.get("email", "")),
         name=str(payload.get("name", "")),
         role=str(payload.get("role", "viewer")),
         tenant_id=str(tenant_id),
     )
+    ip_address = request.client.host if request.client else None
+    actor = Actor(
+        user.user_id, user.name, user.role, ip_address, request.headers.get("user-agent")
+    )
+    track(db, actor)
+    return user
 
 
 def require_roles(*allowed_roles: str):
     """Dependency factory mirroring NestJS @Roles(...) + RolesGuard."""
 
-    async def _check_role(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    async def _check_role(user: Annotated[CurrentUser, Depends(get_current_user)]) -> CurrentUser:
         if user.role not in allowed_roles:
             raise ForbiddenError("Insufficient permissions")
         return user

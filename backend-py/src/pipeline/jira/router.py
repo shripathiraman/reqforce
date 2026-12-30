@@ -12,6 +12,8 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audit.models import AuditActionType, AuditEntityType
+from src.audit.tracking import pause, record
 from src.dependencies import Db, Lead, Tester, User
 from src.exceptions import AppException, BadRequestError, ConflictError, NotFoundError
 from src.identity.security import CurrentUser, require_roles
@@ -334,11 +336,20 @@ async def add_project_member(
     proj: Annotated[JiraProject, Depends(visible_project)],
     db: Db,
 ) -> dict[str, Any]:
-    await db.execute(
+    added = await db.scalar(
         insert(ProjectMember)
         .values(project_key=proj.project_key, user_id=dto.userId, added_by=user.user_id)
         .on_conflict_do_nothing()
+        .returning(ProjectMember.id)
     )
+    if added:
+        record(
+            db,
+            AuditActionType.CONFIG_CHANGE,
+            AuditEntityType.CONFIGURATION,
+            f"jira_project:{proj.project_key}",
+            after={"project_key": proj.project_key, "user_id": dto.userId},
+        )
     await db.commit()
     member = (
         await db.execute(
@@ -538,6 +549,19 @@ async def update_polling(
     return await set_polling_interval(db, dto.intervalMinutes, user)
 
 
+async def _recorded(db: AsyncSession, result: SyncResult) -> SyncResult:
+    """One audit entry for a download, not one for each ticket."""
+    record(
+        db,
+        AuditActionType.EDIT,
+        AuditEntityType.JIRA_TICKET,
+        f"sync:{','.join(result.projects)}"[:255],
+        after={"synced": result.synced, "errors": [error.error for error in result.errors]},
+    )
+    await db.commit()
+    return result
+
+
 @jira_router.post("/projects/sync")
 async def sync_all_projects(
     user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
@@ -549,7 +573,9 @@ async def sync_all_projects(
     )
     if not projects:
         raise BadRequestError("Add a Jira project before you sync")
-    return await sync_and_process(db, jira, projects, user_id=user.user_id)
+    pause(db)
+    result = await sync_and_process(db, jira, projects, user_id=user.user_id)
+    return await _recorded(db, result)
 
 
 @jira_router.post("/projects/{key}/sync")
@@ -559,7 +585,9 @@ async def sync_single_project(
     jira: Annotated[httpx.AsyncClient, Depends(get_jira_client)],
     db: Db,
 ) -> SyncResult:
-    return await sync_and_process(db, jira, [proj], user_id=user.user_id)
+    pause(db)
+    result = await sync_and_process(db, jira, [proj], user_id=user.user_id)
+    return await _recorded(db, result)
 
 
 @jira_router.post("/projects/resync")
@@ -570,7 +598,9 @@ async def resync_selected_tickets(
     jira: Annotated[httpx.AsyncClient, Depends(get_jira_client)],
     db: Db,
 ) -> SyncResult:
-    return await resync_and_process(db, jira, dto.ticket_ids, visible, user.user_id)
+    pause(db)
+    result = await resync_and_process(db, jira, dto.ticket_ids, visible, user.user_id)
+    return await _recorded(db, result)
 
 
 @jira_router.post("/validate-token")

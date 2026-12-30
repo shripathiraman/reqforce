@@ -68,7 +68,7 @@ async def set_polling_interval(
         user_name=user.name,
         user_role=user.role,
         action_type=AuditActionType.CONFIG_CHANGE,
-        entity_type=AuditEntityType.SETTINGS,
+        entity_type=AuditEntityType.CONFIGURATION,
         entity_id=SETTINGS_KEY,
         before_snapshot={"intervalMinutes": before.intervalMinutes},
         after_snapshot={"intervalMinutes": minutes},
