@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { useJiraTickets } from '@/hooks/useJira';
 import { JiraTicketsPage } from '@/pages/workspace/jira-tickets/JiraTicketsPage';
 import { TicketDetailDrawer } from '@/pages/workspace/jira-tickets/TicketDetailDrawer';
+import { AuthProvider } from '@/providers/AuthProvider';
 import { FeatureFlagsProvider } from '@/providers/FeatureFlagsProvider';
 import type { JiraTicket } from '@/types/jira.types';
 import { findWcagViolations } from '../a11y/wcag';
@@ -32,13 +33,16 @@ function openDrawer(changes: Partial<JiraTicket> = {}) {
     <Wrapper>
       <MemoryRouter>
         <Toaster />
-        <TicketDetailDrawer
-          ticket={{ ...ticket, ...changes }}
-          open
-          onClose={() => {}}
-          tickets={[]}
-          onNavigate={() => {}}
-        />
+        <AuthProvider>
+          <TicketDetailDrawer
+            ticket={{ ...ticket, ...changes }}
+            open
+            onClose={() => {}}
+            tickets={[]}
+            onNavigate={() => {}}
+            onQueue={() => {}}
+          />
+        </AuthProvider>
       </MemoryRouter>
     </Wrapper>,
   );
@@ -62,6 +66,16 @@ describe('a ticket that was processed', () => {
     expect(await screen.findByText('DM-1')).toBeInTheDocument();
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
+
+  it.each(['new', 'updated'] as const)(
+    'offers no test generation for a ticket that nobody read yet (%s)',
+    async (status) => {
+      openDrawer({ status, lastError: null });
+
+      expect(await screen.findByText('DM-1')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Generate Test Cases' })).not.toBeInTheDocument();
+    },
+  );
 
   it('shows the message of the API when scoring fails', async () => {
     server.use(
@@ -117,9 +131,11 @@ describe('a ticket that was processed', () => {
     render(
       <Wrapper>
         <MemoryRouter>
-          <FeatureFlagsProvider>
-            <JiraTicketsPage />
-          </FeatureFlagsProvider>
+          <AuthProvider>
+            <FeatureFlagsProvider>
+              <JiraTicketsPage />
+            </FeatureFlagsProvider>
+          </AuthProvider>
         </MemoryRouter>
       </Wrapper>,
     );

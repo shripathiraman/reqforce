@@ -180,15 +180,8 @@ export const endpoints = {
     myTasks: '/hitl/tasks',
     allTasks: '/hitl/tasks/all',
     taskDetail: (id: string) => `/hitl/tasks/${id}`,
+    decide: (id: string) => `/hitl/tasks/${id}/decide`,
     stats: '/hitl/stats',
-  },
-
-  // Requirement Workflow
-  workflow: {
-    start: '/requirements/workflow/start',
-    list: '/requirements/workflow',
-    detail: (id: string) => `/requirements/workflow/${id}`,
-    decide: (hitlReviewId: string) => `/requirements/hitl/${hitlReviewId}/decide`,
   },
 
   // Token Usage

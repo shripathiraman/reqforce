@@ -175,13 +175,6 @@ export const queryKeys = {
     stats: () => [...queryKeys.hitl.all, 'stats'] as const,
   },
 
-  // Workflow
-  workflow: {
-    all: ['workflow'] as const,
-    list: () => [...queryKeys.workflow.all, 'list'] as const,
-    detail: (id: string) => [...queryKeys.workflow.all, 'detail', id] as const,
-  },
-
   // Scoring Templates
   templates: {
     all: ['templates'] as const,

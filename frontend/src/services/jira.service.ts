@@ -179,15 +179,6 @@ export const jiraService = {
     await apiClient.patch(endpoints.jira.ticketUpdate(id), { description });
   },
 
-  reviewTicket: async (
-    id: string,
-    decision: 'approved' | 'rejected',
-    comment?: string,
-  ): Promise<JiraTicket> => {
-    const response = await apiClient.post<JiraTicket>(endpoints.jira.ticketReview(id), { decision, comment });
-    return response.data;
-  },
-
   cancelTicket: async (id: string): Promise<JiraTicket> => {
     const response = await apiClient.post<JiraTicket>(endpoints.jira.ticketCancel(id), {});
     return response.data;

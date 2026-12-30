@@ -20,7 +20,7 @@ export function StatusBadge({ status, className, variant = 'solid' }: StatusBadg
     'ready_for_parsing': { label: 'Ready for Parsing', class: 'bg-cyan-500/10 text-cyan-600 hover:bg-cyan-500/20', outlineClass: 'text-cyan-500 border-cyan-500/50' },
     'parsing': { label: 'Parsing', class: 'bg-violet-500/10 text-violet-600 hover:bg-violet-500/20', outlineClass: 'text-violet-500 border-violet-500/50' },
     'scoring': { label: 'Scoring', class: 'bg-orange-500/10 text-orange-600 hover:bg-orange-500/20', outlineClass: 'text-orange-500 border-orange-500/50' },
-    'review_required': { label: 'Review Required', class: 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20', outlineClass: 'text-amber-500 border-amber-500/50' },
+    'review_required': { label: 'Review Required', class: 'bg-amber-500/10 text-amber-800 dark:text-amber-400 hover:bg-amber-500/20', outlineClass: 'text-amber-500 border-amber-500/50' },
     'ready_for_generation': { label: 'Ready', class: 'bg-lime-500/10 text-lime-600 hover:bg-lime-500/20', outlineClass: 'text-lime-500 border-lime-500/50' },
     'generation_queued': { label: 'Gen Queued', class: 'bg-indigo-500/10 text-indigo-600 hover:bg-indigo-500/20', outlineClass: 'text-indigo-500 border-indigo-500/50' },
     'generating': { label: 'Generating', class: 'bg-purple-500/10 text-purple-600 hover:bg-purple-500/20', outlineClass: 'text-purple-500 border-purple-500/50' },

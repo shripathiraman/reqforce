@@ -20,6 +20,7 @@ from src.pipeline.parser.schemas import ProcessTicketsResponse, TicketError
 from src.pipeline.queue import QueueUnavailableError, send
 from src.pipeline.tasks import process_ticket
 from src.platform.llm.service import LlmService
+from src.workspace.hitl.reviews import end_obsolete_reviews
 
 # A job is long done by then, so the ticket was left behind
 LOST_AFTER = timedelta(hours=1)
@@ -111,6 +112,7 @@ async def process_tickets(
         else:
             restart(ticket)
             started.append(ticket_id)
+    await end_obsolete_reviews(db)
     await db.commit()
     await send(process_ticket, started, user.user_id)
     return ProcessTicketsResponse(processed=len(started), errors=errors)

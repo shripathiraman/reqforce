@@ -25,6 +25,7 @@ from src.pipeline.jira.models import JiraProject, JiraTicket, JiraTicketStatus
 from src.pipeline.jira.schemas import SyncError, SyncResult
 from src.pipeline.lifecycle import assign, restart
 from src.platform.settings.service import get_jira_workspace_credentials
+from src.workspace.hitl.reviews import end_obsolete_reviews
 
 # The IDs that Jira Cloud gives these two fields on most sites
 STORY_POINTS = "customfield_10016"
@@ -197,6 +198,7 @@ async def _save(
             )
         )
         changed += 1
+    await end_obsolete_reviews(db)
     return changed
 
 

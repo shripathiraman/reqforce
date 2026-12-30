@@ -39,6 +39,7 @@ from src.platform.llm.agent import UNTRUSTED_INPUT, Agent, load_prompt, provenan
 from src.platform.llm.errors import LlmNotConfiguredError, LlmUnavailableError
 from src.platform.llm.service import LlmCall, LlmResult, LlmService
 from src.platform.token_usage.models import TokenUsageActionType, TokenUsageRelatedEntityType
+from src.workspace.hitl.reviews import end_obsolete_reviews, open_review
 
 SCORER = Agent(
     id="requirement-scorer",
@@ -263,6 +264,18 @@ def route(ticket: JiraTicket, score: Score) -> bool:
     return moves
 
 
+async def apply(db: AsyncSession, ticket: JiraTicket, score: Score, user_id: UUID) -> bool:
+    """`route`, with what the next step needs. Lock the ticket first, and commit afterwards."""
+    moved = route(ticket, score)
+    if ticket.status == JiraTicketStatus.GENERATION_QUEUED:
+        await ensure_job(db, ticket, user_id)
+    if moved:
+        await end_obsolete_reviews(db)
+        if ticket.status == JiraTicketStatus.REVIEW_REQUIRED:
+            await open_review(db, ticket, user_id)
+    return moved
+
+
 async def score_ticket(
     db: AsyncSession, llm: LlmService, ticket: JiraTicket, user: CurrentUser
 ) -> ScoreResponse:
@@ -274,10 +287,8 @@ async def score_ticket(
         rules = _apply_rules(ticket, description_text(ticket.description), config)
         score = Score(rules, ticket.status)
     await db.refresh(ticket, with_for_update=True)
-    route(ticket, score)
+    await apply(db, ticket, score, user.user_id)
     queued = ticket.status == JiraTicketStatus.GENERATION_QUEUED
-    if queued:
-        await ensure_job(db, ticket, user.user_id)
     await db.commit()
     if queued:
         await send_generation([ticket.id], user.user_id)

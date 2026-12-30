@@ -31,7 +31,6 @@ from src.pipeline.jira.dependencies import (
 from src.pipeline.jira.models import (
     JiraProject,
     JiraTicket,
-    JiraTicketStatus,
     JiraWebhook,
     ProjectMember,
 )
@@ -43,7 +42,6 @@ from src.pipeline.jira.schemas import (
     PollingResponse,
     PromptPreviewRequest,
     PromptPreviewResponse,
-    ReviewTicketRequest,
     SyncResult,
     TicketDetailResponse,
     TicketFilters,
@@ -55,6 +53,9 @@ from src.pipeline.jira.sync import require_jira_credentials
 from src.pipeline.queue import send
 from src.pipeline.tasks import process_ticket
 from src.platform.llm.dependencies import Llm
+from src.workspace.hitl.decisions import decide
+from src.workspace.hitl.reviews import end_obsolete_reviews
+from src.workspace.hitl.schemas import DecisionRequest
 
 EXCLUDED_FIELD_IDS = {
     "attachment", "watches", "votes", "comment", "worklog", "subtasks",
@@ -157,8 +158,6 @@ async def update_ticket(
         ticket.module = data["module"]
     if "acceptanceCriteria" in data:
         ticket.acceptance_criteria = data["acceptanceCriteria"]
-    if "status" in data:
-        ticket.status = JiraTicketStatus(data["status"])
     await db.commit()
     await db.refresh(ticket)
     return await tickets.ticket_detail(db, ticket)
@@ -179,16 +178,15 @@ async def _generate(db: AsyncSession, ticket: JiraTicket, user: User) -> TicketD
 
 @jira_router.post("/tickets/{ticket_id}/review")
 async def review_ticket(
-    dto: ReviewTicketRequest,
+    dto: DecisionRequest,
     user: Lead,
     ticket: Annotated[JiraTicket, Depends(visible_ticket)],
     db: Db,
 ) -> TicketDetailResponse:
     """An approved ticket goes on to the generation of its test cases."""
-    lifecycle.review(ticket, approved=dto.decision == "approved")
-    if dto.decision == "rejected":
-        return await _saved(db, ticket)
-    return await _generate(db, ticket, user)
+    await decide(db, ticket, user, dto)
+    await db.refresh(ticket)
+    return await tickets.ticket_detail(db, ticket)
 
 
 @jira_router.post("/tickets/{ticket_id}/cancel")
@@ -197,6 +195,7 @@ async def cancel_ticket(
 ) -> TicketDetailResponse:
     lifecycle.cancel(ticket)
     await close_job(db, ticket.id)
+    await end_obsolete_reviews(db)
     return await _saved(db, ticket)
 
 

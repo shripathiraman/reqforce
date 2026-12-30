@@ -41,6 +41,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/query-keys.config';
 import { cn } from '@/utils/cn';
+import { TicketReviewPanel } from '@/components/jira/TicketReviewPanel';
 import { RequirementTab } from '@/components/jira/RequirementTab';
 
 interface TicketDetailDrawerProps {
@@ -71,7 +72,7 @@ function useActionState(initialState: ActionState = 'idle') {
 
 function SectionHeading({ children }: { children: React.ReactNode }) {
   return (
-    <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">
+    <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
       {children}
     </h3>
   );
@@ -304,9 +305,7 @@ export function TicketDetailDrawer({
     }
   }, [isQueuing, generateState, setGenerateState]);
 
-  const canQueue = ticket
-    ? ticket.status === 'ready_for_generation' || ticket.status === 'updated' || ticket.status === 'new'
-    : false;
+  const canQueue = ticket?.status === 'ready_for_generation';
 
   const comments = ticket?.rawContent?.fields?.comment?.comments as
     | Array<{ author?: { displayName?: string }; created?: string; body?: string }>
@@ -445,6 +444,8 @@ export function TicketDetailDrawer({
 
             {/* ── Scrollable Body ── */}
             <TabsContent value="details" className="flex-1 overflow-y-auto px-5 py-5 space-y-6 mt-0">
+              {ticket.status === 'review_required' && <TicketReviewPanel ticket={ticket} />}
+
               {/* Status & Classification */}
               <div>
                 <SectionHeading>Status &amp; Classification</SectionHeading>
