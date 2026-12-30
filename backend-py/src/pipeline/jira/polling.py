@@ -92,7 +92,7 @@ async def poll_if_due(db: AsyncSession, jira: httpx.AsyncClient) -> int:
     )
     if not projects:
         return 0
-    # Saved first, so that a poll that takes longer than a minute is not started twice
+    # Saved first, so that a poll that crashes is not repeated every minute
     state = {"lastRunAt": now.isoformat(), "errors": []}
     await _write(db, STATE_KEY, state)
     await db.commit()
