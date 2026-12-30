@@ -208,6 +208,18 @@ def run_jobs(
     return run
 
 
+@pytest.fixture
+def stop_queue(monkeypatch: pytest.MonkeyPatch) -> Callable[[], None]:
+    def run() -> None:
+        # Nothing listens on this port
+        monkeypatch.setattr(celery_app.conf, "broker_url", "redis://127.0.0.1:1/0")
+        monkeypatch.setattr(celery_app.conf, "task_publish_retry", False)
+        monkeypatch.setattr(celery_app.amqp, "_producer_pool", None)
+        monkeypatch.setattr(celery_app, "_pool", None)
+
+    return run
+
+
 def sent_jobs() -> list[tuple[str, list[Any]]]:
     """Take all jobs out of the queues."""
     jobs = []

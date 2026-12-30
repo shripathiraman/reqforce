@@ -60,6 +60,8 @@ class Settings(BaseSettings):
 
     # Jira
     jira_base_url: str = ""
+    # The public address of this API, which Jira calls for webhooks
+    app_base_url: str = "http://localhost:3000"
 
     # Evaluation (consolidated eval-service)
     deepeval_enabled: bool = False

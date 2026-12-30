@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient, Response
-from src.celery_app import celery_app
 from src.pipeline import tasks
 from src.pipeline.tasks import process_ticket
 from tests.conftest import SignIn, sent_jobs
@@ -591,14 +590,10 @@ async def test_a_queue_that_is_down_is_reported(
     jira_admin: Headers,
     download: Any,
     ticket: Any,
-    monkeypatch: pytest.MonkeyPatch,
+    stop_queue: Callable[[], None],
 ) -> None:
     await download()
-    # Nothing listens on this port
-    monkeypatch.setattr(celery_app.conf, "broker_url", "redis://127.0.0.1:1/0")
-    monkeypatch.setattr(celery_app.conf, "task_publish_retry", False)
-    monkeypatch.setattr(celery_app.amqp, "_producer_pool", None)
-    monkeypatch.setattr(celery_app, "_pool", None)
+    stop_queue()
 
     processed = await migrated_client.post(
         f"{API}/projects/process",

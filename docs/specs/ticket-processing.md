@@ -101,7 +101,3 @@ Each result is stored with its Jira key and version, the rules and prompt used, 
 - NestJS scored the description as raw JSON when it came from Jira. Here the rules see its text.
 - NestJS kept the failed step's error only for the last try, and could process one ticket twice at the same time.
 - NestJS compared the rule score of a dry run with the final score, which includes the AI adjustment. The page and the API also used different field names, so the test button never worked.
-
-## Not included
-
-- Jira webhooks. They follow in the next pull request.

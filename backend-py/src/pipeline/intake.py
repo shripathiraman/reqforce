@@ -14,7 +14,7 @@ from src.identity.security import CurrentUser
 from src.pipeline.generator.jobs import ensure_job, send_generation
 from src.pipeline.jira.models import JiraProject, JiraTicket, JiraTicketStatus
 from src.pipeline.jira.schemas import SyncError, SyncResult
-from src.pipeline.jira.sync import resync_tickets, sync_projects
+from src.pipeline.jira.sync import resync_tickets, sync_projects, sync_ticket
 from src.pipeline.lifecycle import restart
 from src.pipeline.parser.schemas import ProcessTicketsResponse, TicketError
 from src.pipeline.queue import QueueUnavailableError, send
@@ -86,6 +86,17 @@ async def resync_and_process(
     """The same for tickets that a person chose."""
     result, projects = await resync_tickets(db, jira, ticket_ids, visible, user_id)
     await _start_waiting(db, projects, user_id, result)
+    return result
+
+
+async def sync_and_process_ticket(
+    db: AsyncSession, jira: httpx.AsyncClient, project: JiraProject, key: str
+) -> SyncResult:
+    """The same for a ticket that Jira said has changed."""
+    synced = await sync_ticket(db, jira, project, key)
+    result = SyncResult(synced=synced, projects=[project.project_key], errors=[])
+    if synced:
+        await _start_waiting(db, [project], None, result)
     return result
 
 

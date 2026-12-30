@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -31,7 +30,6 @@ from src.pipeline.jira.dependencies import (
 from src.pipeline.jira.models import (
     JiraProject,
     JiraTicket,
-    JiraWebhook,
     ProjectMember,
 )
 from src.pipeline.jira.polling import get_polling, set_polling_interval
@@ -102,21 +100,6 @@ def _ser_project(p: JiraProject, ticket_count: int | None = None) -> dict[str, A
         "lastSyncedAt": p.last_synced_at.isoformat() if p.last_synced_at else None,
         "createdAt": p.created_at.isoformat() if p.created_at else None,
         "updatedAt": p.updated_at.isoformat() if p.updated_at else None,
-    }
-
-
-def _ser_webhook(w: JiraWebhook) -> dict[str, Any]:
-    return {
-        "id": str(w.id),
-        "name": w.name,
-        "jiraWebhookId": w.jira_webhook_id,
-        "callbackUrl": w.callback_url,
-        "events": w.events,
-        "projectKey": w.project_key,
-        "active": bool(w.active),
-        "triggerCount": w.trigger_count,
-        "lastTriggeredAt": w.last_triggered_at.isoformat() if w.last_triggered_at else None,
-        "createdAt": w.created_at.isoformat() if w.created_at else None,
     }
 
 
@@ -597,90 +580,3 @@ async def validate_jira_token(
 ) -> dict[str, Any]:
     token = str(dto.model_dump().get("token", "")).strip()
     return {"valid": bool(token), "message": "Token format checked" if token else "Empty token"}
-
-
-# ── Webhooks ─────────────────────────────────────────────────────────
-@jira_router.get("/webhooks")
-async def list_webhooks(
-    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
-    db: Db,
-) -> list[dict[str, Any]]:
-    rows = (
-        (await db.execute(select(JiraWebhook).order_by(JiraWebhook.created_at.desc())))
-        .scalars()
-        .all()
-    )
-    return [_ser_webhook(w) for w in rows]
-
-
-@jira_router.post("/webhooks", status_code=status.HTTP_201_CREATED)
-async def create_webhook(
-    dto: GenericPayload,
-    user: Annotated[CurrentUser, Depends(require_roles("admin"))],
-    db: Db,
-) -> dict[str, Any]:
-    d = dto.model_dump()
-    wh = JiraWebhook(
-        name=str(d["name"]),
-        callback_url=str(d["callbackUrl"]),
-        events=str(d.get("events", "jira:issue_created,jira:issue_updated")),
-        secret=str(d.get("secret", "")),
-        project_key=d.get("projectKey"),
-        active=bool(d.get("active", True)),
-        created_by=user.user_id,
-    )
-    db.add(wh)
-    await db.commit()
-    await db.refresh(wh)
-    return _ser_webhook(wh)
-
-
-@jira_router.patch("/webhooks/{webhook_id}")
-async def update_webhook(
-    webhook_id: UUID,
-    dto: GenericPayload,
-    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
-    db: Db,
-) -> dict[str, Any]:
-    wh = await db.get(JiraWebhook, webhook_id)
-    if wh is None:
-        raise NotFoundError("Webhook not found")
-    d = dto.model_dump(exclude_unset=True)
-    if "name" in d:
-        wh.name = d["name"]
-    if "active" in d:
-        wh.active = bool(d["active"])
-    if "events" in d:
-        wh.events = str(d["events"])
-    await db.commit()
-    await db.refresh(wh)
-    return _ser_webhook(wh)
-
-
-@jira_router.delete("/webhooks/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_webhook(
-    webhook_id: UUID,
-    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
-    db: Db,
-) -> Response:
-    wh = await db.get(JiraWebhook, webhook_id)
-    if wh is None:
-        raise NotFoundError("Webhook not found")
-    await db.delete(wh)
-    await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@jira_router.post("/webhooks/receive/{webhook_id}")
-async def receive_webhook(
-    webhook_id: UUID,
-    _dto: GenericPayload,
-    db: Db,
-) -> dict[str, Any]:
-    wh = await db.get(JiraWebhook, webhook_id)
-    if wh is None:
-        raise NotFoundError("Webhook not found")
-    wh.trigger_count += 1
-    wh.last_triggered_at = datetime.now(UTC)
-    await db.commit()
-    return {"received": True, "webhookId": str(webhook_id)}

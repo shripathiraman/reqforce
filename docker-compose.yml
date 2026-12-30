@@ -194,6 +194,8 @@ services:
       NODE_ENV: development
       PORT: 3000
       CORS_ORIGIN: http://localhost:5173
+      # The public address of the API, for the callback URL of Jira webhooks
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: reqforge
