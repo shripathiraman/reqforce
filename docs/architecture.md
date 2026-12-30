@@ -61,7 +61,7 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Settings, budgets, templates, project scoring config | Partial | Saved and versioned, but no pipeline step reads them. |
 | Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
 | Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |
-| Jira ticket sync | Stub | Manual sync, polling and webhooks import nothing. |
+| Jira ticket sync | Partial | Sync All and polling download tickets, see the [spec](specs/jira-ticket-sync.md). "Resync selected", "Process selected" and webhooks import nothing. |
 | Parsing | Stub | Copies the ticket's own fields. No LLM. |
 | Scoring | Stub | Three presence checks worth 3 points each. Ignores the project's rules, and does not route the ticket. |
 | Workflow | Stub | Start saves a row at `extract` / `running`, and nothing advances it. |
@@ -74,7 +74,7 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Live updates | Stub | Socket.IO accepts connections, but no feature sends an event. |
 | Langfuse | Partial | Startup setup and `eval_runner` exist. Not tested against a live Langfuse. |
 
-The worker has two tasks, `poll_jira_projects` and `expire_stale_hitl_reviews`. Both return zero without doing anything.
+The worker has two tasks. `poll_jira_projects` downloads tickets from Jira. `expire_stale_hitl_reviews` returns zero without doing anything.
 
 ## Known traps
 

@@ -33,14 +33,18 @@ from src.pipeline.jira.models import (
     JiraWebhook,
     ProjectMember,
 )
+from src.pipeline.jira.polling import get_polling, set_polling_interval
 from src.pipeline.jira.prompt_preview import fetch_sample_issue, jira_field_ids, render_preview
 from src.pipeline.jira.schemas import (
     AddProjectMemberRequest,
     FieldAssignment,
+    PollingResponse,
     PromptPreviewRequest,
     PromptPreviewResponse,
+    SyncResult,
+    UpdatePollingRequest,
 )
-from src.platform.settings.service import get_jira_workspace_credentials
+from src.pipeline.jira.sync import require_jira_credentials, sync_projects
 
 EXCLUDED_FIELD_IDS = {
     "attachment", "watches", "votes", "comment", "worklog", "subtasks",
@@ -64,15 +68,6 @@ STANDARD_FIELDS: list[dict[str, Any]] = [
 
 jira_router = APIRouter(prefix="/jira", tags=["jira"])
 jira_tickets_router = APIRouter(prefix="/jira-tickets", tags=["jira"])
-
-
-async def require_jira_credentials(db: AsyncSession) -> dict[str, str]:
-    creds = await get_jira_workspace_credentials(db)
-    if not creds:
-        raise BadRequestError(
-            "No Jira workspace credentials configured. Set up a service account in Workspace Settings first."
-        )
-    return creds
 
 
 class GenericPayload(BaseModel):
@@ -112,7 +107,7 @@ def _ser_ticket(t: JiraTicket) -> dict[str, Any]:
     }
 
 
-def _ser_project(p: JiraProject) -> dict[str, Any]:
+def _ser_project(p: JiraProject, ticket_count: int | None = None) -> dict[str, Any]:
     return {
         "id": str(p.id),
         "projectKey": p.project_key,
@@ -124,6 +119,8 @@ def _ser_project(p: JiraProject) -> dict[str, Any]:
         "fieldsToExtract": p.fields_to_extract or [],
         "conditions": p.conditions or [],
         "createdBy": str(p.created_by),
+        **({} if ticket_count is None else {"ticketCount": ticket_count}),
+        "lastSyncedAt": p.last_synced_at.isoformat() if p.last_synced_at else None,
         "createdAt": p.created_at.isoformat() if p.created_at else None,
         "updatedAt": p.updated_at.isoformat() if p.updated_at else None,
     }
@@ -144,14 +141,23 @@ def _ser_webhook(w: JiraWebhook) -> dict[str, Any]:
     }
 
 
-async def _ticket_stats(db: AsyncSession, visible: ColumnElement[bool]) -> dict[str, Any]:
+async def _ticket_stats(
+    db: AsyncSession, visible: ColumnElement[bool], visible_projects: ColumnElement[bool]
+) -> dict[str, Any]:
     rows = (
         await db.execute(
             select(JiraTicket.status, func.count()).where(visible).group_by(JiraTicket.status)
         )
     ).all()
     by_status = {(k.value if hasattr(k, "value") else str(k)): int(v) for k, v in rows if k}
-    return {"total": sum(by_status.values()), "byStatus": by_status}
+    last_synced = (
+        await db.execute(select(func.max(JiraProject.last_synced_at)).where(visible_projects))
+    ).scalar_one()
+    return {
+        "total": sum(by_status.values()),
+        "byStatus": by_status,
+        "lastSyncedAt": last_synced.isoformat() if last_synced else None,
+    }
 
 
 # ── Tickets ──────────────────────────────────────────────────────────
@@ -208,17 +214,19 @@ async def list_tickets(
 @jira_router.get("/tickets/stats")
 async def get_tickets_stats(
     visible: TicketFilter,
+    visible_projects: ProjectFilter,
     db: Db,
 ) -> dict[str, Any]:
-    return await _ticket_stats(db, visible)
+    return await _ticket_stats(db, visible, visible_projects)
 
 
 @jira_tickets_router.get("/stats")
 async def get_jira_tickets_stats_alias(
     visible: TicketFilter,
+    visible_projects: ProjectFilter,
     db: Db,
 ) -> dict[str, Any]:
-    return await _ticket_stats(db, visible)
+    return await _ticket_stats(db, visible, visible_projects)
 
 
 @jira_router.get("/tickets/{ticket_id}")
@@ -312,12 +320,16 @@ async def list_projects(
     visible: ProjectFilter,
     db: Db,
 ) -> list[dict[str, Any]]:
-    rows = (
-        (await db.execute(select(JiraProject).where(visible).order_by(JiraProject.created_at.desc())))
-        .scalars()
-        .all()
+    ticket_count = (
+        select(func.count(JiraTicket.id))
+        .where(JiraTicket.project_id == JiraProject.id)
+        .correlate(JiraProject)
+        .scalar_subquery()
     )
-    return [_ser_project(p) for p in rows]
+    rows = await db.execute(
+        select(JiraProject, ticket_count).where(visible).order_by(JiraProject.created_at.desc())
+    )
+    return [_ser_project(row[0], row[1]) for row in rows]
 
 
 @jira_router.post("/projects", status_code=status.HTTP_201_CREATED)
@@ -620,19 +632,45 @@ async def project_prompt_preview(
     return render_preview(proj.project_key, assignments, issue, system_prompt["prompt"])
 
 
+@jira_router.get("/polling")
+async def read_polling(
+    _user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
+) -> PollingResponse:
+    return await get_polling(db)
+
+
+@jira_router.put("/polling")
+async def update_polling(
+    dto: UpdatePollingRequest,
+    user: Annotated[CurrentUser, Depends(require_roles("admin"))],
+    db: Db,
+) -> PollingResponse:
+    return await set_polling_interval(db, dto.intervalMinutes, user)
+
+
 @jira_router.post("/projects/sync")
 async def sync_all_projects(
-    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
-) -> dict[str, Any]:
-    return {"synced": 0, "projects": [], "errors": [], "message": "No live Jira credentials configured"}
+    user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
+    jira: Annotated[httpx.AsyncClient, Depends(get_jira_client)],
+    db: Db,
+) -> SyncResult:
+    projects = (
+        (await db.execute(select(JiraProject).order_by(JiraProject.project_key))).scalars().all()
+    )
+    if not projects:
+        raise BadRequestError("Add a Jira project before you sync")
+    return await sync_projects(db, jira, projects, user_id=user.user_id)
 
 
 @jira_router.post("/projects/{key}/sync")
 async def sync_single_project(
-    key: str,
-    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
-) -> dict[str, Any]:
-    return {"synced": 0, "projects": [key.upper()], "errors": []}
+    user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
+    proj: Annotated[JiraProject, Depends(visible_project)],
+    jira: Annotated[httpx.AsyncClient, Depends(get_jira_client)],
+    db: Db,
+) -> SyncResult:
+    return await sync_projects(db, jira, [proj], user_id=user.user_id)
 
 
 @jira_router.post("/projects/process")

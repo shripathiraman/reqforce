@@ -60,7 +60,6 @@ class Settings(BaseSettings):
 
     # Jira
     jira_base_url: str = ""
-    jira_poll_interval_ms: int = 120000
 
     # Evaluation (consolidated eval-service)
     deepeval_enabled: bool = False

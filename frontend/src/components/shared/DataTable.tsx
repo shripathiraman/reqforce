@@ -245,7 +245,7 @@ export function DataTable<TData>({
                 table.setPageSize(nextSize);
               }}
             >
-              <SelectTrigger className="h-8 w-[70px] text-xs">
+              <SelectTrigger aria-label="Rows per page" className="h-8 w-[70px] text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent side="top">
@@ -262,6 +262,7 @@ export function DataTable<TData>({
             <Button
               variant="outline"
               size="icon"
+              aria-label="Previous page"
               className="h-8 w-8"
               onClick={() => {
                 if (manualPagination) {
@@ -277,6 +278,7 @@ export function DataTable<TData>({
             <Button
               variant="outline"
               size="icon"
+              aria-label="Next page"
               className="h-8 w-8"
               onClick={() => {
                 if (manualPagination) {

@@ -32,6 +32,13 @@ export interface JiraProject {
   lastSyncedAt?: string | null;
 }
 
+export interface JiraPolling {
+  /** 0 is off */
+  intervalMinutes: number;
+  lastRunAt: string | null;
+  errors: { projectKey: string; error: string }[];
+}
+
 export interface ProjectMember {
   userId: string;
   addedAt: string;

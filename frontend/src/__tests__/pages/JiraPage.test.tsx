@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { Toaster } from 'sonner';
 import { JiraPage } from '@/pages/admin/jira/JiraPage';
 import { findWcagViolations } from '../a11y/wcag';
 import { server } from '../mocks/server';
@@ -34,9 +35,12 @@ const preview = {
   emptyFields: [],
 };
 
+const polling = { intervalMinutes: 15, lastRunAt: null, errors: [] };
+
 beforeEach(() => {
   server.use(
     http.get(`${API}/jira/projects`, () => HttpResponse.json([project])),
+    http.get(`${API}/jira/polling`, () => HttpResponse.json(polling)),
     http.get(`${API}/jira/webhooks`, () => HttpResponse.json([])),
     http.get(`${API}/jira/projects/TES/config`, () => HttpResponse.json(config)),
     http.get(`${API}/jira/projects/TES/members`, () => HttpResponse.json([])),
@@ -54,19 +58,84 @@ beforeEach(() => {
   );
 });
 
-async function openDrawer(button: 'RULES' | 'SCORING') {
-  const user = userEvent.setup();
+function renderPage() {
   render(
     <MemoryRouter>
       <JiraPage />
+      <Toaster />
     </MemoryRouter>,
     { wrapper: createWrapper() },
   );
+  return userEvent.setup();
+}
+
+async function openDrawer(button: 'RULES' | 'SCORING') {
+  const user = renderPage();
   await user.click(await screen.findByRole('button', { name: button }));
   return { user, drawer: within(await screen.findByRole('dialog')) };
 }
 
 describe('Jira admin page', () => {
+  it('changes how often Jira is polled', async () => {
+    let saved = polling;
+    server.use(
+      http.get(`${API}/jira/polling`, () => HttpResponse.json(saved)),
+      http.put(`${API}/jira/polling`, async ({ request }) => {
+        saved = { ...polling, ...((await request.json()) as { intervalMinutes: number }) };
+        return HttpResponse.json(saved);
+      }),
+    );
+    const user = renderPage();
+    expect(await screen.findByText('Every 15 minutes')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Edit polling frequency' }));
+    const select = screen.getByRole('combobox', { name: 'Polling frequency' });
+    expect(select).toHaveFocus();
+    await user.selectOptions(select, 'Every 5 minutes');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Every 5 minutes')).toBeInTheDocument();
+    expect(saved.intervalMinutes).toBe(5);
+    expect(screen.getByRole('button', { name: 'Edit polling frequency' })).toHaveFocus();
+  });
+
+  it('shows what failed in the last automatic check', async () => {
+    server.use(
+      http.get(`${API}/jira/polling`, () =>
+        HttpResponse.json({
+          intervalMinutes: 0,
+          lastRunAt: '2026-12-29T10:00:00+00:00',
+          errors: [{ projectKey: 'DM', error: 'Jira refused the ticket search (HTTP 401)' }],
+        }),
+      ),
+    );
+    renderPage();
+
+    expect(await screen.findByText('Off')).toBeInTheDocument();
+    expect(screen.getByText('DM: Jira refused the ticket search (HTTP 401)')).toBeInTheDocument();
+  });
+
+  it('says why a sync was refused', async () => {
+    const message = 'No Jira workspace credentials configured.';
+    server.use(
+      http.post(`${API}/jira/projects/sync`, () => HttpResponse.json({ message }, { status: 400 })),
+    );
+    const user = renderPage();
+
+    await user.click(screen.getByRole('button', { name: 'Sync All' }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+
+  it('has no WCAG 2.2 AA violations, also while adding a project and editing the frequency', async () => {
+    const user = renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Edit polling frequency' }));
+    await user.click(screen.getByRole('button', { name: 'Add Project' }));
+    await screen.findByRole('button', { name: 'Stop monitoring Test Project' });
+
+    expect(await findWcagViolations(document.body)).toEqual([]);
+  });
+
   it('lists every tester that can be added, beyond the first page of users', async () => {
     // The API allows at most 100 users in a page and refuses more.
     const testers = Array.from({ length: 101 }, (_, i) => ({

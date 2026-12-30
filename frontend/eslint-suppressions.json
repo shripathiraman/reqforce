@@ -161,11 +161,6 @@
       "count": 6
     }
   },
-  "src/pages/admin/jira/JiraPage.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "src/pages/admin/jira/JiraWorkspaceSettings.tsx": {
     "jsx-a11y/label-has-associated-control": {
       "count": 3
