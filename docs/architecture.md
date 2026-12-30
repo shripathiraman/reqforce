@@ -61,7 +61,7 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Settings, budgets, templates, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. Scoring reads the templates and the project's scoring config. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. |
 | Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
 | Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |
-| Jira ticket sync | Partial | Sync All, "Re-sync Selected" and polling download tickets, see the [spec](specs/jira-ticket-sync.md). Webhooks import nothing. |
+| Jira ticket sync | Works | Sync All, "Re-sync Selected", polling and webhooks download tickets, see the [spec](specs/jira-ticket-sync.md). Webhooks have no page and were tested with a fake Jira only. |
 | AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Used by parsing, scoring, test generation and the test button on the AI settings page. Not tested against a real provider. |
 | Parsing and scoring | Works | In the worker, with retries and routing, see the [spec](specs/ticket-processing.md). Tested with a fake provider and a fake Jira only. |
 | Human review | Works | A ticket in review gets a reviewer and a deadline. A lead approves, rejects or asks for changes on the ticket or in the Review Queue, see the [spec](specs/requirement-review.md). |
@@ -80,7 +80,7 @@ The worker has five tasks. `poll_jira_projects` downloads tickets from Jira. `pr
 - **`alembic revision --autogenerate` proposes to drop indexes.** The SQLAlchemy models do not declare 30 indexes, 5 unique constraints and 1 check that exist in the database. Remove those lines from a generated migration.
 - **Tenant isolation is not enforced.** The API sets `app.current_tenant_id` on each session, but the database has no row-level security policies, and most queries do not filter by tenant.
 - **Project access covers `/jira`, parsing, scoring and generation only.** Test cases, coverage, dashboard and other endpoints that take a ticket ID do not check project membership. The rule is in `pipeline/jira/dependencies.py`.
-- **Endpoints without login.** `/evaluation/evaluate` and `/evaluation/evaluate/batch` are open. The Jira webhook receiver does not check its secret.
+- **Endpoints without login.** `/evaluation/evaluate` and `/evaluation/evaluate/batch` are open.
 - **`DEEPEVAL_ENABLED=true` is misleading.** With DeepEval installed, results are labelled `deepeval`, but the scores still come from the heuristics.
 - **Event names do not match.** The API would send `notification` on the `/notifications` namespace. The web app listens for `notification:new` on the default one.
 - **Secrets in code.** `docker-compose.yml`, the `jwt_secret` default in `config.py` and the monitoring page's Langfuse login are development values.

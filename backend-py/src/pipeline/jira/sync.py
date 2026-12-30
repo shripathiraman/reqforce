@@ -75,6 +75,17 @@ def project_jql(project: JiraProject, since: datetime | None = None) -> str:
     return f"{jql} ORDER BY updated DESC"
 
 
+def _passes_filters(project: JiraProject, fields: dict[str, Any]) -> bool:
+    """The filters of `project_jql`, for a ticket that was not found by a search."""
+    return all(
+        not allowed or (_name(fields.get(field)) or "").lower() in {str(a).lower() for a in allowed}
+        for field, allowed in (
+            ("issuetype", project.allowed_issue_types),
+            ("status", project.trigger_statuses),
+        )
+    )
+
+
 def _mapped_fields(project: JiraProject) -> dict[str, str]:
     """Jira field ID by the ReqForce column it is mapped to."""
     assignments = [a for a in project.fields_to_extract if isinstance(a, dict)]
@@ -279,3 +290,20 @@ async def resync_tickets(
         await db.commit()
         result.projects.append(project.project_key)
     return result, list(chosen)
+
+
+async def sync_ticket(
+    db: AsyncSession, jira: httpx.AsyncClient, project: JiraProject, key: str
+) -> int:
+    """Download one ticket that Jira said has changed.
+
+    Not a search, because Jira's search index can be behind the change."""
+    credentials = await require_jira_credentials(db)
+    fields = _wanted_fields(project)
+    # Ends the read transaction, so that none stays open while Jira answers
+    await db.commit()
+    sent = await fetch_issues(jira, credentials, [key], fields)
+    issues = [i for i in sent if i["key"] == key and _passes_filters(project, i["fields"])]
+    changed = await _save(db, project, issues, None) if issues else 0
+    await db.commit()
+    return changed

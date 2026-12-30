@@ -37,6 +37,8 @@ class FakeJira:
         self.issues: dict[str, list[dict[str, Any]]] = {}
         self.searches: list[dict[str, Any]] = []
         self.fetches: list[dict[str, Any]] = []
+        # So many bulk fetches fail before one works
+        self.failures = 0
         # New key by old key
         self.moved: dict[str, str] = {}
         self.during_search: Callable[[], Any] = lambda: None
@@ -63,6 +65,8 @@ class FakeJira:
 
     def _fetch(self, body: dict[str, Any]) -> httpx.Response:
         self.fetches.append(body)
+        if len(self.fetches) <= self.failures:
+            return httpx.Response(503, json={})
         wanted = body["issueIdsOrKeys"]
         if len(wanted) > 100:
             return httpx.Response(400, json={"errorMessages": ["At most 100 issues."]})

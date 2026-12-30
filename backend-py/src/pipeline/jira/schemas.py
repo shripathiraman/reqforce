@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 
 from src.pipeline.jira.models import JiraTicketStatus
 from src.schemas import CamelModel, Pagination, UtcDatetime
@@ -60,6 +60,61 @@ class SyncResult(BaseModel):
 
 class ResyncRequest(CamelModel):
     ticket_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
+WebhookEvent = Literal["jira:issue_created", "jira:issue_updated"]
+WebhookEvents = Annotated[list[WebhookEvent], Field(min_length=1)]
+WebhookName = Annotated[str, Field(min_length=1, max_length=255)]
+ProjectKey = Annotated[str, Field(max_length=50), AfterValidator(str.upper)]
+
+
+class CreateWebhookRequest(CamelModel):
+    name: WebhookName
+    events: WebhookEvents = ["jira:issue_created", "jira:issue_updated"]
+    # None listens to every monitored project
+    project_key: ProjectKey | None = None
+
+
+class UpdateWebhookRequest(CamelModel):
+    name: WebhookName | None = None
+    events: WebhookEvents | None = None
+    active: bool | None = None
+    project_key: ProjectKey | None = None
+
+
+class WebhookResponse(CamelModel):
+    id: UUID
+    name: str
+    callback_url: str
+    # The table holds text with commas
+    events: Annotated[list[str], BeforeValidator(lambda v: v.split(",") if isinstance(v, str) else v)]
+    project_key: str | None
+    active: bool
+    trigger_count: int
+    last_triggered_at: UtcDatetime | None
+    created_by: UUID
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+
+
+class NewWebhookResponse(WebhookResponse):
+    secret: str
+
+
+class DeliveredIssue(BaseModel):
+    key: str = Field(pattern=r"^[A-Z][A-Z0-9_]*-[0-9]+$", max_length=50)
+
+
+class Delivery(CamelModel):
+    """The two parts of Jira's request that ReqForce reads."""
+
+    webhook_event: str
+    issue: DeliveredIssue
+
+
+class DeliveryResponse(CamelModel):
+    accepted: bool
+    message: str
 
 
 # 0 is off
