@@ -24,6 +24,7 @@ The API sends one job per ticket to the Celery worker. If the queue cannot be re
 - Two jobs never work on the same ticket at once. A job that arrives twice does nothing the second time.
 - If the ticket changes in Jira, is cancelled, or is restarted while the model answers, the answer is dropped.
 - A failed step is tried 3 times, 30 and 60 seconds apart. Then the ticket becomes `needs_fix` with the reason, and the person is notified.
+- A rate limit of the AI provider is not a failed try. The job tries again every 5 minutes for a day, and the ticket says so.
 - Without an AI key or budget, the ticket waits. It is not marked as failed. The next poll tries again.
 
 ## Ticket lifecycle

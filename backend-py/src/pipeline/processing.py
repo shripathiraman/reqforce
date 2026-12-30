@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import AppException
@@ -18,7 +18,11 @@ from src.pipeline.lifecycle import ROUTABLE
 from src.pipeline.parser import service as parser
 from src.pipeline.requirement_scoring import service as scoring
 from src.pipeline.worker import Worker
-from src.platform.llm.errors import LlmBudgetExceededError, LlmNotConfiguredError
+from src.platform.llm.errors import (
+    LlmBudgetExceededError,
+    LlmNotConfiguredError,
+    LlmUnavailableError,
+)
 from src.platform.llm.service import LlmCall
 from src.platform.notifications.models import Notification, NotificationType
 from src.platform.token_usage.models import TokenUsageActionType, TokenUsageRelatedEntityType
@@ -27,6 +31,7 @@ logger = structlog.get_logger(__name__)
 
 MAX_TRIES = 3
 FIRST_WAIT_SECONDS = 30
+RATE_LIMIT_WAIT_SECONDS = 300
 WAITING_TO_PARSE = {JiraTicketStatus.READY_FOR_PARSING, JiraTicketStatus.PARSING}
 Step = Literal["parse", "score"]
 
@@ -191,6 +196,23 @@ async def _keep_waiting(worker: Worker, ticket_id: UUID, reason: str) -> None:
         await db.commit()
 
 
+async def _wait_for_limit(worker: Worker, ticket_id: UUID, step: Step, reason: str) -> int | None:
+    """A provider's rate limit is not a failed try. The job stays alive and tries again."""
+    async with worker.sessions() as db:
+        ticket = await _locked(db, ticket_id)
+        if step == "parse":
+            alive = ticket.status == JiraTicketStatus.PARSING
+        else:
+            alive = ticket.status in ROUTABLE
+        if not alive:
+            return None
+        ticket.last_error = f"{reason} ReqForce tries again every 5 minutes."
+        # Also when the reason is the same, so that the next sync does not take the job for lost
+        ticket.updated_at = func.now()
+        await db.commit()
+    return RATE_LIMIT_WAIT_SECONDS
+
+
 async def _attempt(
     worker: Worker, ticket_id: UUID, step: Step, actor: Actor, work: Callable[[], Awaitable[bool]]
 ) -> tuple[bool, int | None]:
@@ -200,6 +222,10 @@ async def _attempt(
     except (LlmNotConfiguredError, LlmBudgetExceededError) as error:
         await _keep_waiting(worker, ticket_id, error.message)
         return False, None
+    except LlmUnavailableError as error:
+        if error.rate_limited:
+            return False, await _wait_for_limit(worker, ticket_id, step, error.message)
+        reason = error.message
     except AppException as error:
         reason = error.message
     except Exception:

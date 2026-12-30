@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient, Response
 from src.celery_app import celery_app
+from src.pipeline import tasks
 from src.pipeline.tasks import process_ticket
 from tests.conftest import SignIn, sent_jobs
 from tests.fake_jira import API, FakeJira, Headers, issue
@@ -327,6 +328,47 @@ async def test_a_step_that_keeps_failing_marks_the_ticket_and_tells_the_person(
     [(kind, message)] = notifications(execute)
     assert kind == "parsing_failed"
     assert "Groq refused the API key" in message
+
+
+@pytest.mark.usefixtures("keys")
+async def test_a_rate_limit_does_not_count_as_a_failed_try(
+    download: Any, ticket: Any, provider: Provider, run_jobs: RunJobs, execute: Execute
+) -> None:
+    configure(execute, retryBackoffBaseMs=0)
+    # A try makes 3 requests to each provider. Four limited tries are more than the 3 that may fail.
+    provider.answers = {
+        GROQ: [refusal(429)] * 12 + [parsed(), reviewed()],
+        OPENAI: [refusal(401)] * 4,
+    }
+
+    await download()
+    await run_jobs()
+
+    saved = await ticket()
+    assert (saved["status"], saved["parseRetryCount"]) == ("generation_queued", 0)
+    assert saved["lastError"] is None
+
+
+@pytest.mark.usefixtures("keys")
+async def test_a_ticket_says_that_it_waits_for_the_rate_limit(
+    download: Any,
+    ticket: Any,
+    provider: Provider,
+    run_jobs: RunJobs,
+    execute: Execute,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    configure(execute, retryBackoffBaseMs=0)
+    provider.answers = {GROQ: [refusal(429)] * 3, OPENAI: [refusal(401)]}
+    monkeypatch.setattr(tasks, "MAX_RETRIES", 0)
+
+    await download()
+    await run_jobs()
+
+    saved = await ticket()
+    assert saved["status"] == "parsing"
+    assert "Groq is limiting requests" in saved["lastError"]
+    assert "tries again" in saved["lastError"]
 
 
 @pytest.mark.usefixtures("keys")

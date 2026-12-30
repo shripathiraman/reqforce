@@ -12,6 +12,8 @@ from src.pipeline.worker import Worker, open_worker
 
 BUSY_RETRY_SECONDS = 30
 MAX_BUSY_RETRIES = 10
+# A day of waiting for a rate limit. Failed tries end earlier, because the ticket counts them.
+MAX_RETRIES = 288
 
 # Returns the seconds until the next try, or None when there is nothing left to do
 Job = Callable[[Worker, UUID, UUID, str | None], Awaitable[int | None]]
@@ -26,9 +28,8 @@ async def _alone(job: Job, ticket_id: UUID, user_id: UUID, task: Task) -> int | 
 
 def _run(task: Task, job: Job, ticket_id: str, user_id: str) -> None:
     wait = asyncio.run(_alone(job, UUID(ticket_id), UUID(user_id), task))
-    if wait is not None:
-        # The ticket counts its failed tries, so Celery sets no limit
-        raise task.retry(countdown=wait, max_retries=None)
+    if wait is not None and task.request.retries < MAX_RETRIES:
+        raise task.retry(countdown=wait, max_retries=MAX_RETRIES)
 
 
 @celery_app.task(name="src.pipeline.tasks.process_ticket", bind=True, queue="requirement-parsing")

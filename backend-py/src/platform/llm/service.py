@@ -262,6 +262,7 @@ class LlmService:
 
         reasons: list[str] = []
         answered = True
+        rate_limited = False
         first = True
         for route in routes:
             asked = messages
@@ -308,12 +309,14 @@ class LlmService:
                     if not error.retry:
                         reasons.append(reason)
                         break
-                    if not last:
+                    if last:
+                        rate_limited = rate_limited or error.rate_limited
+                    else:
                         wait = settings.retry_backoff_base_ms / 1000 * 2**attempt
                         await self._sleep(wait * 2 if error.rate_limited else wait)
                 if last:
                     reasons.append(reason)
-        raise LlmUnavailableError(reasons, answered=answered)
+        raise LlmUnavailableError(reasons, answered=answered, rate_limited=rate_limited)
 
     async def _attempt(
         self,
