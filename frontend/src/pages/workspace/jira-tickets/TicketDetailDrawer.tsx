@@ -305,9 +305,7 @@ export function TicketDetailDrawer({
     }
   }, [isQueuing, generateState, setGenerateState]);
 
-  const canQueue = ticket
-    ? ticket.status === 'ready_for_generation' || ticket.status === 'updated' || ticket.status === 'new'
-    : false;
+  const canQueue = ticket?.status === 'ready_for_generation';
 
   const comments = ticket?.rawContent?.fields?.comment?.comments as
     | Array<{ author?: { displayName?: string }; created?: string; body?: string }>

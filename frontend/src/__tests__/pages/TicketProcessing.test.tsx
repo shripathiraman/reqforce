@@ -40,6 +40,7 @@ function openDrawer(changes: Partial<JiraTicket> = {}) {
             onClose={() => {}}
             tickets={[]}
             onNavigate={() => {}}
+            onQueue={() => {}}
           />
         </AuthProvider>
       </MemoryRouter>
@@ -65,6 +66,16 @@ describe('a ticket that was processed', () => {
     expect(await screen.findByText('DM-1')).toBeInTheDocument();
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
+
+  it.each(['new', 'updated'] as const)(
+    'offers no test generation for a ticket that nobody read yet (%s)',
+    async (status) => {
+      openDrawer({ status, lastError: null });
+
+      expect(await screen.findByText('DM-1')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Generate Test Cases' })).not.toBeInTheDocument();
+    },
+  );
 
   it('shows the message of the API when scoring fails', async () => {
     server.use(
