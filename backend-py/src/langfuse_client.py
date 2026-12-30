@@ -127,7 +127,7 @@ first step with 'Assumption:' and say what you assumed.
         "completeness, relevancy, and structural quality."
     ),
     "chatbot_system": (
-        "You are ReqForge Assistant. Help users inspect requirements, test cases, "
+        "You are Qyntra Assistant. Help users inspect requirements, test cases, "
         "coverage, and quality metrics accurately and concisely."
     ),
     "chatbot_intent_system": """\
@@ -171,6 +171,7 @@ PUBLISHED: dict[str, tuple[str, ...]] = {
     ),
     "chatbot_system": (
         "21797661bcb965cce8ab75a7cc361e1a6e33c84dc9f38663f1bc5abd7f917d4a",
+        "c3cf62bb03f38264b4eb78e60bf7602627c6bef29ad47ce66272e6946b581368",
     ),
     "chatbot_intent_system": (
         "f92649fed58e725664ab27acf64150b5af22688c6c79ddd44a3b21f302d5c0f2",
