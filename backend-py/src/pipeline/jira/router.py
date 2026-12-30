@@ -11,11 +11,14 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.dependencies import Db, User
+from src.dependencies import Db, Lead, Tester, User
 from src.exceptions import AppException, BadRequestError, ConflictError, NotFoundError
 from src.identity.security import CurrentUser, require_roles
 from src.langfuse_client import get_system_prompt
+from src.pipeline import lifecycle
+from src.pipeline.intake import sync_and_process
 from src.pipeline.jira import tickets
 from src.pipeline.jira.dependencies import (
     ProjectFilter,
@@ -39,6 +42,7 @@ from src.pipeline.jira.schemas import (
     PollingResponse,
     PromptPreviewRequest,
     PromptPreviewResponse,
+    ReviewTicketRequest,
     SyncResult,
     TicketDetailResponse,
     TicketFilters,
@@ -46,7 +50,10 @@ from src.pipeline.jira.schemas import (
     TicketStatsResponse,
     UpdatePollingRequest,
 )
-from src.pipeline.jira.sync import require_jira_credentials, sync_projects
+from src.pipeline.jira.sync import require_jira_credentials
+from src.pipeline.queue import send
+from src.pipeline.tasks import process_ticket
+from src.platform.llm.dependencies import Llm
 
 EXCLUDED_FIELD_IDS = {
     "attachment", "watches", "votes", "comment", "worklog", "subtasks",
@@ -156,59 +163,49 @@ async def update_ticket(
     return await tickets.ticket_detail(db, ticket)
 
 
-@jira_router.post("/tickets/{ticket_id}/review")
-async def review_ticket(
-    dto: GenericPayload,
-    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
-    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
-    db: Db,
-) -> TicketDetailResponse:
-    decision = (dto.model_dump().get("decision") or "approved").lower()
-    ticket.status = (
-        JiraTicketStatus.READY_FOR_GENERATION
-        if decision == "approved"
-        else JiraTicketStatus.REJECTED
-    )
+async def _saved(db: AsyncSession, ticket: JiraTicket) -> TicketDetailResponse:
     await db.commit()
     await db.refresh(ticket)
     return await tickets.ticket_detail(db, ticket)
+
+
+@jira_router.post("/tickets/{ticket_id}/review")
+async def review_ticket(
+    dto: ReviewTicketRequest,
+    _user: Lead,
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
+    db: Db,
+) -> TicketDetailResponse:
+    lifecycle.review(ticket, approved=dto.decision == "approved")
+    return await _saved(db, ticket)
 
 
 @jira_router.post("/tickets/{ticket_id}/cancel")
 async def cancel_ticket(
-    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
-    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
-    db: Db,
+    _user: Tester, ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
 ) -> TicketDetailResponse:
-    ticket.status = JiraTicketStatus.CANCELLED
-    await db.commit()
-    await db.refresh(ticket)
-    return await tickets.ticket_detail(db, ticket)
+    lifecycle.cancel(ticket)
+    return await _saved(db, ticket)
 
 
 @jira_router.post("/tickets/{ticket_id}/reprocess")
 async def reprocess_ticket(
-    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
-    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
-    db: Db,
+    user: Tester, ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db, llm: Llm
 ) -> TicketDetailResponse:
-    ticket.status = JiraTicketStatus.READY_FOR_PARSING
-    ticket.last_error = None
-    await db.commit()
-    await db.refresh(ticket)
-    return await tickets.ticket_detail(db, ticket)
+    """Clears the results and sends the ticket to the worker."""
+    await llm.require_key(user.user_id)
+    lifecycle.reprocess(ticket)
+    saved = await _saved(db, ticket)
+    await send(process_ticket, [ticket.id], user.user_id)
+    return saved
 
 
 @jira_router.post("/tickets/{ticket_id}/requeue")
 async def requeue_ticket(
-    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead", "qa_tester"))],
-    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
-    db: Db,
+    _user: Tester, ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
 ) -> TicketDetailResponse:
-    ticket.status = JiraTicketStatus.GENERATION_QUEUED
-    await db.commit()
-    await db.refresh(ticket)
-    return await tickets.ticket_detail(db, ticket)
+    lifecycle.requeue(ticket)
+    return await _saved(db, ticket)
 
 
 # ── Projects & Sync ──────────────────────────────────────────────────
@@ -557,7 +554,7 @@ async def sync_all_projects(
     )
     if not projects:
         raise BadRequestError("Add a Jira project before you sync")
-    return await sync_projects(db, jira, projects, user_id=user.user_id)
+    return await sync_and_process(db, jira, projects, user_id=user.user_id)
 
 
 @jira_router.post("/projects/{key}/sync")
@@ -567,14 +564,7 @@ async def sync_single_project(
     jira: Annotated[httpx.AsyncClient, Depends(get_jira_client)],
     db: Db,
 ) -> SyncResult:
-    return await sync_projects(db, jira, [proj], user_id=user.user_id)
-
-
-@jira_router.post("/projects/process")
-async def process_synced_tickets(
-    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
-) -> dict[str, Any]:
-    return {"processed": 0, "message": "Queued for processing"}
+    return await sync_and_process(db, jira, [proj], user_id=user.user_id)
 
 
 @jira_router.post("/projects/resync")

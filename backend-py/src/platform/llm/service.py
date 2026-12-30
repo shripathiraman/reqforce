@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.identity.users.models import User
 from src.platform.llm import budget
-from src.platform.llm.catalog import PROVIDERS, cost_of
+from src.platform.llm.catalog import PROVIDERS, cost_of, current_model
 from src.platform.llm.client import Limits, Messages, ProviderError, Reply, Route, ask
 from src.platform.llm.errors import (
     LlmBudgetExceededError,
@@ -72,6 +72,9 @@ class LlmCall:
     action: TokenUsageActionType
     entity_type: TokenUsageRelatedEntityType | None = None
     entity_id: UUID | None = None
+    # In place of the workflow's settings. The model is one of the primary provider.
+    model: str | None = None
+    max_tokens: int | None = None
 
 
 @dataclass(frozen=True)
@@ -146,6 +149,14 @@ class LlmService:
 
         return await self._run(call, self._messages(rules, prompt), parse, json_mode=True)
 
+    async def require_key(self, user_id: UUID) -> None:
+        """Raise if no AI call can work, so that a person hears it before a job starts."""
+        call = LlmCall(user_id, "", "requirementParsing", TokenUsageActionType.PARSING)
+        async with self._sessions() as db:
+            routes = await self._routes(db, await load_llm_settings(db), call)
+        if not any(route.api_key and route.provider in PROVIDERS for route in routes.values()):
+            raise LlmNotConfiguredError
+
     async def test_workflow(
         self, user_id: UUID, role: str, workflow: Workflow
     ) -> WorkflowTestResult:
@@ -195,8 +206,10 @@ class LlmService:
         return tuning
 
     @staticmethod
-    def _limits(tuning: WorkflowTuning) -> Limits:
-        return Limits(tuning.temperature, tuning.max_tokens, tuning.timeout_ms / 1000)
+    def _limits(tuning: WorkflowTuning, max_tokens: int | None = None) -> Limits:
+        return Limits(
+            tuning.temperature, max_tokens or tuning.max_tokens, tuning.timeout_ms / 1000
+        )
 
     async def _routes(
         self, db: AsyncSession, settings: LlmSettings, call: LlmCall
@@ -208,7 +221,11 @@ class LlmService:
             "primary": user.primary_llm_api_key if user else None,
             "fallback": user.fallback_llm_api_key if user else None,
         }
-        own_model = {"primary": tuning.primary_model, "fallback": tuning.fallback_model}
+        chosen = call.model and current_model(settings.primary.provider, call.model)
+        own_model = {
+            "primary": chosen or tuning.primary_model,
+            "fallback": tuning.fallback_model,
+        }
         routes: dict[str, Route] = {}
         for slot in SLOTS:
             provider: ProviderSettings = getattr(settings, slot)
@@ -239,15 +256,34 @@ class LlmService:
             if not routes:
                 raise LlmNotConfiguredError
             tuning = self._tuning(settings, call.workflow)
-            limits = self._limits(tuning)
+            limits = self._limits(tuning, call.max_tokens)
             estimate = _estimate(routes[0], messages, limits.max_tokens)
             routes = await budget.allowed_routes(db, routes, call.user_id, call.role, estimate)
 
         reasons: list[str] = []
+        answered = True
+        rate_limited = False
+        first = True
         for route in routes:
             asked = messages
             for attempt in range(tuning.retry_count + 1):
                 last = attempt == tuning.retry_count
+                if not first:
+                    # The attempts before this one can have used up the budget
+                    estimate = _estimate(route, asked, limits.max_tokens)
+                    try:
+                        async with self._sessions() as db:
+                            await budget.allowed_routes(
+                                db, [route], call.user_id, call.role, estimate
+                            )
+                    except LlmBudgetExceededError as error:
+                        # Groq can still be allowed when another provider is not
+                        if route is routes[-1]:
+                            raise
+                        reasons.append(error.message.rstrip("."))
+                        answered = False
+                        break
+                first = False
                 try:
                     result = await self._attempt(
                         call, route, asked, limits, settings, json_mode=json_mode
@@ -269,15 +305,18 @@ class LlmService:
                     reason = f"{route.label} did not answer in the expected format"
                 except ProviderError as error:
                     reason = error.reason
+                    answered = False
                     if not error.retry:
                         reasons.append(reason)
                         break
-                    if not last:
+                    if last:
+                        rate_limited = rate_limited or error.rate_limited
+                    else:
                         wait = settings.retry_backoff_base_ms / 1000 * 2**attempt
                         await self._sleep(wait * 2 if error.rate_limited else wait)
                 if last:
                     reasons.append(reason)
-        raise LlmUnavailableError(reasons)
+        raise LlmUnavailableError(reasons, answered=answered, rate_limited=rate_limited)
 
     async def _attempt(
         self,

@@ -19,6 +19,7 @@ import {
   Loader2,
   FileText,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   Sheet,
@@ -392,6 +393,17 @@ export function TicketDetailDrawer({
                   <StatusBadge status={ticket.status} />
                 </div>
               </div>
+
+              {ticket.lastError && (
+                <div
+                  role="note"
+                  aria-label="Why processing stopped"
+                  className="mx-5 mb-3 flex items-start gap-2 rounded-md border bg-muted px-3 py-2 text-sm text-foreground"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <p>{ticket.lastError}</p>
+                </div>
+              )}
 
               {/* Row 3: Tabs */}
               <TabsList className="mx-5 mb-0 h-auto gap-4 rounded-none border-b-0 bg-transparent p-0">

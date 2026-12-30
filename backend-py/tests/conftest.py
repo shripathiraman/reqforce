@@ -1,20 +1,31 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import subprocess
 import sys
-from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import psycopg
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, MockTransport
 from psycopg import sql
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from src.celery_app import celery_app
 from src.config import settings
 from src.database import get_db
 from src.main import app
+from src.pipeline import worker
+from src.pipeline.jira.dependencies import get_jira_client
+from tests.fake_jira import API, FakeJira, Headers
+from tests.fake_llm import Execute, Provider
+
+# A queue in memory, so that the tests need no Redis
+celery_app.conf.update(broker_url="memory://")
 
 BACKEND = Path(__file__).parent.parent
 
@@ -93,6 +104,21 @@ async def migrated_client(
     await engine.dispose()
 
 
+@pytest.fixture
+def execute(empty_database: str) -> Execute:
+    def run(query: str, *values: object) -> list[tuple[Any, ...]]:
+        with connect(empty_database) as connection:
+            cursor = connection.execute(query, values)  # type: ignore[arg-type]
+            return cursor.fetchall() if cursor.description else []
+
+    return run
+
+
+@pytest.fixture
+def provider() -> Provider:
+    return Provider()
+
+
 SignIn = Callable[[str, str], Awaitable[dict[str, str]]]
 
 
@@ -111,3 +137,83 @@ def sign_in(migrated_client: AsyncClient, empty_database: str) -> SignIn:
         return {"Authorization": f"Bearer {session.json()['accessToken']}"}
 
     return run
+
+
+@pytest.fixture
+def jira() -> Iterator[FakeJira]:
+    fake = FakeJira()
+
+    async def client() -> AsyncGenerator[AsyncClient, None]:
+        async with fake.client() as connection:
+            yield connection
+
+    app.dependency_overrides[get_jira_client] = client
+    yield fake
+    del app.dependency_overrides[get_jira_client]
+
+
+@pytest.fixture
+async def jira_admin(migrated_client: AsyncClient, sign_in: SignIn) -> Headers:
+    headers = await sign_in("ada", "admin")
+    await migrated_client.patch(
+        "/api/v1/settings/jira",
+        headers=headers,
+        json={
+            "jiraBaseUrl": "https://jira.example.com",
+            "serviceAccountEmail": "svc@example.com",
+            "serviceAccountToken": "synthetic",
+        },
+    )
+    return headers
+
+
+@pytest.fixture
+def monitor(migrated_client: AsyncClient, jira_admin: Headers) -> Callable[..., Any]:
+    async def run(key: str, **options: Any) -> None:
+        response = await migrated_client.post(
+            f"{API}/projects",
+            headers=jira_admin,
+            json={"projectKey": key, "projectName": key, "pollingEnabled": True, **options},
+        )
+        assert response.status_code == 201, response.text
+
+    return run
+
+
+@pytest.fixture
+def run_jobs(
+    empty_database: str, provider: Provider, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[], Awaitable[list[str]]]:
+    """Do what the Celery worker does with the jobs that were sent. Retries follow at once."""
+
+    @asynccontextmanager
+    async def llm_connection() -> AsyncGenerator[AsyncClient, None]:
+        async with AsyncClient(transport=MockTransport(provider)) as http:
+            yield http
+
+    monkeypatch.setattr(settings, "db_name", empty_database)
+    monkeypatch.setattr(worker, "llm_connection", llm_connection)
+
+    async def run() -> list[str]:
+        """The names of the jobs that ran."""
+        done = []
+        for name, arguments in sent_jobs():
+            await asyncio.to_thread(celery_app.tasks[name].apply, arguments)
+            done.append(name.rsplit(".", 1)[1])
+        return done
+
+    sent_jobs()
+    return run
+
+
+def sent_jobs() -> list[tuple[str, list[Any]]]:
+    """Take all jobs out of the queues."""
+    jobs = []
+    with celery_app.connection_for_write() as connection:
+        for queue in ("requirement-parsing", "requirement-scoring"):
+            with connection.SimpleQueue(celery_app.amqp.queues[queue]) as waiting:
+                while waiting.qsize():
+                    message = waiting.get_nowait()
+                    message.ack()
+                    jobs.append((message.headers["task"], message.payload[0]))
+    return jobs

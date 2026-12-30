@@ -11,6 +11,8 @@ from src.pipeline.requirement_scoring.schemas import (
 )
 
 MAX_SCORE = 9
+# Raise it when a rule below changes, because each result records it
+RULES_VERSION = 1
 
 USER_STORY = re.compile(r"as\s+a\s+.+,?\s+i\s+want\s+.+,?\s+so\s+that\s+.+", re.IGNORECASE)
 # One digit before the unit is enough. `\d+` would take minutes on a very long number.
@@ -105,12 +107,25 @@ def evaluate(
             "Define technical constraints: performance targets, security scope, data limits",
         ),
     )
-    total = sum(part.score for part, _ in advice)
+    return summary(
+        sum(part.score for part, _ in advice),
+        breakdown,
+        [text for part, text in advice if part.score < part.max],
+    )
+
+
+def percent(score: int) -> int:
+    return round(score / MAX_SCORE * 100)
+
+
+def summary(
+    total: int, breakdown: ScoreBreakdown, improvements: list[str]
+) -> RequirementEvaluation:
     return RequirementEvaluation(
         total_score=total,
-        total_pct=round(total / MAX_SCORE * 100),
+        total_pct=percent(total),
         breakdown=breakdown,
-        improvements=[text for part, text in advice if part.score < part.max],
+        improvements=improvements,
         rules_score=total,
         improvement_strategy=(
             "READY" if total >= 8 else "QUICK_FIX" if total >= 5 else "MAJOR_REVISION"

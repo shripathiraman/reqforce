@@ -47,7 +47,7 @@ flowchart LR
   Generate --> Evaluate --> Approve[Human approval] --> Export
 ```
 
-The routing rules are in [legacy behaviour](legacy-behaviour.md).
+The routing rules are in the [ticket processing spec](specs/ticket-processing.md#score).
 
 ## What works today
 
@@ -58,13 +58,12 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Login, users, roles | Works | "Forgot password" replies that an email was sent, but none is. |
 | Test cases | Partial | List, edit (steps included), approve and reject work. Regenerate is a stub. |
 | Exports | Partial | CSV and Excel work, with filters. PDF and Zephyr requests are refused with a message. People see only their own exports. |
-| Settings, budgets, templates, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. No pipeline step reads the templates and the scoring config yet. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. |
+| Settings, budgets, templates, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. Scoring reads the templates and the project's scoring config. The test button for scoring rules sends fields that the API ignores. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. |
 | Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
 | Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |
-| Jira ticket sync | Partial | Sync All and polling download tickets, see the [spec](specs/jira-ticket-sync.md). "Resync selected", "Process selected" and webhooks import nothing. |
-| AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Only the test button on the AI settings page uses it so far. Not tested against a real provider. |
-| Parsing | Stub | Copies the ticket's own fields. No LLM. |
-| Scoring | Partial | The legacy built-in rules work, simulation included. No LLM step. Ignores the project's rules, and does not route the ticket. |
+| Jira ticket sync | Partial | Sync All and polling download tickets, see the [spec](specs/jira-ticket-sync.md). "Resync selected" and webhooks import nothing. |
+| AI calls | Partial | OpenAI, Groq and Google Gemini with fallback, budget limits, usage records and Langfuse, see the [spec](specs/llm-calls.md). Used by parsing, scoring and the test button on the AI settings page. Not tested against a real provider. |
+| Parsing and scoring | Works | In the worker, with retries and routing, see the [spec](specs/ticket-processing.md). Tested with a fake provider and a fake Jira only. Tickets stop at `generation_queued`, because generation is a stub. |
 | Workflow | Stub | Start saves a row at `extract` / `running`, and nothing advances it. |
 | Human review | Partial | The queue, its counters and decisions work. Nothing creates reviews, and expiry does nothing. |
 | Test generation | Stub | Jobs are saved as `queued`, but no worker is sent the job. |
@@ -75,13 +74,13 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Live updates | Stub | Socket.IO accepts connections, but no feature sends an event. |
 | Langfuse | Partial | Startup setup and `eval_runner` exist. Not tested against a live Langfuse. |
 
-The worker has two tasks. `poll_jira_projects` downloads tickets from Jira. `expire_stale_hitl_reviews` returns zero without doing anything.
+The worker has four tasks. `poll_jira_projects` downloads tickets from Jira. `process_ticket` parses, scores and routes one ticket, and `rescore_ticket` only scores it. `expire_stale_hitl_reviews` returns zero without doing anything.
 
 ## Known traps
 
 - **`alembic revision --autogenerate` proposes to drop indexes.** The SQLAlchemy models do not declare 30 indexes, 5 unique constraints and 1 check that exist in the database. Remove those lines from a generated migration.
 - **Tenant isolation is not enforced.** The API sets `app.current_tenant_id` on each session, but the database has no row-level security policies, and most queries do not filter by tenant.
-- **Project access covers `/jira` and scoring only.** Test cases, coverage, dashboard, parsing, generation and other endpoints that take a ticket ID do not check project membership. The rule is in `pipeline/jira/dependencies.py`.
+- **Project access covers `/jira`, parsing and scoring only.** Test cases, coverage, dashboard, generation and other endpoints that take a ticket ID do not check project membership. The rule is in `pipeline/jira/dependencies.py`.
 - **Endpoints without login.** `/evaluation/evaluate` and `/evaluation/evaluate/batch` are open. The Jira webhook receiver does not check its secret.
 - **`DEEPEVAL_ENABLED=true` is misleading.** With DeepEval installed, results are labelled `deepeval`, but the scores still come from the heuristics.
 - **Event names do not match.** The API would send `notification` on the `/notifications` namespace. The web app listens for `notification:new` on the default one.

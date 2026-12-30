@@ -13,10 +13,12 @@ Download tickets from Jira into `jira_tickets`, on request and on a schedule. Re
 - The project's issue types and trigger statuses limit all three.
 - All result pages are read.
 - One failing project does not stop the others. Its error names the project and Jira's reason. A project that the service account cannot see is an error, not "0 tickets".
-- A ticket is matched by its key. A new ticket starts at `ready_for_parsing`. For a known ticket, follow [the legacy rules](../legacy-behaviour.md#ticket-lifecycle) on changed content.
+- A ticket is matched by its key. A new ticket starts at `ready_for_parsing`. For a known ticket, see [ticket lifecycle](ticket-processing.md#ticket-lifecycle) for changed content.
 - Content means summary, description and the field mapped to acceptance criteria, compared with what Jira sent last time. An edit made in ReqForce stays until the ticket's content changes in Jira.
 - Other fields, such as issue type and story points, are updated without parsing the ticket again.
 - The result counts tickets that were added or changed.
+
+After a sync, projects with automatic processing go on to [ticket processing](ticket-processing.md).
 
 ## Polling
 
@@ -26,7 +28,6 @@ Download tickets from Jira into `jira_tickets`, on request and on a schedule. Re
 
 ## Not included
 
-- Starting the AI pipeline after a sync, because parsing is still a stub. `syncMode: auto` has no effect.
 - Tickets deleted in Jira, or moved out of the filters, stay in ReqForce.
 - After the filters or field mappings change, polling picks up older tickets only when they change. Sync All fetches them.
-- "Resync selected", "Process selected" and webhooks stay stubs.
+- "Resync selected" and webhooks stay stubs.

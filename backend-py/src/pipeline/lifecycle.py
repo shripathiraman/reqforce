@@ -1,0 +1,81 @@
+"""Which status a ticket may go to. The table is in docs/specs/ticket-processing.md."""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+from typing import Any
+
+from sqlalchemy import null
+
+from src.exceptions import BadRequestError
+from src.pipeline.jira.models import JiraTicket
+from src.pipeline.jira.models import JiraTicketStatus as Status
+
+CANCELLABLE = {
+    Status.READY_FOR_PARSING,
+    Status.PARSING,
+    Status.SCORING,
+    Status.REVIEW_REQUIRED,
+    Status.GENERATION_QUEUED,
+    Status.GENERATING,
+}
+REPROCESSABLE = {Status.GENERATED, Status.NEEDS_FIX}
+# A new score may move these. The others are not parsed yet, or have test cases on the way.
+ROUTABLE = {
+    Status.SCORING,
+    Status.REVIEW_REQUIRED,
+    Status.REJECTED,
+    Status.NEEDS_FIX,
+    Status.GENERATION_QUEUED,
+}
+RESULTS = (
+    "parsed_fields",
+    "requirement_score",
+    "requirement_score_pct",
+    "requirement_evaluation",
+    "last_error",
+)
+
+
+def assign(ticket: JiraTicket, values: dict[str, Any]) -> None:
+    for column, value in values.items():
+        if getattr(ticket, column) != value:
+            # On a JSONB column, None would be saved as the JSON value `null`
+            setattr(ticket, column, null() if value is None else value)
+
+
+def restart(ticket: JiraTicket) -> None:
+    """Back to the start, without the results so far."""
+    assign(ticket, dict.fromkeys(RESULTS))
+    ticket.hitl_required = None
+    ticket.parse_retry_count = 0
+    ticket.score_retry_count = 0
+    ticket.status = Status.READY_FOR_PARSING
+
+
+def _require(ticket: JiraTicket, action: str, allowed: Collection[Status]) -> None:
+    if ticket.status not in allowed:
+        raise BadRequestError(f"You cannot {action} a ticket with the status '{ticket.status}'")
+
+
+def review(ticket: JiraTicket, *, approved: bool) -> None:
+    _require(ticket, "review", {Status.REVIEW_REQUIRED})
+    ticket.status = Status.GENERATION_QUEUED if approved else Status.REJECTED
+
+
+def cancel(ticket: JiraTicket) -> None:
+    _require(ticket, "cancel", CANCELLABLE)
+    ticket.status = Status.CANCELLED
+
+
+def reprocess(ticket: JiraTicket) -> None:
+    _require(ticket, "reprocess", REPROCESSABLE)
+    restart(ticket)
+
+
+def requeue(ticket: JiraTicket) -> None:
+    _require(ticket, "requeue", {Status.NEEDS_FIX})
+    if not ticket.parsed_fields:
+        raise BadRequestError("This ticket was never parsed. Reprocess it instead.")
+    ticket.status = Status.GENERATION_QUEUED
+    ticket.last_error = None

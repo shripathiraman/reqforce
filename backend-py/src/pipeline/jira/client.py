@@ -13,6 +13,8 @@ from fastapi import status
 from src.exceptions import AppException
 
 PAGE_SIZE = 100
+# The parts of Atlassian Document Format that hold words. The others hold blocks.
+TEXT_BLOCKS = {"paragraph", "heading", "codeBlock"}
 
 
 @asynccontextmanager
@@ -100,8 +102,27 @@ def field_text(value: Any) -> str:
         return str(value)
     if value.get("type") == "text":
         return str(value.get("text", ""))
+    if value.get("type") == "hardBreak":
+        return "\n"
     if "content" in value:
-        return " ".join(filter(None, map(field_text, value["content"])))
+        parts = list(map(field_text, value["content"]))
+        if value.get("type") in TEXT_BLOCKS:
+            return "".join(parts)
+        # Lists are often the acceptance criteria, so the items stay apart
+        text = "\n".join(filter(None, parts))
+        return f"- {text}" if value.get("type") == "listItem" else text
     if "comments" in value:
         return "\n".join(filter(None, (field_text(c.get("body")) for c in value["comments"])))
     return str(value.get("name") or value.get("value") or value.get("displayName") or "")
+
+
+def description_text(description: str | None) -> str:
+    """A description from Jira is stored as the JSON of its document. An edited one is text."""
+    if not description:
+        return ""
+    if description.startswith("{"):
+        try:
+            return field_text(json.loads(description))
+        except ValueError:
+            pass
+    return description

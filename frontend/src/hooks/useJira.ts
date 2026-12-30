@@ -21,6 +21,15 @@ import type {
   JiraPolling,
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
+import { getPaginatedItems } from '@/utils/http';
+
+const WORKING_STATUSES: JiraTicket['status'][] = ['parsing', 'scoring'];
+const REFRESH_MS = 3000;
+
+/** Ask again while the worker is busy with one of the tickets on screen. */
+function refreshWhileWorking(tickets: JiraTicket[]): number | false {
+  return tickets.some((ticket) => WORKING_STATUSES.includes(ticket.status)) ? REFRESH_MS : false;
+}
 
 /**
  * Hook to fetch all Jira tickets
@@ -43,6 +52,7 @@ export const useJiraTickets = (
     queryKey: queryKeys.jiraTickets.list(normalizedFilters),
     queryFn: () => jiraService.getTickets(normalizedFilters),
     enabled,
+    refetchInterval: ({ state }) => refreshWhileWorking(getPaginatedItems(state.data)),
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 10 * 60 * 1000, // 10 minutes
   });
@@ -59,6 +69,7 @@ export const useJiraTicket = (
     queryKey: queryKeys.jiraTickets.detail(ticketId),
     queryFn: () => jiraService.getTicketDetail(ticketId),
     enabled: enabled && !!ticketId,
+    refetchInterval: ({ state }) => refreshWhileWorking(state.data ? [state.data] : []),
     staleTime: 3 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
   });

@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, MockTransport, Response
+from src.main import app
+from src.pipeline.requirement_scoring.configurable import RULES, evaluate_rules
+from src.platform.settings.llm import get_llm_http_client
 from tests.conftest import SignIn, connect
+from tests.fake_llm import GROQ, Execute, Provider, answer, configure
 
 URL = "/api/v1/requirement-scoring"
 STORY = "As a tester, I want to log in, so that I can see my tickets"
@@ -134,18 +140,39 @@ async def test_a_score_in_the_old_format_does_not_break_the_ticket_page(
     }
 
 
-async def test_a_batch_is_scored(
-    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str]
+def review(**changes: Any) -> Response:
+    fields = {
+        "adjustment": 1,
+        "confidence": 80,
+        "reasoning": "r",
+        "improvements": [],
+        "improvementStrategy": "QUICK_FIX",
+    }
+    return answer(json.dumps({**fields, **changes}))
+
+
+async def test_a_batch_is_scored_by_the_worker(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    execute: Execute,
+    provider: Provider,
+    run_jobs: Any,
 ) -> None:
     ticket = add_ticket(empty_database, STORY)
+    configure(execute)
+    provider.answers[GROQ] = [review()]
 
     batch = await migrated_client.post(
         f"{URL}/batch", json={"ticketIds": [str(ticket)]}, headers=lead
     )
+    assert await run_jobs() == ["rescore_ticket"]
 
     assert batch.json() == {"accepted": True, "count": 1}
     stored = (await migrated_client.get(f"{URL}/{ticket}", headers=lead)).json()
-    assert stored["requirementScore"] == 1
+    # 1 x 0.5 + 2 x 0.5 is 1.5, and half rounds up
+    assert stored["requirementScore"] == 2
+    assert execute("SELECT status::text FROM jira_tickets") == [("new",)]
 
 
 async def test_a_ticket_of_another_project_cannot_be_scored(
@@ -171,3 +198,209 @@ async def test_a_very_long_number_does_not_block_the_api(
 
     assert response.json()["requirementEvaluation"]["breakdown"]["businessValue"]["score"] == 1
     assert time.monotonic() - started < 2
+
+
+# ── With AI ──────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def ai(migrated_client: AsyncClient, provider: Provider, execute: Execute) -> Iterator[Provider]:
+    async def http() -> AsyncGenerator[AsyncClient, None]:
+        async with AsyncClient(transport=MockTransport(provider)) as client:
+            yield client
+
+    configure(execute)
+    app.dependency_overrides[get_llm_http_client] = http
+    yield provider
+    del app.dependency_overrides[get_llm_http_client]
+
+
+@pytest.mark.parametrize(
+    ("before", "is_parsed", "after"),
+    [
+        ("review_required", True, "rejected"),
+        ("generated", True, "generated"),
+        ("ready_for_parsing", False, "ready_for_parsing"),
+    ],
+)
+async def test_a_click_scores_with_ai_and_moves_only_a_parsed_ticket_without_test_cases(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    execute: Execute,
+    ai: Provider,
+    before: str,
+    is_parsed: bool,
+    after: str,
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    execute(
+        "UPDATE jira_tickets SET status = %s, parsed_fields = %s",
+        before,
+        json.dumps({"constraints": []}) if is_parsed else None,
+    )
+    ai.answers[GROQ] = [review(adjustment=-1, confidence=95)]
+
+    body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
+
+    # 1 x 0.5 + 0 x 0.5 is 0.5, and half rounds up
+    assert body["requirementScore"] == 1
+    assert body["requirementEvaluation"]["llmAdjustment"] == -1
+    assert execute("SELECT status::text FROM jira_tickets") == [(after,)]
+
+
+async def test_a_simulation_asks_the_ai_about_the_draft(
+    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str], ai: Provider
+) -> None:
+    ticket = add_ticket(empty_database, STORY, "Old text")
+    ai.answers[GROQ] = [review()]
+
+    await migrated_client.post(
+        f"{URL}/{ticket}/simulate", json={"descriptionOverride": "New text"}, headers=lead
+    )
+
+    prompt = ai.body()["messages"][1]["content"]
+    assert "<description>New text</description>" in prompt
+    assert "Old text" not in prompt
+
+
+# ── The scoring config of a project ──────────────────────────────────
+
+
+@pytest.fixture
+async def save_config(
+    migrated_client: AsyncClient, sign_in: SignIn, execute: Execute
+) -> Callable[..., Awaitable[None]]:
+    """Save a config for the only project, as the admin page does."""
+    admin = await sign_in("Root", "admin")
+
+    async def run(template: str = "Gaming", **changes: Any) -> None:
+        [(project_id,)] = execute("SELECT id FROM jira_projects")
+        [(template_id,)] = execute("SELECT id FROM scoring_templates WHERE name = %s", template)
+        response = await migrated_client.post(
+            f"/api/v1/projects/{project_id}/scoring-config",
+            json={"templateId": str(template_id), **changes},
+            headers=admin,
+        )
+        assert response.status_code == 201, response.text
+
+    return run
+
+
+async def test_the_rules_of_the_template_and_its_parent_apply(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    ai: Provider,
+    save_config: Any,
+) -> None:
+    ticket = add_ticket(empty_database, STORY, criteria=["One", "An edge case", "Three"])
+    await save_config(
+        promptOverrideTags=["tag-gaming-performance"],
+        llmModel="openai/gpt-oss-120b",
+        llmMaxTokens=700,
+        llmConfidenceThreshold=85,
+    )
+    ai.answers[GROQ] = [review(confidence=84)]
+
+    body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
+
+    # Generic Base: "As a" 1, "so that" 1, one criterion 2, three criteria 1. Gaming: "edge" 1.
+    evaluation = body["requirementEvaluation"]
+    assert (evaluation["rulesScore"], body["requirementScore"]) == (6, 6)
+    assert evaluation["breakdown"]["title"]["score"] == 2
+    assert evaluation["breakdown"]["title"]["max"] == 2
+    assert evaluation["hitlRequired"] is True
+    assert evaluation["provenance"]["rules"].startswith("config version ")
+    assert evaluation["provenance"]["prompt"] == "template: Gaming"
+    request = ai.body()
+    assert (request["model"], request["max_completion_tokens"]) == ("openai/gpt-oss-120b", 1724)
+    system = request["messages"][0]["content"]
+    assert "video game development quality" in system
+    assert "Performance evaluation: deduct 1 point" in system
+
+
+async def test_the_projects_own_rules_prompt_weights_and_limits_win(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    execute: Execute,
+    ai: Provider,
+    save_config: Any,
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    execute("UPDATE jira_tickets SET status = 'rejected', parsed_fields = '{\"title\": \"t\"}'")
+    rule = {"field": "title", "operator": "contains", "value": "log in"}
+    await save_config(
+        ruleOverrides=[{"id": "a", "name": "A", "points": 4, "enabled": True, "condition": rule}],
+        customPrompt="Judge it like a pirate",
+        ruleEngineWeight=0,
+        llmAdjustmentWeight=1,
+        thresholdBlocker=2,
+        thresholdRefinement=4,
+    )
+    ai.answers[GROQ] = [review()]
+
+    body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
+
+    assert (body["requirementEvaluation"]["rulesScore"], body["requirementScore"]) == (4, 5)
+    assert ai.body()["messages"][0]["content"].startswith("Judge it like a pirate")
+    assert execute("SELECT status::text FROM jira_tickets") == [("generation_queued",)]
+
+
+async def test_an_inactive_config_does_not_apply(
+    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str], save_config: Any
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    await save_config(ruleOverrides=[], isActive=False)
+
+    body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
+
+    assert body["requirementScore"] == 1
+
+
+async def test_rules_that_cannot_be_read_are_reported(
+    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str], save_config: Any
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    await save_config(ruleOverrides=[{"name": "no points"}])
+
+    response = await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
+
+    assert response.status_code == 409
+    assert "scoring rules of this project" in response.json()["message"]
+
+
+@pytest.mark.parametrize(
+    ("tests", "join", "fires"),
+    [
+        ([("title", "equals", "LOG IN")], None, True),
+        ([("title", "startsWith", "log")], None, True),
+        ([("title", "endsWith", "log")], None, False),
+        ([("title", "isEmpty", "")], None, False),
+        ([("description", "isNotEmpty", "")], None, True),
+        ([("businessValue", "greaterThan", "4")], None, True),
+        ([("businessValue", "lessThan", "many")], None, False),
+        ([("acceptanceCriteria", "equals", "2")], None, True),
+        ([("acceptanceCriteria", "greaterThan", "2")], None, False),
+        ([("acceptanceCriteria", "lessThan", "3")], None, True),
+        ([("acceptanceCriteria", "contains", "FAILS")], None, True),
+        ([("constraints", "isEmpty", "")], None, True),
+        ([("constraints", "isNotEmpty", "")], None, False),
+        ([("title", "unknown", "x")], None, False),
+        ([("title", "contains", "log"), ("title", "contains", "x")], "AND", False),
+        ([("title", "contains", "log"), ("title", "contains", "x")], "OR", True),
+    ],
+)
+def test_a_rule_fires_when_its_conditions_match(
+    tests: list[tuple[str, str, str]], join: str | None, fires: bool
+) -> None:
+    conditions = [{"field": f, "operator": o, "value": v} for f, o, v in tests]
+    rules = RULES.validate_python(
+        [{"id": "r", "name": "R", "points": 3, "conditions": conditions, "logicJoin": join}]
+    )
+
+    result = evaluate_rules(rules, "Log in", "5", ["It works", " ", "It fails"], [])
+
+    assert result.total_score == (3 if fires else 0)
+    assert result.improvements == ([] if fires else ['Rule "R" not satisfied'])

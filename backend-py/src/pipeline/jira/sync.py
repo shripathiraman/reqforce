@@ -10,7 +10,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from sqlalchemy import func, null, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import BadRequestError
@@ -23,6 +23,7 @@ from src.pipeline.jira.client import (
 )
 from src.pipeline.jira.models import JiraProject, JiraTicket, JiraTicketStatus
 from src.pipeline.jira.schemas import SyncError, SyncResult
+from src.pipeline.lifecycle import assign, restart
 from src.platform.settings.service import get_jira_workspace_credentials
 
 # The IDs that Jira Cloud gives these two fields on most sites
@@ -39,6 +40,7 @@ BASE_FIELDS = [
     "labels",
     "components",
     "comment",
+    "updated",
     STORY_POINTS,
     SPRINT,
 ]
@@ -46,15 +48,6 @@ BASE_FIELDS = [
 OVERLAP_MINUTES = 2
 # Only Jira sets these, so a difference always means that Jira changed
 JIRA_OWNED = ("issue_type", "reporter", "story_points", "custom_fields")
-# Cleared when the content of a ticket changes
-PARSE_RESULTS = (
-    "parsed_fields",
-    "requirement_score",
-    "requirement_score_pct",
-    "requirement_evaluation",
-    "last_error",
-)
-
 
 async def require_jira_credentials(db: AsyncSession) -> dict[str, str]:
     credentials = await get_jira_workspace_credentials(db)
@@ -136,13 +129,6 @@ def _content(fields: dict[str, Any], mapped: dict[str, str]) -> dict[str, Any]:
     }
 
 
-def _assign(ticket: JiraTicket, values: dict[str, Any]) -> None:
-    for column, value in values.items():
-        if getattr(ticket, column) != value:
-            # On a JSONB column, None would be saved as the JSON value `null`
-            setattr(ticket, column, null() if value is None else value)
-
-
 def _content_changed(ticket: JiraTicket, fields: dict[str, Any], mapped: dict[str, str]) -> bool:
     previous = (ticket.raw_content or {}).get("fields") or {}
     compared = ["summary", "description"]
@@ -167,16 +153,13 @@ def _update(
     if not (content_changed or moved or any(getattr(ticket, k) != v for k, v in metadata.items())):
         return False
 
-    _assign(ticket, metadata)
+    assign(ticket, metadata)
     ticket.project_id = project.id
     if content_changed:
-        _assign(ticket, content)
+        assign(ticket, content)
         if ticket.status != JiraTicketStatus.GENERATING:
-            _assign(ticket, dict.fromkeys(PARSE_RESULTS))
-            ticket.parse_retry_count = 0
-            ticket.score_retry_count = 0
+            restart(ticket)
             ticket.content_changed_at = now
-            ticket.status = JiraTicketStatus.READY_FOR_PARSING
     ticket.raw_content = issue
     ticket.fetched_at = now
     return True

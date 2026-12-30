@@ -57,14 +57,16 @@ export const useProcessJiraTickets = (): UseMutationResult<{ processed: number; 
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
       if (data.errors.length > 0) {
-        toast.error(`Processing failed for ${data.errors.length} ticket(s)`);
+        toast.error(`Not started: ${data.errors.map((e) => e.error).join(', ')}`);
       }
+      // The worker needs a moment to take the job. From then on, the list refreshes itself.
+      setTimeout(() => queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all }), 2000);
       if (data.processed > 0) {
         toast.success(`Started processing ${data.processed} ticket(s)`);
       }
     },
     onError: (error) => {
-      toast.error(error.message || 'Failed to process tickets.');
+      toast.error(getErrorMessage(error, 'Failed to process tickets.'));
     },
   });
 };

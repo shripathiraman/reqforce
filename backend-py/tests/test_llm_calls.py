@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -24,88 +24,23 @@ from src.platform.llm.errors import (
 from src.platform.llm.service import LlmCall, LlmService
 from src.platform.settings.llm import get_llm_http_client
 from src.platform.token_usage.models import TokenUsageActionType
-from tests.conftest import SignIn, connect
-
-GROQ = "api.groq.com"
-OPENAI = "api.openai.com"
-GEMINI = "generativelanguage.googleapis.com"
-
-
-def answer(content: str = "Hello", tokens: tuple[int, int] = (1000, 200), **more: Any) -> Response:
-    prompt, completion = tokens
-    return Response(
-        200,
-        json={
-            "id": "1",
-            "object": "chat.completion",
-            "created": 1,
-            "model": "served-model",
-            "choices": [
-                {
-                    "index": 0,
-                    "finish_reason": more.get("finish_reason", "stop"),
-                    "message": {"role": "assistant", "content": content},
-                }
-            ],
-            "usage": {
-                "prompt_tokens": prompt,
-                "completion_tokens": completion,
-                "total_tokens": more.get("total", prompt + completion),
-                "prompt_tokens_details": {"cached_tokens": more.get("cached", 0)},
-            },
-        },
-    )
-
-
-def refusal(status: int) -> Response:
-    return Response(status, json={"error": {"message": "provider detail"}})
-
-
-class Provider:
-    """Stands in for all providers. Answers from a list per host, then with "Hello"."""
-
-    def __init__(self) -> None:
-        self.answers: dict[str, list[Response | Exception]] = {}
-        self.requests: list[Request] = []
-
-    def __call__(self, request: Request) -> Response:
-        self.requests.append(request)
-        queue = self.answers.get(request.url.host)
-        reply = queue.pop(0) if queue else answer()
-        if isinstance(reply, Exception):
-            raise reply
-        return reply
-
-    @property
-    def hosts(self) -> list[str]:
-        return [request.url.host for request in self.requests]
-
-    def body(self, index: int = 0) -> dict[str, Any]:
-        body: dict[str, Any] = json.loads(self.requests[index].content)
-        return body
-
-
-@pytest.fixture
-def provider() -> Provider:
-    return Provider()
+from tests.conftest import SignIn
+from tests.fake_llm import (
+    GROQ,
+    OPENAI,
+    Execute,
+    Provider,
+    answer,
+    configure,
+    refusal,
+    save,
+    slot,
+)
 
 
 @pytest.fixture
 def waits() -> list[float]:
     return []
-
-
-Execute = Callable[..., list[tuple[Any, ...]]]
-
-
-@pytest.fixture
-def execute(empty_database: str) -> Execute:
-    def run(query: str, *values: object) -> list[tuple[Any, ...]]:
-        with connect(empty_database) as connection:
-            cursor = connection.execute(query, values)  # type: ignore[arg-type]
-            return cursor.fetchall() if cursor.description else []
-
-    return run
 
 
 @pytest.fixture
@@ -126,35 +61,6 @@ async def service(
         sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
         yield LlmService(sessions, http, sleep=wait)
     await engine.dispose()
-
-
-def save(execute: Execute, key: str, value: dict[str, Any]) -> None:
-    execute(
-        "INSERT INTO app_configs (key, value) VALUES (%s, %s)"
-        " ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        key,
-        json.dumps(value),
-    )
-
-
-def slot(provider: str, key: str, simple: str, large: str) -> dict[str, str]:
-    return {
-        "provider": provider,
-        "apiKey": encrypt_token(key) if key else "",
-        "simpleModel": simple,
-        "largeModel": large,
-    }
-
-
-def configure(
-    execute: Execute, groq_key: str = "groq-key", openai_key: str = "openai-key", **more: Any
-) -> None:
-    value = {
-        "primary": slot("groq", groq_key, "openai/gpt-oss-20b", "openai/gpt-oss-120b"),
-        "fallback": slot("openai", openai_key, "gpt-6-luna", "gpt-6.2-sol"),
-        **more,
-    }
-    save(execute, "llm_config", value)
 
 
 @pytest.fixture
@@ -594,3 +500,60 @@ async def test_retired_models_are_read_as_their_replacements(
         "gpt-6.2-sol",
     )
     assert config["smartHelper"]["primaryModel"] == "openai/gpt-oss-120b"
+
+
+async def test_the_budget_is_checked_again_before_each_further_attempt(
+    service: LlmService, call: LlmCall, provider: Provider, execute: Execute
+) -> None:
+    # The answer does not fit and costs €0.99, which leaves €0.01 of the tester's €1 a day
+    spend(execute, call.user_id, 0.0)
+    provider.answers[GROQ] = [answer("no JSON", tokens=(0, 2_750_000))]
+
+    with pytest.raises(LlmBudgetExceededError, match="daily limit"):
+        await service.complete_structured(call, "s", "p" * 400_000, Verdict)
+
+    assert provider.hosts == [GROQ]
+
+
+async def test_a_caller_can_choose_the_primary_model_and_the_longest_answer(
+    service: LlmService, call: LlmCall, provider: Provider
+) -> None:
+    own = replace(call, model="openai/gpt-oss-120b", max_tokens=300)
+
+    await service.complete(own, system="s", prompt="p")
+
+    assert provider.body()["model"] == "openai/gpt-oss-120b"
+    assert provider.body()["max_completion_tokens"] == 300 + 1024
+
+
+async def test_an_answer_in_the_wrong_format_is_told_apart_from_a_failed_call(
+    service: LlmService, call: LlmCall, provider: Provider
+) -> None:
+    provider.answers = {GROQ: [answer("no")] * 9, OPENAI: [answer("no")] * 9}
+    with pytest.raises(LlmUnavailableError) as malformed:
+        await service.complete_structured(call, "s", "p", Verdict)
+
+    provider.answers = {GROQ: [answer("no")] * 9, OPENAI: [refusal(401)] * 9}
+    with pytest.raises(LlmUnavailableError) as failed:
+        await service.complete_structured(call, "s", "p", Verdict)
+
+    assert (malformed.value.answered, failed.value.answered) == (True, False)
+
+
+async def test_a_retry_that_the_month_no_longer_allows_goes_on_with_groq(
+    service: LlmService, call: LlmCall, provider: Provider, execute: Execute
+) -> None:
+    configure(
+        execute,
+        primary=slot("openai", "openai-key", "gpt-6-luna", "gpt-6.2-sol"),
+        fallback=slot("groq", "groq-key", "openai/gpt-oss-20b", "openai/gpt-oss-120b"),
+    )
+    save(execute, "budget_config", {"monthlyBudgetEur": 0.5})
+    provider.answers = {
+        OPENAI: [answer("no JSON", tokens=(0, 1_000_000))],
+        GROQ: [answer('{"score": 7}')],
+    }
+
+    verdict, _ = await service.complete_structured(call, "s", "p", Verdict)
+
+    assert (verdict.score, provider.hosts) == (7, [OPENAI, GROQ])
