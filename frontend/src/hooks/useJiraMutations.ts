@@ -8,6 +8,7 @@ import type { UseMutationResult } from '@tanstack/react-query';
 import { toast } from 'sonner'; // used in onError handlers
 import { jiraService } from '@/services';
 import { queryKeys } from '@/config/query-keys.config';
+import { getErrorMessage } from '@/utils/http';
 import type {
   JiraProject,
   JiraWebhookRegistration,
@@ -17,6 +18,7 @@ import type {
   SaveProjectConfigPayload,
   UpdateProjectPayload,
   JiraWorkspaceConfig,
+  JiraPolling,
 } from '@/types/jira.types';
 
 /**
@@ -39,7 +41,7 @@ export const useSyncJiraTickets = (): UseMutationResult<{ synced: number; projec
       }
     },
     onError: (error) => {
-      toast.error(error.message || 'Jira sync failed. Check your settings and try again.');
+      toast.error(getErrorMessage(error, 'Jira sync failed. Check your settings and try again.'));
     },
   });
 };
@@ -156,8 +158,21 @@ export const useSyncProject = (): UseMutationResult<{ synced: number; errors: { 
       }
     },
     onError: (error) => {
-      toast.error(error.message || 'Project sync failed');
+      toast.error(getErrorMessage(error, 'Project sync failed'));
     },
+  });
+};
+
+export const useUpdateJiraPolling = (): UseMutationResult<JiraPolling, Error, number> => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (intervalMinutes: number) => jiraService.updatePolling(intervalMinutes),
+    onSuccess: (polling) => {
+      queryClient.setQueryData(queryKeys.jiraTickets.polling(), polling);
+      toast.success('Polling frequency saved');
+    },
+    onError: (error) => toast.error(getErrorMessage(error, 'Failed to save the polling frequency')),
   });
 };
 

@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
-import { EmptyState } from '@/components/shared/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -14,8 +12,6 @@ import {
   Trash2,
   Plus,
   Activity,
-  DollarSign,
-  Link2,
   AlertCircle,
   BarChart2,
   Search,
@@ -33,6 +29,7 @@ import { queryKeys } from '@/config/query-keys.config';
 import { getErrorMessage } from '@/utils/http';
 import type { JiraProject } from '@/types/jira.types';
 import { JiraProjectConfigModal } from './JiraProjectConfigModal';
+import { PollingCard } from './PollingCard';
 import { JiraWorkspaceSettings } from './JiraWorkspaceSettings';
 import { JiraProjectScoringDrawer } from './JiraProjectScoringDrawer';
 
@@ -60,7 +57,6 @@ function ProjectConfigBadges({ projectKey }: { projectKey: string }) {
 }
 
 export function JiraPage() {
-  const navigate = useNavigate();
   const { data: projectsData } = useJiraProjects();
   useJiraWebhooks(); // keep cache warm for webhook count
   const { data: workspaceConfig } = useJiraWorkspaceConfig();
@@ -161,7 +157,7 @@ export function JiraPage() {
         };
         return (
           <div className="flex items-center justify-end gap-2">
-            <Button variant="ghost" size="icon" onClick={handleRemove} className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10">
+            <Button variant="ghost" size="icon" aria-label={`Stop monitoring ${project.projectName}`} onClick={handleRemove} className="h-8 w-8 text-muted-foreground hover:text-red-500 hover:bg-red-500/10">
               <Trash2 className="w-4 h-4" />
             </Button>
             <Button variant="outline" size="sm" onClick={() => setSelectedProject(project)} className="h-8 text-xs font-semibold text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900 bg-transparent hover:bg-blue-50 dark:hover:bg-blue-900/20">
@@ -230,7 +226,8 @@ export function JiraPage() {
                 <div className="relative group">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground group-focus-within:text-blue-500 transition-colors" />
                   <Input 
-                    placeholder="Search projects..." 
+                    aria-label="Search projects"
+                    placeholder="Search projects..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     className="pl-9 h-9 w-full sm:w-[250px] bg-background border-border/60"
@@ -254,8 +251,8 @@ export function JiraPage() {
                   <p className="text-xs text-muted-foreground mb-4">Will use workspace URL: <span className="font-mono">{workspaceConfig.jiraBaseUrl}</span></p>
                 )}
                 <div className="grid gap-4 md:grid-cols-2 mb-4">
-                  <Input placeholder="Project key (e.g. TES)" value={projectKey} onChange={(event) => setProjectKey(event.target.value.toUpperCase())} className="bg-background" />
-                  <Input placeholder="Project name" value={projectName} onChange={(event) => setProjectName(event.target.value)} className="bg-background" />
+                  <Input aria-label="Project key" placeholder="Project key (e.g. TES)" value={projectKey} onChange={(event) => setProjectKey(event.target.value.toUpperCase())} className="bg-background" />
+                  <Input aria-label="Project name" placeholder="Project name" value={projectName} onChange={(event) => setProjectName(event.target.value)} className="bg-background" />
                 </div>
                 <div className="flex justify-end gap-2">
                   <Button variant="ghost" onClick={() => setShowAddProject(false)} size="sm" className="h-9 font-medium">Cancel</Button>
@@ -278,38 +275,7 @@ export function JiraPage() {
           {/* Right Column: Global Sync Engine */}
           <div className="xl:col-span-1 space-y-6">
             
-            <div className="rounded-2xl bg-card text-card-foreground shadow-xl overflow-hidden border border-border relative">
-              {/* Top subtle gradient overlay */}
-              <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-blue-500 to-indigo-500 opacity-50" />
-
-              <div className="p-6">
-                <div className="flex items-center gap-3 mb-8">
-                  <Activity className="w-5 h-5 text-blue-500 dark:text-blue-400" />
-                  <h2 className="text-sm font-bold tracking-widest uppercase text-foreground">Global Sync Engine</h2>
-                </div>
-
-                <div className="space-y-6">
-                  <div>
-                    <h3 className="text-[10px] font-bold tracking-widest uppercase text-muted-foreground mb-2">Polling Frequency</h3>
-                    <div className="flex items-center justify-between bg-muted/50 border border-border rounded-lg p-3">
-                      <span className="font-semibold text-sm text-foreground">Every 15 minutes</span>
-                      <span className="text-[10px] font-bold text-blue-500 dark:text-blue-400 uppercase tracking-widest cursor-pointer hover:text-blue-600 dark:hover:text-blue-300">Edit</span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-[10px] font-bold tracking-widest uppercase text-muted-foreground mb-2">Estimated Costs</h3>
-                    <div className="flex items-center gap-3">
-                      <DollarSign className="w-6 h-6 text-emerald-500 dark:text-emerald-400" />
-                      <div className="flex flex-col">
-                        <span className="text-2xl font-bold leading-none text-foreground">$0.12 <span className="text-sm text-muted-foreground font-normal">/mo</span></span>
-                        <span className="text-[10px] font-bold tracking-widest uppercase text-muted-foreground mt-1">Minimal Utilization</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <PollingCard />
 
             <div className="rounded-2xl bg-card border border-border shadow-sm p-6">
               <div className="flex items-center gap-2 mb-4">

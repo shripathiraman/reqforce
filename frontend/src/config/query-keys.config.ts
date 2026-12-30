@@ -96,6 +96,7 @@ export const queryKeys = {
     projects: () => [...queryKeys.jiraTickets.all, 'projects'] as const,
     projectDetail: (id: string) => [...queryKeys.jiraTickets.all, 'project', id] as const,
     webhooks: () => [...queryKeys.jiraTickets.all, 'webhooks'] as const,
+    polling: () => [...queryKeys.jiraTickets.all, 'polling'] as const,
     projectConfig: (key: string) => [...queryKeys.jiraTickets.all, 'config', key] as const,
     projectMeta: (key: string) => [...queryKeys.jiraTickets.all, 'meta', key] as const,
     projectMembers: (key: string) => [...queryKeys.jiraTickets.all, 'members', key] as const,

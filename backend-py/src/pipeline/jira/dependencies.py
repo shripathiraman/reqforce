@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.database import get_db
 from src.exceptions import NotFoundError
 from src.identity.security import CurrentUser, get_current_user
+from src.pipeline.jira.client import jira_connection
 from src.pipeline.jira.models import JiraProject, JiraTicket, ProjectMember
 
 UNRESTRICTED_ROLES = {"admin", "qa_lead"}
@@ -63,5 +64,5 @@ async def visible_ticket(ticket_id: UUID, visible: TicketFilter, db: Db) -> Jira
 
 
 async def get_jira_client() -> AsyncGenerator[httpx.AsyncClient, None]:
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with jira_connection() as client:
         yield client

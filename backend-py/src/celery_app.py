@@ -34,9 +34,11 @@ celery_app.conf.update(
     task_default_queue="generation",
     # Periodic jobs mirroring the 2 NestJS @Cron jobs
     beat_schedule={
-        "jira-poller-every-2-min": {
+        # The task itself decides whether a poll is due
+        "jira-poller-every-minute": {
             "task": "src.pipeline.jira.tasks.poll_jira_projects",
-            "schedule": crontab(minute="*/2"),
+            "schedule": crontab(),
+            "options": {"expires": 50},
         },
         "hitl-expiry-hourly": {
             "task": "src.workspace.hitl.tasks.expire_stale_hitl_reviews",

@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from typing import Any
 from xml.sax.saxutils import escape
 
 import httpx
-from fastapi import status
 
-from src.exceptions import AppException
+from src.pipeline.jira.client import field_text, quote, search_issues
 from src.pipeline.jira.models import JiraProject
 from src.pipeline.jira.schemas import FieldAssignment, FieldBreakdown, PromptPreviewResponse
 
@@ -27,11 +25,6 @@ SAMPLE_VALUES: dict[str, Any] = {
 }
 
 
-def _quote(value: str) -> str:
-    """Quote a JQL string. JQL uses the same backslash escapes as JSON."""
-    return json.dumps(value, ensure_ascii=False)
-
-
 async def fetch_sample_issue(
     client: httpx.AsyncClient,
     credentials: dict[str, str],
@@ -39,55 +32,22 @@ async def fetch_sample_issue(
     field_ids: list[str],
 ) -> dict[str, Any] | None:
     """The most recently updated ticket that the project's rules allow, if there is one."""
-    jql = f"project = {_quote(project.project_key)}"
+    jql = f"project = {quote(project.project_key)}"
     if project.allowed_issue_types:
-        types = ",".join(_quote(str(t)) for t in project.allowed_issue_types)
+        types = ",".join(quote(str(t)) for t in project.allowed_issue_types)
         jql += f" AND issuetype IN ({types})"
-    try:
-        response = await client.post(
-            f"{credentials['jiraBaseUrl']}/rest/api/3/search/jql",
-            auth=(credentials["email"], credentials["token"]),
-            headers={"Accept": "application/json"},
-            json={"jql": f"{jql} ORDER BY updated DESC", "maxResults": 1, "fields": field_ids},
-        )
-        response.raise_for_status()
-    except httpx.HTTPStatusError as exc:
-        raise AppException(
-            status.HTTP_502_BAD_GATEWAY,
-            f"Jira refused the ticket search (HTTP {exc.response.status_code})",
-            "Jira API Error",
-        ) from exc
-    except httpx.HTTPError as exc:
-        raise AppException(
-            status.HTTP_502_BAD_GATEWAY, "Unable to reach Jira", "Jira API Error"
-        ) from exc
-    issues = response.json().get("issues") or []
+    issues = await search_issues(
+        client, credentials, f"{jql} ORDER BY updated DESC", field_ids, limit=1
+    )
     return issues[0] if issues else None
-
-
-def _text(value: Any) -> str:
-    """Plain text of a Jira field value, including Atlassian Document Format."""
-    if value is None:
-        return ""
-    if isinstance(value, list):
-        return ", ".join(filter(None, map(_text, value)))
-    if not isinstance(value, dict):
-        return str(value)
-    if value.get("type") == "text":
-        return str(value.get("text", ""))
-    if "content" in value:
-        return " ".join(filter(None, map(_text, value["content"])))
-    if "comments" in value:
-        return "\n".join(filter(None, (_text(c.get("body")) for c in value["comments"])))
-    return str(value.get("name") or value.get("value") or value.get("displayName") or "")
 
 
 def _element(tag: str, value: Any) -> list[str]:
     if tag == "acceptance_criteria":
         criteria = value if isinstance(value, list) else [value]
-        inner = [f"  <criterion>{escape(_text(c))}</criterion>" for c in criteria]
+        inner = [f"  <criterion>{escape(field_text(c))}</criterion>" for c in criteria]
         return [f"<{tag}>", *inner, f"</{tag}>"]
-    return f"<{tag}>{escape(_text(value))}</{tag}>".split("\n")
+    return f"<{tag}>{escape(field_text(value))}</{tag}>".split("\n")
 
 
 def _shown_fields(assignments: list[FieldAssignment]) -> list[FieldAssignment]:
@@ -117,7 +77,7 @@ def render_preview(
         value = raw.get("comment" if field.id == "comments" else field.id)
         if issue is None:
             value = SAMPLE_VALUES.get(tag)
-        if _text(value):
+        if field_text(value):
             sections[field.role] += _element(tag, value)
         else:
             sections[field.role].append(f"<!-- {tag}: not populated in this sample ticket -->")
@@ -127,7 +87,7 @@ def render_preview(
     lines = [
         "<ticket>",
         f"  <key>{escape(key or f'{project_key}-SAMPLE')}</key>",
-        f"  <summary>{escape(_text(raw.get('summary')) or SAMPLE_SUMMARY)}</summary>",
+        f"  <summary>{escape(field_text(raw.get('summary')) or SAMPLE_SUMMARY)}</summary>",
     ]
     for name, content in sections.items():
         if content:

@@ -55,6 +55,7 @@ export const endpoints = {
     projectMember: (key: string, userId: string) => `/jira/projects/${key}/members/${userId}`,
     projectPromptPreview: (key: string) => `/jira/projects/${key}/prompt-preview`,
     sync: '/jira/projects/sync',
+    polling: '/jira/polling',
     process: '/jira/projects/process',
     resync: '/jira/projects/resync',
     webhook: '/jira/webhook',

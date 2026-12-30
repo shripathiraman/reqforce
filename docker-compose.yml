@@ -203,7 +203,7 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ""
       JWT_SECRET: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789
-      AES_ENCRYPTION_KEY: 5ff4d3ccb17be16bdb66a4d15f011434357c0897fb869369752c24c1a52deb0b
+      AES_ENCRYPTION_KEY: &aes_key 5ff4d3ccb17be16bdb66a4d15f011434357c0897fb869369752c24c1a52deb0b
       LANGFUSE_HOST: http://langfuse:3000
       LANGFUSE_PUBLIC_KEY: lf-pk-reqforge-local-0000000001
       LANGFUSE_SECRET_KEY: lf-sk-reqforge-local-0000000001
@@ -239,6 +239,8 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ""
+      # Same key as backend-py, to read the Jira token that it stored
+      AES_ENCRYPTION_KEY: *aes_key
       LANGFUSE_HOST: http://langfuse:3000
       LANGFUSE_PUBLIC_KEY: lf-pk-reqforge-local-0000000001
       LANGFUSE_SECRET_KEY: lf-sk-reqforge-local-0000000001

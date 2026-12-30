@@ -21,10 +21,24 @@ import type {
   UpdateProjectPayload,
   ProjectMember,
   JiraWorkspaceConfig,
+  JiraPolling,
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
 
+/** A sync downloads every ticket before it answers. */
+const SYNC_TIMEOUT_MS = 5 * 60 * 1000;
+
 export const jiraService = {
+  getPolling: async (): Promise<JiraPolling> => {
+    const response = await apiClient.get<JiraPolling>(endpoints.jira.polling);
+    return response.data;
+  },
+
+  updatePolling: async (intervalMinutes: number): Promise<JiraPolling> => {
+    const response = await apiClient.put<JiraPolling>(endpoints.jira.polling, { intervalMinutes });
+    return response.data;
+  },
+
   /**
    * Get paginated list of Jira tickets with filters
    */
@@ -84,7 +98,8 @@ export const jiraService = {
   syncTickets: async (): Promise<{ synced: number; projects: string[]; errors: { projectKey: string; error: string }[] }> => {
     const response = await apiClient.post<{ synced: number; projects: string[]; errors: { projectKey: string; error: string }[] }>(
       endpoints.jira.sync,
-      { fullSync: true }
+      {},
+      { timeout: SYNC_TIMEOUT_MS }
     );
     return response.data;
   },
@@ -156,7 +171,7 @@ export const jiraService = {
   },
 
   syncProject: async (key: string): Promise<{ synced: number; errors: { projectKey: string; error: string }[] }> => {
-    const response = await apiClient.post<{ synced: number; errors: { projectKey: string; error: string }[] }>(endpoints.jira.projectSync(key), {});
+    const response = await apiClient.post<{ synced: number; errors: { projectKey: string; error: string }[] }>(endpoints.jira.projectSync(key), {}, { timeout: SYNC_TIMEOUT_MS });
     return response.data;
   },
 

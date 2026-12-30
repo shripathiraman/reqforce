@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -40,3 +41,30 @@ class PromptPreviewResponse(BaseModel):
     sampleTicketKey: str | None
     fieldBreakdown: FieldBreakdown
     emptyFields: list[str]
+
+
+class SyncError(BaseModel):
+    projectKey: str
+    error: str
+
+
+class SyncResult(BaseModel):
+    # Tickets that were added or changed
+    synced: int
+    projects: list[str]
+    errors: list[SyncError]
+
+
+# 0 is off
+PollingInterval = Literal[0, 5, 15, 30, 60]
+
+
+class UpdatePollingRequest(BaseModel):
+    intervalMinutes: PollingInterval
+
+
+class PollingResponse(BaseModel):
+    intervalMinutes: PollingInterval
+    lastRunAt: datetime | None
+    # What failed in the last run
+    errors: list[SyncError]

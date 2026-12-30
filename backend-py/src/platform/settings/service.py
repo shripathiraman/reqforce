@@ -57,7 +57,6 @@ DEFAULT_FEATURE_FLAGS: dict[str, Any] = {
     "enableChatbot": True,
     "enableHitlWorkflow": True,
     "enableLangfuseTracing": True,
-    "enableJiraPolling": False,
 }
 
 DEFAULT_JIRA_CONFIG: dict[str, Any] = {

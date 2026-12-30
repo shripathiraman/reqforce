@@ -14,7 +14,7 @@ from sqlalchemy.sql import func
 from src.database import Base
 
 
-class JiraTicketStatus(str, enum.Enum):
+class JiraTicketStatus(enum.StrEnum):
     READY_FOR_PARSING = "ready_for_parsing"
     PARSING = "parsing"
     SCORING = "scoring"
@@ -60,6 +60,7 @@ class JiraProject(Base):
         JSONB, nullable=False, server_default=text("'[]'::jsonb")
     )
     created_by: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False), nullable=False, server_default=func.now()
     )

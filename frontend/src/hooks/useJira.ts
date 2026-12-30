@@ -18,6 +18,7 @@ import type {
   JiraProjectMeta,
   ProjectMember,
   JiraWorkspaceConfig,
+  JiraPolling,
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
 
@@ -105,6 +106,14 @@ export const useJiraWebhooks = (): UseQueryResult<JiraWebhookRegistration[]> => 
     queryFn: () => jiraService.getWebhooks(),
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
+  });
+};
+
+export const useJiraPolling = (): UseQueryResult<JiraPolling> => {
+  return useQuery({
+    queryKey: queryKeys.jiraTickets.polling(),
+    queryFn: () => jiraService.getPolling(),
+    refetchInterval: 60 * 1000,
   });
 };
 

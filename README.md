@@ -4,7 +4,7 @@ ReqForce takes requirements from Jira, scores their quality, generates test case
 
 The code and packages use the older name `reqforge`.
 
-> **Status: in migration.** The backend is moving from NestJS (`backend/`) to FastAPI (`backend-py/`). The screens and the data API work. The AI pipeline does not run on FastAPI yet: nothing there calls an LLM or syncs tickets from Jira. See [what works today](docs/architecture.md#what-works-today).
+> **Status: in migration.** The backend is moving from NestJS (`backend/`) to FastAPI (`backend-py/`). The screens, the data API and the download of Jira tickets work. The AI pipeline does not run on FastAPI yet: nothing there calls an LLM. See [what works today](docs/architecture.md#what-works-today).
 
 ## Run it locally
 
