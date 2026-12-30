@@ -7,7 +7,6 @@ import { formatDistanceToNow } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/utils/cn';
 import { toast } from 'sonner';
 import type { ExportJob } from '@/types/export.types';
 
@@ -65,6 +64,7 @@ export function ExportJobStatus({
               <Button
                 variant="ghost"
                 size="sm"
+                aria-label="Copy the job ID"
                 onClick={copyJobId}
                 className="h-6 w-6 p-0"
               >

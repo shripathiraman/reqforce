@@ -17,6 +17,8 @@ interface FilterSelectProps {
   onValueChange: (value: string) => void;
   options: FilterSelectOption[];
   placeholder?: string;
+  /** The name for screen readers */
+  label?: string;
   className?: string;
   triggerClassName?: string;
 }
@@ -30,6 +32,7 @@ export function FilterSelect({
   onValueChange,
   options,
   placeholder = 'All',
+  label,
   className,
   triggerClassName,
 }: FilterSelectProps) {
@@ -42,7 +45,7 @@ export function FilterSelect({
   return (
     <div className={cn('min-w-[140px]', className)}>
       <Select value={toInternal(value)} onValueChange={(v) => onValueChange(toExternal(v))}>
-        <SelectTrigger className={cn('h-9 text-sm', triggerClassName)}>
+        <SelectTrigger aria-label={label} className={cn('h-9 text-sm', triggerClassName)}>
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>

@@ -19,8 +19,6 @@ export interface ExportConfig {
   includeSteps?: boolean;
   includeMetadata?: boolean;
   includeTags?: boolean;
-  includeCost?: boolean;
-  includeHistory?: boolean;
 }
 
 export interface TriggerExportPayload {

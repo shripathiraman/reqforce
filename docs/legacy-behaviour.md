@@ -10,9 +10,9 @@ Ported: [ticket processing](specs/ticket-processing.md) and [test case generatio
 
 `backend-py` already has the same five metrics and pass marks: correctness 0.6, faithfulness 0.7, completeness 0.5, relevancy 0.6, structural quality 0.5. A test case passes only if every metric passes. NestJS also started an evaluation after each generation.
 
-## Not in `backend-py` at all
+## Out of scope
 
-- PDF and Zephyr export
+- PDF export, the forgotten-password email and the Confluence lookup. The last two never worked in NestJS either.
 
 ## References to `backend.md`
 

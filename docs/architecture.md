@@ -57,7 +57,7 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 |---|---|---|
 | Login, users, roles | Works | "Forgot password" replies that an email was sent, but none is. |
 | Test cases | Partial | List, edit (steps included), approve, reject and regenerate work. |
-| Exports | Partial | CSV and Excel work, with filters. PDF and Zephyr requests are refused with a message. People see only their own exports. |
+| Exports | Works | CSV and Excel with one row for each test step, and JSON for the import into Zephyr Scale or Xray (the import itself was not tried). People choose the filters and fields. PDF is out of scope. People see only their own exports. |
 | Settings, budgets, templates, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. Scoring reads the templates and the project's scoring config. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. |
 | Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
 | Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |

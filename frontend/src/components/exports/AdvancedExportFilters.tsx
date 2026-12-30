@@ -23,12 +23,11 @@ const STATUS_OPTIONS = [
   { value: 'pending_review', label: 'Pending Review' },
   { value: 'approved', label: 'Approved' },
   { value: 'rejected', label: 'Rejected' },
-  { value: 'completed', label: 'Completed' },
+  { value: 'archived', label: 'Archived' },
 ];
 
 const PRIORITY_OPTIONS = [
   { value: '', label: 'All Priorities' },
-  { value: 'critical', label: 'Critical' },
   { value: 'high', label: 'High' },
   { value: 'medium', label: 'Medium' },
   { value: 'low', label: 'Low' },
@@ -102,10 +101,11 @@ export function AdvancedExportFilters({
           <div className="grid gap-3 sm:grid-cols-2">
             {/* Status Filter */}
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-2">
+              <span className="block text-xs font-medium text-muted-foreground mb-2">
                 Status
-              </label>
+              </span>
               <FilterSelect
+                label="Status"
                 value={filters.status || ''}
                 onValueChange={(val) => handleFilterChange('status', val)}
                 options={STATUS_OPTIONS}
@@ -115,10 +115,11 @@ export function AdvancedExportFilters({
 
             {/* Priority Filter */}
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-2">
+              <span className="block text-xs font-medium text-muted-foreground mb-2">
                 Priority
-              </label>
+              </span>
               <FilterSelect
+                label="Priority"
                 value={filters.priority || ''}
                 onValueChange={(val) => handleFilterChange('priority', val)}
                 options={PRIORITY_OPTIONS}
@@ -128,10 +129,11 @@ export function AdvancedExportFilters({
 
             {/* Test Case Type Filter */}
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-2">
+              <span className="block text-xs font-medium text-muted-foreground mb-2">
                 Test Case Type
-              </label>
+              </span>
               <FilterSelect
+                label="Test Case Type"
                 value={filters.testCaseType || ''}
                 onValueChange={(val) => handleFilterChange('testCaseType', val)}
                 options={TEST_CASE_TYPES}
@@ -141,10 +143,11 @@ export function AdvancedExportFilters({
 
             {/* Module Filter - Dropdown populated from API */}
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-2">
+              <span className="block text-xs font-medium text-muted-foreground mb-2">
                 Module
-              </label>
+              </span>
               <FilterSelect
+                label="Module"
                 value={filters.module || ''}
                 onValueChange={(val) => handleFilterChange('module', val)}
                 options={[
@@ -157,10 +160,11 @@ export function AdvancedExportFilters({
 
             {/* Jira Ticket Key Filter */}
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-2">
+              <label htmlFor="export-jira-ticket" className="block text-xs font-medium text-muted-foreground mb-2">
                 Jira Ticket
               </label>
               <Input
+                id="export-jira-ticket"
                 type="text"
                 value={filters.ticketKey || ''}
                 onChange={(e) => handleFilterChange('ticketKey', e.target.value)}
@@ -171,10 +175,11 @@ export function AdvancedExportFilters({
 
             {/* Start Date */}
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-2">
+              <label htmlFor="export-from-date" className="block text-xs font-medium text-muted-foreground mb-2">
                 From Date
               </label>
               <Input
+                id="export-from-date"
                 type="date"
                 value={filters.startDate || ''}
                 onChange={(e) => handleFilterChange('startDate', e.target.value)}
@@ -184,10 +189,11 @@ export function AdvancedExportFilters({
 
             {/* End Date */}
             <div>
-              <label className="block text-xs font-medium text-muted-foreground mb-2">
+              <label htmlFor="export-to-date" className="block text-xs font-medium text-muted-foreground mb-2">
                 To Date
               </label>
               <Input
+                id="export-to-date"
                 type="date"
                 value={filters.endDate || ''}
                 onChange={(e) => handleFilterChange('endDate', e.target.value)}
