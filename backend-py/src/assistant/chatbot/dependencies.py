@@ -13,7 +13,7 @@ from src.exceptions import NotFoundError
 
 async def own_session(session_id: UUID, user: User, db: Db) -> ChatSession:
     session = await db.get(ChatSession, session_id)
-    if session is None or session.user_id != user.user_id:
+    if session is None or not session.is_active or session.user_id != user.user_id:
         raise NotFoundError("Chat session not found")
     return session
 
