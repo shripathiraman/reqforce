@@ -75,7 +75,7 @@ async def update_test_case(
 ) -> TestCaseDetailResponse:
     for field in changes.model_fields_set - {"steps"}:
         setattr(test_case, field, getattr(changes, field))
-    if changes.steps is not None:
+    if "steps" in changes.model_fields_set:
         await _replace_steps(db, test_case.id, changes.steps)
     await db.commit()
     await db.refresh(test_case)
