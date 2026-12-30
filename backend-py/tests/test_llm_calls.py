@@ -197,6 +197,33 @@ async def test_without_any_key_the_error_says_what_to_do(
         await service.complete(call, system="s", prompt="p")
 
 
+# From the model pages on developers.openai.com, read on 2026-12-30: gpt-6.2-sol rejects `none`
+@pytest.mark.parametrize(
+    ("model", "effort"),
+    [("gpt-6.2-sol", "low"), ("gpt-6-luna", "none"), ("gpt-5.4", "none"), ("gpt-5.4-mini", "none")],
+)
+async def test_each_openai_model_gets_a_reasoning_effort_that_it_accepts(
+    service: LlmService,
+    call: LlmCall,
+    provider: Provider,
+    execute: Execute,
+    model: str,
+    effort: str,
+) -> None:
+    configure(
+        execute,
+        primary=slot("openai", "openai-key", model, model),
+        fallback=slot("groq", "", "x", "x"),
+    )
+
+    await service.complete(replace(call, max_tokens=300), system="s", prompt="p")
+
+    body = provider.body()
+    assert (body["model"], body["reasoning_effort"]) == (model, effort)
+    # Thinking counts towards the limit, so without room for it the answer is cut off
+    assert (body["max_completion_tokens"] > 300) == (effort != "none")
+
+
 # ── Failures ─────────────────────────────────────────────────────────
 
 
@@ -251,6 +278,51 @@ async def test_when_both_providers_fail_the_error_names_the_reasons(
     assert "Groq refused the API key" in error.value.message
     assert "OpenAI does not offer the model gpt-6-luna" in error.value.message
     assert [row[2] for row in usage(execute)] == ["failed", "failed"]
+
+
+async def test_a_refused_request_shows_the_providers_own_explanation(
+    service: LlmService, call: LlmCall, provider: Provider
+) -> None:
+    text = "Unsupported value: 'none' is not supported\n with the 'gpt-6.2-sol' model."
+    provider.answers = {GROQ: [refusal(400, text)], OPENAI: [refusal(401, "Key sk-1 is wrong")]}
+
+    with pytest.raises(LlmUnavailableError) as error:
+        await service.complete(call, system="s", prompt="p")
+
+    assert (
+        "Groq refused the request (HTTP 400): Unsupported value: 'none' is not supported"
+        " with the 'gpt-6.2-sol' model." in error.value.message
+    )
+    assert "sk-1" not in error.value.message
+
+
+@pytest.mark.parametrize(
+    ("message", "more"),
+    [
+        ("Bad key groq-key", {}),
+        ("Bad key gsk_abc123DEF", {}),
+        ("Cannot read: the secret plan is to move to Mars", {}),
+        ("Mars", {"param": "messages.[1].content"}),
+        (["not", "text"], {}),
+    ],
+)
+async def test_the_explanation_never_repeats_a_key_or_the_prompt(
+    service: LlmService,
+    call: LlmCall,
+    provider: Provider,
+    execute: Execute,
+    message: Any,
+    more: dict[str, Any],
+) -> None:
+    configure(execute, openai_key="")
+    provider.answers[GROQ] = [refusal(400, message, **more)]
+
+    with pytest.raises(LlmUnavailableError) as error:
+        await service.complete(call, system="s", prompt="The secret plan is to move to Mars.")
+
+    assert "HTTP 400" in error.value.message
+    for private in ("groq-key", "gsk_abc", "secret plan", "Mars"):
+        assert private not in error.value.message
 
 
 async def test_a_slow_provider_is_cut_off_and_recorded_as_a_timeout(

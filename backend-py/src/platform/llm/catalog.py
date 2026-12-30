@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 
 MILLION = 1_000_000
 THINKING_TOKENS = 1024
+# It cannot be told not to think, and an answer that is cut off is lost. Only what is used is paid.
+SOL_THINKING_TOKENS = 8192
 
 
 @dataclass(frozen=True)
@@ -43,8 +45,10 @@ class Provider:
         return Model(dearest.input, dearest.input, dearest.output)
 
 
-def _thinks_little(input_price: float, cached: float, output: float) -> Model:
-    return Model(input_price, cached, output, THINKING_TOKENS, "low")
+def _thinks_little(
+    input_price: float, cached: float, output: float, tokens: int = THINKING_TOKENS
+) -> Model:
+    return Model(input_price, cached, output, tokens, "low")
 
 
 def _does_not_think(input_price: float, cached: float, output: float) -> Model:
@@ -73,7 +77,7 @@ PROVIDERS = {
         base_url="https://api.openai.com/v1",
         models={
             "gpt-6-luna": _does_not_think(0.10, 0.01, 0.50),
-            "gpt-6.2-sol": _does_not_think(2.00, 0.10, 10.00),
+            "gpt-6.2-sol": _thinks_little(2.00, 0.10, 10.00, SOL_THINKING_TOKENS),
             "gpt-5.4-mini": _does_not_think(0.75, 0.075, 4.50),
             "gpt-5.4": _does_not_think(2.50, 0.25, 15.00),
         },
