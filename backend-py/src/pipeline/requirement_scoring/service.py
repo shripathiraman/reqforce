@@ -56,6 +56,12 @@ class Score:
     next_status: JiraTicketStatus
 
 
+def requirement_lists(ticket: JiraTicket) -> tuple[list[str], list[str]]:
+    """Acceptance criteria and constraints."""
+    constraints = (ticket.parsed_fields or {}).get("constraints")
+    return _texts(ticket.acceptance_criteria), _texts(constraints)
+
+
 def _texts(value: Any) -> list[str]:
     """Criteria are a list, or text with one on each line."""
     if isinstance(value, str):
@@ -82,8 +88,7 @@ def score_call(user_id: UUID, role: str, ticket_id: UUID) -> LlmCall:
 def _apply_rules(
     ticket: JiraTicket, description: str, config: ScoringConfig | None
 ) -> RequirementEvaluation:
-    criteria = _texts(ticket.acceptance_criteria)
-    constraints = _texts((ticket.parsed_fields or {}).get("constraints"))
+    criteria, constraints = requirement_lists(ticket)
     if config:
         return evaluate_rules(config.rules, ticket.summary, description, criteria, constraints)
     return evaluate(ticket.summary, description, criteria, constraints)

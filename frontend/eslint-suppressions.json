@@ -179,11 +179,6 @@
       "count": 1
     }
   },
-  "src/pages/admin/rule-engine/TestConsoleTab.tsx": {
-    "jsx-a11y/label-has-associated-control": {
-      "count": 3
-    }
-  },
   "src/pages/assistant/chatbot/ChatbotPage.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1

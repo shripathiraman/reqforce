@@ -13,6 +13,8 @@ from fastapi import status
 from src.exceptions import AppException
 
 PAGE_SIZE = 100
+# The most that Jira sends in one bulk fetch
+FETCH_SIZE = 100
 # The parts of Atlassian Document Format that hold words. The others hold blocks.
 TEXT_BLOCKS = {"paragraph", "heading", "codeBlock"}
 
@@ -79,6 +81,23 @@ async def search_issues(
         if limit or not token or token == body.get("nextPageToken"):
             return list(issues.values())
         body["nextPageToken"] = token
+
+
+async def fetch_issues(
+    client: httpx.AsyncClient, credentials: dict[str, str], keys: list[str], fields: list[str]
+) -> list[dict[str, Any]]:
+    """The tickets with these keys. Jira leaves out those it cannot find, unlike a search by key,
+    which fails as a whole."""
+    issues: list[dict[str, Any]] = []
+    for start in range(0, len(keys), FETCH_SIZE):
+        body = {"issueIdsOrKeys": keys[start : start + FETCH_SIZE], "fields": fields}
+        response = await _send(client, credentials, "POST", "issue/bulkfetch", json=body)
+        if response.status_code != 200:
+            raise JiraError(
+                f"Jira refused to send the tickets (HTTP {response.status_code}){_reason(response)}"
+            )
+        issues += response.json().get("issues") or []
+    return issues
 
 
 async def check_project_is_visible(

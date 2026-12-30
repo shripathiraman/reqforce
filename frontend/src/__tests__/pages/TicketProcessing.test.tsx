@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Toaster } from 'sonner';
 import { MemoryRouter } from 'react-router-dom';
 import { useJiraTickets } from '@/hooks/useJira';
+import { useResyncSelectedTickets } from '@/hooks/useJiraMutations';
 import { JiraTicketsPage } from '@/pages/workspace/jira-tickets/JiraTicketsPage';
 import { TicketDetailDrawer } from '@/pages/workspace/jira-tickets/TicketDetailDrawer';
 import { AuthProvider } from '@/providers/AuthProvider';
@@ -142,5 +143,22 @@ describe('a ticket that was processed', () => {
 
     expect(await screen.findByRole('button', { name: 'Process Again' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Request Review' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ synced: 1, errors: [] }, 'Updated 1 ticket(s) from Jira'],
+    [{ synced: 0, errors: [] }, 'Nothing changed in Jira for these tickets'],
+    [
+      { synced: 0, errors: [{ projectKey: 'DM', error: 'Jira did not return DM-2.' }] },
+      'Re-sync problem in DM: Jira did not return DM-2.',
+    ],
+  ])('tells the result of a re-sync: %o', async (answer, message) => {
+    server.use(http.post(`${API}/jira/projects/resync`, () => HttpResponse.json(answer)));
+    render(<Toaster />);
+    const { result } = renderHook(() => useResyncSelectedTickets(), { wrapper: createWrapper() });
+
+    result.current.mutate(['t1']);
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
   });
 });

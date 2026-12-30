@@ -19,7 +19,7 @@ from src.identity.security import CurrentUser, require_roles
 from src.langfuse_client import get_system_prompt
 from src.pipeline import lifecycle
 from src.pipeline.generator.jobs import close_job, ensure_job, send_generation
-from src.pipeline.intake import sync_and_process
+from src.pipeline.intake import resync_and_process, sync_and_process
 from src.pipeline.jira import tickets
 from src.pipeline.jira.dependencies import (
     ProjectFilter,
@@ -42,6 +42,7 @@ from src.pipeline.jira.schemas import (
     PollingResponse,
     PromptPreviewRequest,
     PromptPreviewResponse,
+    ResyncRequest,
     SyncResult,
     TicketDetailResponse,
     TicketFilters,
@@ -579,10 +580,14 @@ async def sync_single_project(
 
 
 @jira_router.post("/projects/resync")
-async def resync_projects(
-    _user: Annotated[CurrentUser, Depends(require_roles("admin", "qa_lead"))],
-) -> dict[str, Any]:
-    return {"resynced": 0, "message": "Resync triggered"}
+async def resync_selected_tickets(
+    dto: ResyncRequest,
+    user: Lead,
+    visible: TicketFilter,
+    jira: Annotated[httpx.AsyncClient, Depends(get_jira_client)],
+    db: Db,
+) -> SyncResult:
+    return await resync_and_process(db, jira, dto.ticket_ids, visible, user.user_id)
 
 
 @jira_router.post("/validate-token")

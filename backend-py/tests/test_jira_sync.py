@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -356,3 +357,86 @@ async def test_polling_frequency_is_refused(
     )
 
     assert response.status_code == expected
+
+
+async def resync(client: AsyncClient, headers: Headers, *ids: str) -> dict[str, Any]:
+    response = await client.post(
+        f"{API}/projects/resync", headers=headers, json={"ticketIds": list(ids)}
+    )
+    assert response.status_code == 200, response.text
+    result: dict[str, Any] = response.json()
+    return result
+
+
+async def test_resync_downloads_only_the_chosen_tickets(
+    migrated_client: AsyncClient, admin: Headers, monitor: Any, jira: FakeJira
+) -> None:
+    await monitor("DM", triggerStatuses=["To Do"])
+    jira.issues["DM"] = [issue(f"DM-{n}", f"Story {n}") for n in range(1, 4)]
+    await sync(migrated_client, admin)
+    before = await tickets(migrated_client, admin)
+    project = (await migrated_client.get(f"{API}/projects", headers=admin)).json()[0]
+    # DM-1 no longer passes the project's filters. The person still asked for it.
+    jira.issues["DM"] = [
+        issue("DM-1", "New title", status={"name": "Done"}),
+        issue("DM-2", "Story 2"),
+        issue("DM-3", "Another title"),
+    ]
+
+    result = await resync(migrated_client, admin, before["DM-1"]["id"], before["DM-2"]["id"])
+
+    assert result == {"synced": 1, "projects": ["DM"], "errors": []}
+    assert jira.fetches[0]["issueIdsOrKeys"] == ["DM-1", "DM-2"]
+    after = await tickets(migrated_client, admin)
+    assert {key: after[key]["summary"] for key in after} == {
+        "DM-1": "New title",
+        "DM-2": "Story 2",
+        "DM-3": "Story 3",
+    }
+    # Otherwise the next poll would skip what changed in the other tickets
+    synced = (await migrated_client.get(f"{API}/projects", headers=admin)).json()[0]
+    assert synced["lastSyncedAt"] == project["lastSyncedAt"]
+
+
+async def test_resync_names_the_tickets_that_jira_does_not_return(
+    migrated_client: AsyncClient, admin: Headers, monitor: Any, jira: FakeJira
+) -> None:
+    await monitor("DM")
+    jira.issues["DM"] = [issue(f"DM-{n}", f"Story {n}") for n in range(1, 4)]
+    await sync(migrated_client, admin)
+    saved = await tickets(migrated_client, admin)
+    jira.issues = {"DM": [issue("DM-1", "New title")], "OPS": [issue("OPS-7", "Story 3")]}
+    jira.moved["DM-3"] = "OPS-7"
+
+    result = await resync(migrated_client, admin, *(ticket["id"] for ticket in saved.values()))
+
+    assert result["synced"] == 1
+    assert result["errors"] == [
+        {
+            "projectKey": "DM",
+            "error": "Jira did not return DM-2, DM-3. "
+            "They are deleted, moved, or hidden from the service account.",
+        }
+    ]
+    assert sorted(await tickets(migrated_client, admin)) == ["DM-1", "DM-2", "DM-3"]
+
+
+async def test_resync_of_an_unknown_ticket_is_refused(
+    migrated_client: AsyncClient, admin: Headers, jira: FakeJira
+) -> None:
+    response = await migrated_client.post(
+        f"{API}/projects/resync", headers=admin, json={"ticketIds": [str(uuid4())]}
+    )
+
+    assert response.status_code == 404
+    assert jira.fetches == []
+
+
+async def test_testers_cannot_resync(migrated_client: AsyncClient, sign_in: SignIn) -> None:
+    headers = await sign_in("tess", "qa_tester")
+
+    response = await migrated_client.post(
+        f"{API}/projects/resync", headers=headers, json={"ticketIds": [str(uuid4())]}
+    )
+
+    assert response.status_code == 403

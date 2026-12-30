@@ -78,7 +78,6 @@ ignore = ["E501"]
 "src/platform/dashboard/router.py" = ["B008", "FAST002"]
 "src/platform/notifications/models.py" = ["UP042"]
 "src/platform/notifications/router.py" = ["B008", "FAST002"]
-"src/platform/project_config/router.py" = ["B008", "FAST002"]
 "src/platform/token_usage/models.py" = ["UP042"]
 "src/platform/token_usage/router.py" = ["B008", "FAST002"]
 "src/workspace/export/models.py" = ["UP042"]
@@ -98,7 +97,6 @@ module = [
     "src.pipeline.evaluation.router",
     "src.platform.dashboard.service",
     "src.platform.notifications.service",
-    "src.platform.project_config.service",
 ]
 ignore_errors = true
 

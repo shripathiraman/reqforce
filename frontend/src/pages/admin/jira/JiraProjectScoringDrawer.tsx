@@ -21,9 +21,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/utils/cn';
+import { getErrorMessage } from '@/utils/http';
 import { formatRelative } from 'date-fns';
 import {
-  useFilteredTemplates,
+  useTemplates,
   useScoringConfig,
   useScoringConfigHistory,
   useSaveScoringConfig,
@@ -36,6 +37,7 @@ import type {
   ScoringRule,
   UpsertScoringConfigPayload,
   ConfigTestResult,
+  ProjectScoringConfig,
 } from '@/types/scoring-config.types';
 import type { JiraProject } from '@/types/jira.types';
 import type { LlmConfig } from '@/hooks/useSettings';
@@ -138,19 +140,19 @@ function TemplateCard({
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="font-semibold text-sm text-foreground">{template.name}</span>
             {template.tier === 'premium' && (
-              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-400 uppercase tracking-wider">
                 <Crown className="w-2.5 h-2.5" />
                 Premium
               </span>
             )}
             {template.isBuiltin && (
-              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-purple-500/30 bg-purple-500/10 text-purple-600 dark:text-purple-400 uppercase tracking-wider">
+              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-purple-500/30 bg-purple-500/10 text-purple-800 dark:text-purple-400 uppercase tracking-wider">
                 Built-in
               </span>
             )}
           </div>
           {template.industry && template.industry !== 'generic' && (
-            <span className="inline-block mt-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-muted-foreground uppercase tracking-wider">
+            <span className="inline-block mt-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-muted text-foreground uppercase tracking-wider">
               {INDUSTRY_LABELS[template.industry] ?? template.industry}
             </span>
           )}
@@ -221,8 +223,8 @@ function RuleRow({
           className={cn(
             'text-xs font-bold px-2 py-1 rounded-full',
             rule.points > 0
-              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-              : 'bg-red-500/10 text-red-600 dark:text-red-400',
+              ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-400'
+              : 'bg-red-500/10 text-red-800 dark:text-red-400',
           )}
         >
           {rule.points > 0 ? '+' : ''}{rule.points} pts
@@ -244,10 +246,10 @@ function TestPanel({
 
   const run = async () => {
     try {
-      const data = await testMutation.mutateAsync({ proposedRules: rules, limit: 10 });
+      const data = await testMutation.mutateAsync({ rules, limit: 10 });
       setResults(data);
-    } catch {
-      toast.error('Test run failed');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Test run failed'));
     }
   };
 
@@ -257,7 +259,8 @@ function TestPanel({
         <div>
           <h3 className="text-sm font-semibold text-foreground">Dry-Run Test</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Run against the last 10 scored tickets — no DB writes.
+            Compares the rule score of the last 10 scored tickets, without the AI adjustment.
+            Nothing is saved.
           </p>
         </div>
         <Button
@@ -304,9 +307,9 @@ function TestPanel({
                       className={cn(
                         'text-[10px] font-bold',
                         r.delta > 0
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-400'
                           : r.delta < 0
-                          ? 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
+                          ? 'border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-400'
                           : 'border-border text-muted-foreground',
                       )}
                     >
@@ -340,7 +343,12 @@ const INDUSTRY_OPTIONS = [
   { value: 'ecommerce', label: 'E-commerce' },
 ];
 
-export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProjectScoringDrawerProps) {
+/** The key gives each project a new form, so that no value of the last one stays. */
+export function JiraProjectScoringDrawer(props: JiraProjectScoringDrawerProps) {
+  return <ScoringDrawer key={props.project?.id} {...props} />;
+}
+
+function ScoringDrawer({ project, open, onClose }: JiraProjectScoringDrawerProps) {
   const [activeTab, setActiveTab] = useState<Tab>('rules');
   const [changeSummary, setChangeSummary] = useState('');
   const [industryFilter, setIndustryFilter] = useState(INDUSTRY_ALL);
@@ -348,14 +356,8 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
 
   const projectId = project?.id || '';
 
-  // Translate the sentinel back to undefined so the API sees no filter
-  const industryParam = industryFilter === INDUSTRY_ALL ? undefined : industryFilter;
-
   // Remote data
-  const { data: templates = [], isLoading: templatesLoading } = useFilteredTemplates({
-    industry: industryParam,
-    tier: tierFilter || undefined,
-  });
+  const { data: templates = [], isLoading: templatesLoading } = useTemplates();
   const {
     data: existingConfig,
     isLoading: configLoading,
@@ -372,7 +374,8 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
 
   // Local form state
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
-  const [effectiveRules, setEffectiveRules] = useState<ScoringRule[]>([]);
+  // Null while the project uses the rules of the template as they are
+  const [ownRules, setOwnRules] = useState<ScoringRule[] | null>(null);
   const [thresholdBlocker, setThresholdBlocker] = useState(3);
   const [thresholdRefinement, setThresholdRefinement] = useState(7);
   const [ruleEngineWeight, setRuleEngineWeight] = useState(0.5);
@@ -381,47 +384,38 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
   const [llmConfidenceThreshold, setLlmConfidenceThreshold] = useState(70);
   const [seeded, setSeeded] = useState(false);
 
-  // Seed local state once config arrives
-  if (open && !seeded && !configLoading && existingConfig) {
-    setSelectedTemplateId(existingConfig.templateId);
-    setThresholdBlocker(existingConfig.thresholdBlocker);
-    setThresholdRefinement(existingConfig.thresholdRefinement);
-    setRuleEngineWeight(existingConfig.ruleEngineWeight);
-    setLlmModel(existingConfig.llmModel || LLM_MODEL_DEFAULT_SENTINEL);
-    setLlmMaxTokens(existingConfig.llmMaxTokens);
-    setLlmConfidenceThreshold(existingConfig.llmConfidenceThreshold);
+  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
+  const effectiveRules = ownRules ?? selectedTemplate?.rules ?? [];
+  const shownTemplates = templates.filter(
+    (t) =>
+      (industryFilter === INDUSTRY_ALL || t.industry === industryFilter) &&
+      (!tierFilter || t.tier === tierFilter),
+  );
+
+  const showConfig = (config: ProjectScoringConfig) => {
+    setSelectedTemplateId(config.templateId);
+    setOwnRules(config.ruleOverrides?.length ? config.ruleOverrides : null);
+    setThresholdBlocker(config.thresholdBlocker);
+    setThresholdRefinement(config.thresholdRefinement);
+    setRuleEngineWeight(config.ruleEngineWeight);
+    setLlmModel(config.llmModel || LLM_MODEL_DEFAULT_SENTINEL);
+    setLlmMaxTokens(config.llmMaxTokens);
+    setLlmConfidenceThreshold(config.llmConfidenceThreshold);
+  };
+
+  // Fill the form once the config arrives
+  if (!seeded && existingConfig) {
     setSeeded(true);
+    showConfig(existingConfig);
   }
 
-  // Seed rules when template list arrives
-  if (open && seeded && selectedTemplateId && effectiveRules.length === 0 && templates.length > 0) {
-    const tpl = templates.find((t) => t.id === selectedTemplateId);
-    if (tpl) {
-      const overrides = existingConfig?.ruleOverrides;
-      if (overrides && overrides.length > 0) {
-        setEffectiveRules(overrides);
-      } else {
-        setEffectiveRules(tpl.rules.map((r) => ({ ...r })));
-      }
-    }
-  }
-
-  // Reset seeded state when closed
-  if (!open && seeded) {
-    setSeeded(false);
-    setEffectiveRules([]);
-    setActiveTab('rules');
-  }
-
-  const handleTemplateChange = (templateId: string, baseRules: ScoringRule[]) => {
+  const handleTemplateChange = (templateId: string) => {
     setSelectedTemplateId(templateId);
-    setEffectiveRules(baseRules.map((r) => ({ ...r })));
+    setOwnRules(null);
   };
 
   const handleRuleToggle = (ruleId: string) => {
-    setEffectiveRules((prev) =>
-      prev.map((r) => (r.id === ruleId ? { ...r, enabled: !r.enabled } : r)),
-    );
+    setOwnRules(effectiveRules.map((r) => (r.id === ruleId ? { ...r, enabled: !r.enabled } : r)));
   };
 
   const handleSave = async () => {
@@ -434,7 +428,6 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
       return;
     }
 
-    const selectedTemplate = templates.find((t) => t.id === selectedTemplateId);
     const baseRules = selectedTemplate?.rules ?? [];
     const rulesChanged =
       JSON.stringify(effectiveRules.map((r) => ({ id: r.id, enabled: r.enabled }))) !==
@@ -466,9 +459,8 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
   const handleRollback = async (versionId: string, versionNumber: number) => {
     if (!confirm(`Roll back to version ${versionNumber}?`)) return;
     try {
-      await rollbackMutation.mutateAsync(versionId);
+      showConfig(await rollbackMutation.mutateAsync(versionId));
       toast.success(`Rolled back to version ${versionNumber}`);
-      setSeeded(false); // Refetch
     } catch {
       toast.error('Rollback failed');
     }
@@ -482,11 +474,11 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
       <SheetContent side="right" className="w-full sm:w-[540px] md:w-[620px] sm:max-w-none border-l border-border bg-background p-0 flex flex-col shadow-2xl">
         <SheetHeader className="p-6 border-b border-border bg-muted/20">
           <SheetTitle className="text-xl font-semibold text-foreground flex items-center gap-3">
-            <span className="p-2 bg-emerald-500/10 text-emerald-500 rounded-md">
+            <span className="p-2 bg-emerald-500/10 text-emerald-800 rounded-md">
               <BarChart2 className="w-5 h-5" />
             </span>
             Scoring Config
-            <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-muted text-muted-foreground">{project?.projectKey}</span>
+            <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-muted text-foreground">{project?.projectKey}</span>
           </SheetTitle>
           <SheetDescription className="text-muted-foreground mt-2">
             Define how requirement scores are calculated for this project.
@@ -540,14 +532,14 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
                   </div>
                 </div>
 
-                {templates.length === 0 && !templatesLoading ? (
+                {shownTemplates.length === 0 ? (
                   <p className="text-xs text-muted-foreground text-center py-6 border border-dashed border-border rounded-lg">
                     No templates match the selected filters.
                   </p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {templates.map((t) => (
-                      <TemplateCard key={t.id} template={t} selected={t.id === selectedTemplateId} onSelect={() => handleTemplateChange(t.id, t.rules)} />
+                    {shownTemplates.map((t) => (
+                      <TemplateCard key={t.id} template={t} selected={t.id === selectedTemplateId} onSelect={() => handleTemplateChange(t.id)} />
                     ))}
                   </div>
                 )}
@@ -567,7 +559,8 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
               {effectiveRules.length > 0 && (
                 <div className="space-y-3">
                   <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">3. Dry-Run Test</h3>
-                  <TestPanel projectId={projectId} rules={effectiveRules} />
+                  {/* The key drops a result when the rules change */}
+                  <TestPanel key={JSON.stringify(effectiveRules)} projectId={projectId} rules={effectiveRules} />
                 </div>
               )}
             </div>
@@ -656,7 +649,7 @@ export function JiraProjectScoringDrawer({ project, open, onClose }: JiraProject
               ) : (
                 history.map((v) => (
                   <div key={v.id} className={cn('flex items-start gap-4 p-4 rounded-xl border transition-colors', v.isCurrent ? 'border-blue-500/40 bg-blue-500/5' : 'border-border bg-card hover:bg-muted/20')}>
-                    <div className="flex-shrink-0 mt-0.5"><span className={cn('text-xs font-bold px-2 py-1 rounded-full', v.isCurrent ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30' : 'bg-muted text-muted-foreground border border-border')}>v{v.versionNumber}</span></div>
+                    <div className="flex-shrink-0 mt-0.5"><span className={cn('text-xs font-bold px-2 py-1 rounded-full', v.isCurrent ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30' : 'bg-muted text-foreground border border-border')}>v{v.versionNumber}</span></div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-foreground">{v.changeSummary || 'No summary'}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">{formatRelative(new Date(v.createdAt), new Date())}{v.changedBy && ` · by ${v.changedBy}`}</p>

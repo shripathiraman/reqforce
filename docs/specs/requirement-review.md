@@ -9,7 +9,7 @@ When [ticket processing](ticket-processing.md) moves a ticket to `review_require
 - **Reviewer:** the active QA lead of the tenant with the fewest open reviews. Without a QA lead, the admin who started the job, or else another admin.
 - **Deadline:** 24 hours (`hitl_review_expiry_hours`).
 - **Snapshot:** the requirement as it was scored, the score, the reason why a person is needed, and the suggested improvements.
-- The reviewer is notified, and so is the person who started the job.
+- The reviewer is notified, and so is the person who started the job. After scoring by a click only the reviewer is, because the person who clicked sees the result at once.
 
 A ticket has at most one open review. If the ticket is scored again and still needs a person, the open review gets the new score and keeps its reviewer and deadline.
 

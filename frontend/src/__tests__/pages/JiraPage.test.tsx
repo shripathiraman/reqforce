@@ -250,6 +250,141 @@ describe('Jira admin page', () => {
     expect(drawer.getByRole('spinbutton', { name: 'Max Tokens' })).toBeInTheDocument();
   });
 
+  describe('scoring of a project that has a config', () => {
+    const rule = {
+      id: 'r1',
+      name: 'Has criteria',
+      enabled: true,
+      points: 4,
+      condition: { field: 'acceptanceCriteria', operator: 'isNotEmpty', value: '' },
+    };
+    const template = {
+      id: 't-1',
+      name: 'Standard',
+      description: '',
+      isBuiltin: true,
+      industry: 'generic',
+      tier: 'standard',
+      rules: [rule],
+    };
+    const scoring = {
+      templateId: 't-1',
+      ruleOverrides: null,
+      thresholdBlocker: 4,
+      thresholdRefinement: 8,
+      ruleEngineWeight: 0.5,
+      llmModel: null,
+      llmMaxTokens: 1500,
+      llmConfidenceThreshold: 70,
+    };
+
+    beforeEach(() => {
+      server.use(
+        http.get(`${API}/templates`, () =>
+          HttpResponse.json([
+            template,
+            { ...template, id: 't-2', name: 'Clinical', industry: 'healthcare', tier: 'premium' },
+          ]),
+        ),
+        http.get(`${API}/projects/p-1/scoring-config`, () => HttpResponse.json(scoring)),
+      );
+    });
+
+    it('tries out the rules as they are on the page', async () => {
+      let sent: unknown;
+      server.use(
+        http.post(`${API}/projects/p-1/scoring-config/test`, async ({ request }) => {
+          sent = await request.json();
+          return HttpResponse.json([
+            {
+              ticketKey: 'TES-1',
+              summary: 'Log in',
+              currentScore: 6,
+              proposedScore: 0,
+              delta: -6,
+              firedRules: [],
+            },
+          ]);
+        }),
+      );
+      const { user, drawer } = await openDrawer('SCORING');
+
+      await user.click(await drawer.findByRole('switch', { name: 'Has criteria' }));
+      await user.click(drawer.getByRole('button', { name: 'Run Test' }));
+
+      expect(await drawer.findByText('6 → 0')).toBeInTheDocument();
+      expect(sent).toEqual({ rules: [{ ...rule, enabled: false }], limit: 10 });
+      // The result belongs to the rules that were tested
+      await user.click(drawer.getByRole('switch', { name: 'Has criteria' }));
+      expect(drawer.queryByText('6 → 0')).not.toBeInTheDocument();
+    });
+
+    it('filters the templates and keeps the chosen one', async () => {
+      const { user, drawer } = await openDrawer('SCORING');
+      await drawer.findByRole('button', { name: /^Standard.*rules/ });
+
+      await user.click(drawer.getByRole('button', { name: '★ Premium' }));
+
+      expect(drawer.getByRole('button', { name: /^Clinical/ })).toBeInTheDocument();
+      expect(drawer.queryByRole('button', { name: /^Standard.*rules/ })).not.toBeInTheDocument();
+      expect(drawer.getByRole('switch', { name: 'Has criteria' })).toBeInTheDocument();
+    });
+
+    it('shows the restored values after a rollback', async () => {
+      const version = { configId: 'c', configSnapshot: {}, changedBy: '', createdAt: '2026-12-30T08:00:00' };
+      server.use(
+        http.get(`${API}/projects/p-1/scoring-config/history`, () =>
+          HttpResponse.json([
+            { ...version, id: 'v-2', versionNumber: 2, changeSummary: 'Stricter', isCurrent: true },
+            { ...version, id: 'v-1', versionNumber: 1, changeSummary: 'First', isCurrent: false },
+          ]),
+        ),
+        http.post(`${API}/projects/p-1/scoring-config/rollback`, () =>
+          HttpResponse.json({
+            ...scoring,
+            thresholdBlocker: 2,
+            ruleOverrides: [{ ...rule, enabled: false }],
+          }),
+        ),
+      );
+      vi.stubGlobal('confirm', () => true);
+      const { user, drawer } = await openDrawer('SCORING');
+      await user.click(await drawer.findByRole('button', { name: 'History' }));
+      expect(await drawer.findByText('v2')).toBeInTheDocument();
+
+      await user.click(drawer.getByRole('button', { name: 'Restore' }));
+      expect(await screen.findByText('Rolled back to version 1')).toBeInTheDocument();
+
+      await user.click(drawer.getByRole('button', { name: 'Advanced' }));
+      expect(drawer.getByRole('slider', { name: 'Blocker (0–9)' })).toHaveAttribute('aria-valuenow', '2');
+      await user.click(drawer.getByRole('button', { name: 'Scoring Rules' }));
+      expect(drawer.getByRole('switch', { name: 'Has criteria' })).not.toBeChecked();
+      vi.unstubAllGlobals();
+    });
+
+    it('does not carry values over to another project', async () => {
+      server.use(
+        http.get(`${API}/jira/projects`, () =>
+          HttpResponse.json([project, { ...project, id: 'p-2', projectKey: 'OPS' }]),
+        ),
+        http.get(`${API}/jira/projects/OPS/config`, () => HttpResponse.json(config)),
+        http.get(`${API}/projects/p-2/scoring-config`, () => HttpResponse.json({}, { status: 404 })),
+      );
+      const user = renderPage();
+      await user.click((await screen.findAllByRole('button', { name: 'SCORING' }))[0]);
+      expect(await screen.findByRole('switch', { name: 'Has criteria' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await user.click((await screen.findAllByRole('button', { name: 'SCORING' }))[1]);
+
+      const drawer = within(await screen.findByRole('dialog'));
+      await drawer.findByRole('button', { name: /^Standard.*rules/ });
+      expect(drawer.queryByRole('switch')).not.toBeInTheDocument();
+      await user.click(drawer.getByRole('button', { name: 'Advanced' }));
+      expect(drawer.getByRole('slider', { name: 'Blocker (0–9)' })).toHaveAttribute('aria-valuenow', '3');
+    });
+  });
+
   it.each([
     ['RULES', 'tab', 'Sync Rules'],
     ['RULES', 'tab', 'Team Access'],

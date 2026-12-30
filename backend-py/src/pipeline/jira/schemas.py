@@ -58,6 +58,10 @@ class SyncResult(BaseModel):
     errors: list[SyncError]
 
 
+class ResyncRequest(CamelModel):
+    ticket_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+
 # 0 is off
 PollingInterval = Literal[0, 5, 15, 30, 60]
 

@@ -10,13 +10,14 @@ from typing import Any
 from uuid import UUID
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.exceptions import BadRequestError
+from src.exceptions import BadRequestError, NotFoundError
 from src.pipeline.jira.client import (
     JiraError,
     check_project_is_visible,
+    fetch_issues,
     field_text,
     quote,
     search_issues,
@@ -233,3 +234,48 @@ async def sync_projects(
         await db.commit()
         result.projects.append(project.project_key)
     return result
+
+
+async def resync_tickets(
+    db: AsyncSession,
+    jira: httpx.AsyncClient,
+    ticket_ids: Sequence[UUID],
+    visible: ColumnElement[bool],
+    user_id: UUID,
+) -> tuple[SyncResult, list[JiraProject]]:
+    """Download the chosen tickets, also those that the project's filters now leave out."""
+    credentials = await require_jira_credentials(db)
+    rows = await db.execute(
+        select(JiraProject, JiraTicket.jira_key)
+        .join(JiraTicket, JiraTicket.project_id == JiraProject.id)
+        .where(JiraTicket.id.in_(ticket_ids), visible)
+        .order_by(JiraProject.project_key, JiraTicket.jira_key)
+    )
+    chosen: dict[JiraProject, list[str]] = {}
+    for project, key in rows:
+        chosen.setdefault(project, []).append(key)
+    if not chosen:
+        raise NotFoundError("None of the chosen tickets were found")
+    result = SyncResult(synced=0, projects=[], errors=[])
+    for project, keys in chosen.items():
+        fields = _wanted_fields(project)
+        # Ends the read transaction, so that none stays open while Jira answers
+        await db.commit()
+        try:
+            sent = await fetch_issues(jira, credentials, keys, fields)
+        except JiraError as exc:
+            result.errors.append(SyncError(projectKey=project.project_key, error=exc.message))
+            continue
+        # Jira answers for a moved ticket with its new key, which is not a ticket of this project
+        issues = [issue for issue in sent if issue["key"] in keys]
+        missing = sorted(set(keys) - {issue["key"] for issue in issues})
+        if missing:
+            error = (
+                f"Jira did not return {', '.join(missing)}. "
+                "They are deleted, moved, or hidden from the service account."
+            )
+            result.errors.append(SyncError(projectKey=project.project_key, error=error))
+        result.synced += await _save(db, project, issues, user_id)
+        await db.commit()
+        result.projects.append(project.project_key)
+    return result, list(chosen)

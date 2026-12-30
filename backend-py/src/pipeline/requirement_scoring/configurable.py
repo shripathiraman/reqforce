@@ -93,13 +93,13 @@ def _fired(rule: ScoringRule, values: dict[str, Any]) -> bool:
     return any(results) if rule.logic_join == "OR" else all(results)
 
 
-def evaluate_rules(
+def met_rules(
     rules: list[ScoringRule],
     title: str,
     business_value: str,
     criteria: list[str],
     constraints: list[str],
-) -> RequirementEvaluation:
+) -> list[ScoringRule]:
     values = {
         "title": title,
         "description": business_value,
@@ -107,8 +107,23 @@ def evaluate_rules(
         "acceptanceCriteria": criteria,
         "constraints": constraints,
     }
+    return [rule for rule in rules if rule.enabled and rule.tests and _fired(rule, values)]
+
+
+def total_points(met: list[ScoringRule]) -> int:
+    return max(0, min(MAX_SCORE, sum(rule.points for rule in met)))
+
+
+def evaluate_rules(
+    rules: list[ScoringRule],
+    title: str,
+    business_value: str,
+    criteria: list[str],
+    constraints: list[str],
+) -> RequirementEvaluation:
     active = [rule for rule in rules if rule.enabled and rule.tests]
-    fired = {rule.id for rule in active if _fired(rule, values)}
+    met = met_rules(rules, title, business_value, criteria, constraints)
+    fired = {rule.id for rule in met}
 
     def part(name: str) -> PartScore:
         about = [rule for rule in active if PARTS.get(rule.tests[0].field) == name]
@@ -120,9 +135,8 @@ def evaluate_rules(
             notes=notes if about else "No rule checks this part",
         )
 
-    total = sum(rule.points for rule in active if rule.id in fired)
     return summary(
-        max(0, min(MAX_SCORE, total)),
+        total_points(met),
         ScoreBreakdown(
             title=part("title"),
             business_value=part("business_value"),

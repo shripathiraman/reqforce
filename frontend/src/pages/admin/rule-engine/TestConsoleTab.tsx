@@ -15,6 +15,7 @@ import { useJiraProjects } from '@/hooks/useJira';
 import { useTestScoringConfig } from '@/hooks/useScoringConfig';
 import type { ScoringTemplate, ConfigTestResult } from '@/types/scoring-config.types';
 import { cn } from '@/utils/cn';
+import { getErrorMessage } from '@/utils/http';
 
 interface Props {
   templates: ScoringTemplate[];
@@ -44,13 +45,13 @@ export function TestConsoleTab({ templates }: Props) {
     }
 
     testMutation.mutate(
-      { proposedRules: selectedTemplate.rules, limit },
+      { rules: selectedTemplate.rules, limit },
       {
         onSuccess: (data) => {
           setResults(data);
           toast.success(`Dry-run complete: ${data.length} tickets evaluated`);
         },
-        onError: () => toast.error('Test run failed'),
+        onError: (error) => toast.error(getErrorMessage(error, 'Test run failed')),
       },
     );
   };
@@ -58,15 +59,21 @@ export function TestConsoleTab({ templates }: Props) {
   return (
     <div className="space-y-6">
       <div className="rounded-2xl border border-border bg-card p-6 space-y-5">
-        <h2 className="text-sm font-bold uppercase tracking-widest text-muted-foreground">
-          Dry-Run Configuration
-        </h2>
+        <div className="space-y-1">
+          <h2 className="text-sm font-bold uppercase tracking-widest text-muted-foreground">
+            Dry-Run Configuration
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Compares the rule score of the last scored tickets, without the AI adjustment. Nothing is
+            saved.
+          </p>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-1.5">
-            <Label>Project</Label>
+            <Label htmlFor="test-project">Project</Label>
             <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
-              <SelectTrigger className="bg-background">
+              <SelectTrigger id="test-project" className="bg-background">
                 <SelectValue placeholder="Select a project..." />
               </SelectTrigger>
               <SelectContent>
@@ -80,9 +87,9 @@ export function TestConsoleTab({ templates }: Props) {
           </div>
 
           <div className="space-y-1.5">
-            <Label>Template to Test</Label>
+            <Label htmlFor="test-template">Template to Test</Label>
             <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
-              <SelectTrigger className="bg-background">
+              <SelectTrigger id="test-template" className="bg-background">
                 <SelectValue placeholder="Select a template..." />
               </SelectTrigger>
               <SelectContent>
@@ -96,9 +103,9 @@ export function TestConsoleTab({ templates }: Props) {
           </div>
 
           <div className="space-y-1.5">
-            <Label>Sample Size</Label>
+            <Label htmlFor="test-size">Sample Size</Label>
             <Select value={String(limit)} onValueChange={(v) => setLimit(Number(v))}>
-              <SelectTrigger className="bg-background">
+              <SelectTrigger id="test-size" className="bg-background">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -141,6 +148,14 @@ export function TestConsoleTab({ templates }: Props) {
 }
 
 function TestResultsTable({ results }: { results: ConfigTestResult[] }) {
+  if (results.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground text-center py-6 border border-dashed border-border rounded-lg">
+        No scored tickets found in this project.
+      </p>
+    );
+  }
+
   const improved = results.filter((r) => (r.delta ?? 0) > 0).length;
   const degraded = results.filter((r) => (r.delta ?? 0) < 0).length;
   const unchanged = results.filter((r) => r.delta === 0 || r.delta === null).length;
@@ -151,11 +166,11 @@ function TestResultsTable({ results }: { results: ConfigTestResult[] }) {
         <h2 className="text-sm font-bold uppercase tracking-widest text-muted-foreground mr-2">
           Results
         </h2>
-        <Badge variant="outline" className="text-xs font-semibold border-emerald-300 text-emerald-600">
+        <Badge variant="outline" className="text-xs font-semibold border-emerald-300 text-emerald-800 dark:text-emerald-400">
           <CheckCircle2 className="w-3 h-3 mr-1" />
           {improved} improved
         </Badge>
-        <Badge variant="outline" className="text-xs font-semibold border-red-300 text-red-500">
+        <Badge variant="outline" className="text-xs font-semibold border-red-300 text-red-800 dark:text-red-400">
           <XCircle className="w-3 h-3 mr-1" />
           {degraded} degraded
         </Badge>
@@ -212,8 +227,8 @@ function TestResultsTable({ results }: { results: ConfigTestResult[] }) {
                     <span
                       className={cn(
                         'font-mono text-xs font-bold',
-                        delta > 0 && 'text-emerald-600',
-                        delta < 0 && 'text-red-500',
+                        delta > 0 && 'text-emerald-800 dark:text-emerald-400',
+                        delta < 0 && 'text-red-800 dark:text-red-400',
                         delta === 0 && 'text-muted-foreground',
                       )}
                     >

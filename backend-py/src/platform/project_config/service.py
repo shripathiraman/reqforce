@@ -8,7 +8,6 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import ConflictError, NotFoundError
-from src.pipeline.jira.models import JiraTicket
 from src.platform.project_config.models import ProjectScoringConfig, ScoringConfigVersion
 from src.platform.project_config.schemas import (
     ConfigVersionResponse,
@@ -40,10 +39,11 @@ def _to_response(c: ProjectScoringConfig) -> ProjectConfigResponse:
     )
 
 
-def _to_version(v: ScoringConfigVersion) -> ConfigVersionResponse:
+def _to_version(v: ScoringConfigVersion, number: int) -> ConfigVersionResponse:
     return ConfigVersionResponse(
         id=v.id,
         configId=v.config_id,
+        versionNumber=number,
         configSnapshot=v.config_snapshot or {},
         changedBy=v.changed_by,
         changeSummary=v.change_summary,
@@ -179,61 +179,46 @@ async def update_project_config(
     return _to_response(cfg)
 
 
-async def get_config_history(db: AsyncSession, project_id: UUID) -> list[ConfigVersionResponse]:
+async def _versions(
+    db: AsyncSession, project_id: UUID
+) -> tuple[ProjectScoringConfig, list[ConfigVersionResponse]]:
+    """The config of the project and its versions, newest first."""
     cfg = await _get_active_entity(db, project_id)
     if cfg is None:
         raise NotFoundError("No scoring config found for this project")
-    rows = (
-        (
-            await db.execute(
-                select(ScoringConfigVersion)
-                .where(ScoringConfigVersion.config_id == cfg.id)
-                .order_by(ScoringConfigVersion.created_at.desc())
-            )
-        )
-        .scalars()
-        .all()
+    rows = await db.scalars(
+        select(ScoringConfigVersion)
+        .where(ScoringConfigVersion.config_id == cfg.id)
+        .order_by(ScoringConfigVersion.created_at)
     )
-    return [_to_version(r) for r in rows]
+    return cfg, [_to_version(row, number) for number, row in enumerate(rows, 1)][::-1]
+
+
+async def get_config_history(db: AsyncSession, project_id: UUID) -> list[ConfigVersionResponse]:
+    return (await _versions(db, project_id))[1]
+
+
+async def _version(
+    db: AsyncSession, project_id: UUID, version_id: UUID
+) -> tuple[ProjectScoringConfig, ConfigVersionResponse]:
+    cfg, versions = await _versions(db, project_id)
+    for version in versions:
+        if version.id == version_id:
+            return cfg, version
+    raise NotFoundError("Config version not found")
 
 
 async def get_config_version(
     db: AsyncSession, project_id: UUID, version_id: UUID
 ) -> ConfigVersionResponse:
-    cfg = await _get_active_entity(db, project_id)
-    if cfg is None:
-        raise NotFoundError("No scoring config found for this project")
-    row = (
-        await db.execute(
-            select(ScoringConfigVersion).where(
-                ScoringConfigVersion.id == version_id,
-                ScoringConfigVersion.config_id == cfg.id,
-            )
-        )
-    ).scalar_one_or_none()
-    if row is None:
-        raise NotFoundError("Config version not found")
-    return _to_version(row)
+    return (await _version(db, project_id, version_id))[1]
 
 
 async def rollback_project_config(
     db: AsyncSession, project_id: UUID, version_id: UUID, user_id: UUID
 ) -> ProjectConfigResponse:
-    cfg = await _get_active_entity(db, project_id)
-    if cfg is None:
-        raise NotFoundError("No scoring config found for this project")
-    target = (
-        await db.execute(
-            select(ScoringConfigVersion).where(
-                ScoringConfigVersion.id == version_id,
-                ScoringConfigVersion.config_id == cfg.id,
-            )
-        )
-    ).scalar_one_or_none()
-    if target is None:
-        raise NotFoundError("Config version not found")
-
-    snap = target.config_snapshot or {}
+    cfg, target = await _version(db, project_id, version_id)
+    snap = target.configSnapshot
     if snap.get("templateId"):
         cfg.template_id = UUID(str(snap["templateId"]))
     cfg.rule_overrides = snap.get("ruleOverrides")
@@ -264,7 +249,7 @@ async def rollback_project_config(
             config_id=cfg.id,
             config_snapshot=_snapshot(cfg),
             changed_by=user_id,
-            change_summary=f"Rollback to version {version_id}",
+            change_summary=f"Rollback to version {target.versionNumber}",
             is_current=True,
             can_rollback=True,
         )
@@ -272,56 +257,3 @@ async def rollback_project_config(
     await db.commit()
     await db.refresh(cfg)
     return _to_response(cfg)
-
-
-async def dry_run_rules(
-    db: AsyncSession, project_id: UUID, rules: list[dict[str, Any]], limit: int = 10
-) -> list[dict[str, Any]]:
-    tickets = (
-        (
-            await db.execute(
-                select(JiraTicket)
-                .where(JiraTicket.project_id == project_id)
-                .order_by(JiraTicket.updated_at.desc())
-                .limit(min(max(limit, 1), 20))
-            )
-        )
-        .scalars()
-        .all()
-    )
-    results = []
-    for ticket in tickets:
-        score = 0
-        max_score = 0
-        rule_results = []
-        for rule in rules:
-            if not rule.get("enabled", True):
-                continue
-            pts = int(rule.get("points", 1))
-            max_score += pts
-            has_content = bool(ticket.description or ticket.acceptance_criteria)
-            passed = has_content
-            if passed:
-                score += pts
-            rule_results.append(
-                {
-                    "ruleId": rule.get("id"),
-                    "name": rule.get("name"),
-                    "passed": passed,
-                    "points": pts if passed else 0,
-                }
-            )
-        pct = round((score / max_score) * 100) if max_score > 0 else 0
-        results.append(
-            {
-                "ticketId": str(ticket.id),
-                "jiraKey": ticket.jira_key,
-                "summary": ticket.summary,
-                "previousScore": ticket.requirement_score,
-                "simulatedScore": score,
-                "maxScore": max_score,
-                "simulatedScorePct": pct,
-                "ruleResults": rule_results,
-            }
-        )
-    return results

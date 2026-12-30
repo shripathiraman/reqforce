@@ -30,11 +30,6 @@ export const templatesService = {
     return response.data;
   },
 
-  getFiltered: async (params: { industry?: string; tier?: string }): Promise<ScoringTemplate[]> => {
-    const response = await apiClient.get<ScoringTemplate[]>(endpoints.templates.list, { params });
-    return response.data;
-  },
-
   getOne: async (id: string): Promise<ScoringTemplate> => {
     const response = await apiClient.get<ScoringTemplate>(endpoints.templates.detail(id));
     return response.data;
