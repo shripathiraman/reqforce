@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getActiveApp } from '@/config/apps.config';
-import { BRAND } from '@/config/brand.config';
+import { BrandMark } from '@/components/shared/BrandMark';
+import { useBranding } from '@/providers/BrandingProvider';
 import { SidebarItem } from './SidebarItem';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -11,6 +12,7 @@ import { PanelLeftClose, PanelLeft, LayoutGrid } from 'lucide-react';
 import { SystemStatus } from './SystemStatus';
 
 export function Sidebar() {
+  const { appName } = useBranding();
   const { collapsed, toggle } = useSidebar();
   const { user } = useAuth();
   const location = useLocation();
@@ -36,17 +38,15 @@ export function Sidebar() {
         'flex h-[52px] shrink-0 items-center border-b border-border',
         collapsed ? 'justify-center px-0' : 'gap-2 px-4'
       )}>
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary shadow-lg shadow-primary/20">
-          <span className="text-xs font-bold text-primary-foreground">{BRAND.initial}</span>
-        </div>
+        <BrandMark className="h-8 w-8 text-xs" />
         <div
           className={cn(
-            'flex items-center gap-2 transition-all duration-300',
+            'flex min-w-0 items-center gap-2 transition-all duration-300',
             collapsed ? 'w-0 overflow-hidden opacity-0' : 'opacity-100'
           )}
         >
-          <span className="text-sm font-bold tracking-tight text-foreground">
-            {BRAND.name}
+          <span className="truncate text-sm font-bold tracking-tight text-foreground">
+            {appName}
           </span>
           <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
             Beta
@@ -108,7 +108,7 @@ export function Sidebar() {
           <>
             <Separator className="my-2" />
             {!collapsed && (
-              <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">
+              <p className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
                 {activeApp.label}
               </p>
             )}

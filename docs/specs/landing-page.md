@@ -1,6 +1,6 @@
 # Landing page and profile icon
 
-The first page after signing in (`/apps`) lists the modules. The profile icon is in the header of every page. Shripathi asked for both on 2026-12-30, to follow the design of the Fintech portal prototype.
+The first page after signing in, registering or changing a password (`/apps`) lists the modules. The profile icon is in the header of every page. Shripathi asked for both on 2026-12-30, to follow the design of the Fintech portal prototype.
 
 ## Landing page
 

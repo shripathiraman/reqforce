@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { Toaster } from 'sonner';
 import { AuthProvider } from './providers/AuthProvider';
+import { BrandingProvider } from './providers/BrandingProvider';
 import { ThemeProvider } from './providers/ThemeProvider';
 import { SocketProvider } from './providers/SocketProvider';
 import { NotificationProvider } from './providers/NotificationProvider';
@@ -28,7 +29,7 @@ import {
   TemplateAuditPage,
   ScoringConfigAuditPage,
 } from './apps/audit/routes';
-import { UsersPage, JiraPage, LLMPage, BudgetPage, TokenUsagePage, FlagsPage, RuleEnginePage } from './apps/admin/routes';
+import { UsersPage, JiraPage, LLMPage, BudgetPage, TokenUsagePage, FlagsPage, RuleEnginePage, BrandingPage } from './apps/admin/routes';
 import { MonitoringPage } from './apps/monitoring/routes';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -40,6 +41,7 @@ export default function App() {
     <AuthProvider>
       <ThemeProvider defaultTheme="system" storageKey="reqforge-theme">
         <QueryClientProvider client={queryClient}>
+          <BrandingProvider>
           <FeatureFlagsProvider>
             <SocketProvider>
               <NotificationProvider>
@@ -90,6 +92,7 @@ export default function App() {
                     <Route path="/admin/llm" element={<LLMPage />} />
                     <Route path="/admin/budget" element={<BudgetPage />} />
                     <Route path="/admin/flags" element={<FlagsPage />} />
+                    <Route path="/admin/branding" element={<BrandingPage />} />
                     <Route path="/admin/rule-engine" element={<RuleEnginePage />} />
                     <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
                   </Route>
@@ -107,6 +110,7 @@ export default function App() {
               </NotificationProvider>
             </SocketProvider>
           </FeatureFlagsProvider>
+          </BrandingProvider>
           <ReactQueryDevtools initialIsOpen={false} />
         </QueryClientProvider>
       </ThemeProvider>

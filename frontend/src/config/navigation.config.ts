@@ -22,6 +22,7 @@ import {
   Sliders,
   Settings2,
   FileText,
+  Paintbrush,
 } from 'lucide-react';
 import type { UserRole } from '@/providers/AuthProvider';
 
@@ -96,6 +97,7 @@ export const navSections: NavSection[] = [
       { path: '/admin/rule-engine', label: 'Rule Engine', icon: Sliders },
       { path: '/admin/budget', label: 'Budget', icon: Wallet },
       { path: '/admin/flags', label: 'Feature Flags', icon: Flag },
+      { path: '/admin/branding', label: 'Branding', icon: Paintbrush },
     ],
   },
 ];
@@ -129,4 +131,5 @@ export const routeLabels: Record<string, string> = {
   '/admin/token-usage': 'Token Usage',
   '/admin/rule-engine': 'Rule Engine',
   '/admin/flags': 'Feature Flags',
+  '/admin/branding': 'Branding',
 };

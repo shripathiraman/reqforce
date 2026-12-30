@@ -18,6 +18,7 @@ import {
   Activity,
   Sliders,
   FileText,
+  Paintbrush,
 } from 'lucide-react';
 import type { UserRole } from '@/providers/AuthProvider';
 
@@ -139,6 +140,7 @@ export const APPS: AppDefinition[] = [
       { path: '/admin/users', label: 'User Management', icon: Users },
       { path: '/admin/budget', label: 'Budget', icon: Wallet },
       { path: '/admin/flags', label: 'Feature Flags', icon: Flag },
+      { path: '/admin/branding', label: 'Branding', icon: Paintbrush },
     ],
   },
   {

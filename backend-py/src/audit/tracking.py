@@ -6,6 +6,7 @@ by the worker have no person and are not recorded. The rules are in docs/specs/a
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -79,6 +80,7 @@ SETTINGS = {
     "budget_config": "Budget",
     "feature_flags": "Feature Flags",
     "jira_workspace_config": "Workspace Setting",
+    "branding": "Branding",
 }
 RULES = {
     "users": Rule(
@@ -145,7 +147,10 @@ NOISE = frozenset({"created_at", "updated_at", "tenant_id"})
 
 
 def hide_secrets(value: Any, before: Any = None, name: str = "") -> Any:
-    """Replaces keys, tokens and passwords. Says which ones differ from `before`."""
+    """Replaces keys, tokens and passwords. Says which ones differ from `before`.
+
+    A picture becomes a fingerprint, because it is too big for the log.
+    """
     if isinstance(value, dict):
         old = before if isinstance(before, dict) else {}
         return {key: hide_secrets(item, old.get(key), str(key)) for key, item in value.items()}
@@ -153,6 +158,8 @@ def hide_secrets(value: Any, before: Any = None, name: str = "") -> Any:
         return [hide_secrets(item) for item in value]
     if value and isinstance(value, str) and SECRET.search(name):
         return MASK if value == before else f"{MASK} (new)"
+    if isinstance(value, str) and value.startswith("data:image/"):
+        return f"[image {hashlib.sha256(value.encode()).hexdigest()[:8]}]"
     return value
 
 

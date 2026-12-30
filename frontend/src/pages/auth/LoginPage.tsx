@@ -78,7 +78,7 @@ export function LoginPage() {
         localStorage.removeItem('remember_me');
       }
 
-      navigate('/dashboard');
+      navigate('/apps');
     } catch (error: unknown) {
       setErrors({ general: getErrorMessage(error, 'Login failed. Please check your credentials.') });
     } finally {
