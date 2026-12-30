@@ -246,18 +246,18 @@ function BudgetConfigForm({ config }: { config?: BudgetSettings }) {
             {budgetAlertsEnabled && (
               <div>
                 <label htmlFor={`${id}-threshold`} className="text-sm font-medium">Alert Threshold</label>
-                <div className="flex items-center mt-1">
+                <div className="relative flex items-center mt-1">
                   <Input
                   id={`${id}-threshold`}
                     type="number"
                     value={alertThreshold}
                     onChange={(e) => setAlertThreshold(e.target.value)}
-                    className="pr-7"
+                    className="pr-12"
                     step="1"
                     min="0"
                     max="100"
                   />
-                  <span className="absolute mr-3 text-sm font-medium text-muted-foreground">%</span>
+                  <span className="absolute right-8 text-sm font-medium text-muted-foreground">%</span>
                 </div>
               </div>
             )}
