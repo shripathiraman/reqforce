@@ -59,6 +59,7 @@ class User(Base):
         nullable=False,
         server_default=UserStatus.ACTIVE.value,
     )
+    # Only the legacy backend uses this. Sessions are in user_sessions.
     refresh_token: Mapped[str | None] = mapped_column(String(512), nullable=True)
     must_change_password: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")

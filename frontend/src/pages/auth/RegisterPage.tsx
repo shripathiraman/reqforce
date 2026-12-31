@@ -82,7 +82,7 @@ export function RegisterPage() {
         firstName: parsedName.firstName,
         lastName: parsedName.lastName,
         role: response.user.role,
-      } as AppUser, response.refreshToken);
+      } as AppUser, response.session);
       navigate('/apps');
     } catch (error: unknown) {
       setErrors({ general: getErrorMessage(error, 'Registration failed. Please try again.') });

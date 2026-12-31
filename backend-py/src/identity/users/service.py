@@ -13,6 +13,7 @@ from src.config import settings
 from src.exceptions import BadRequestError, ConflictError, NotFoundError
 from src.identity.crypto import encrypt_token
 from src.identity.security import hash_password
+from src.identity.sessions.service import end_all_sessions
 from src.identity.users.models import User, UserRole, UserStatus
 from src.identity.users.schemas import (
     CreateUserResponse,
@@ -184,6 +185,8 @@ async def update_user(
         user.role = role
     if status is not None:
         user.status = status
+        if status != UserStatus.ACTIVE:
+            await end_all_sessions(db, user_id)
     await db.commit()
     await db.refresh(user)
     return _to_user_response(user)
@@ -194,7 +197,7 @@ async def soft_delete_user(db: AsyncSession, user_id: UUID) -> None:
     if user is None:
         raise NotFoundError("User not found")
     user.status = UserStatus.DELETED
-    user.refresh_token = None
+    await end_all_sessions(db, user_id)
     await db.commit()
 
 
@@ -215,7 +218,7 @@ async def transition_user_status(
         )
     user.status = target
     if target != UserStatus.ACTIVE:
-        user.refresh_token = None
+        await end_all_sessions(db, user_id)
     await db.commit()
     await db.refresh(user)
     return _to_user_response(user)
@@ -228,7 +231,7 @@ async def admin_reset_password(db: AsyncSession, user_id: UUID) -> str:
     temp_password = _generate_temp_password()
     user.password_hash = hash_password(temp_password)
     user.must_change_password = True
-    user.refresh_token = None
+    await end_all_sessions(db, user_id)
     await db.commit()
     return temp_password
 

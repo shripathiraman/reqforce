@@ -87,7 +87,7 @@ export function UserMenu() {
           <CircleUser aria-hidden="true" />
           Profile and settings
         </DropdownMenuItem>
-        <DropdownMenuItem className={ITEM} onClick={logout}>
+        <DropdownMenuItem className={ITEM} onClick={() => logout()}>
           <LogOut aria-hidden="true" />
           Sign out
         </DropdownMenuItem>

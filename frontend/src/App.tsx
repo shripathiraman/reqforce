@@ -13,6 +13,7 @@ import { SidebarProvider } from './providers/SidebarProvider';
 import { FeatureFlagsProvider } from './providers/FeatureFlagsProvider';
 import { AppShell } from './components/layout/AppLayout';
 import { AdminLayout } from './components/admin/AdminLayout';
+import { SessionTimeout } from './components/shared/SessionTimeout';
 import { ProtectedRoute } from './components/shared/ProtectedRoute';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
@@ -102,6 +103,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
                       </Routes>
+                      <SessionTimeout />
                       <Toaster position="bottom-right" richColors />
                     </BrowserRouter>
                     </SidebarProvider>

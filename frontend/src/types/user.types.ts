@@ -41,16 +41,15 @@ export interface User {
   updatedAt?: string;
 }
 
-export interface AuthToken {
-  accessToken: string;
-  refreshToken: string;
-  expiresIn: number;
+/** How long the session lasts if nothing happens, and at most */
+export interface SessionLimits {
+  idleSecondsLeft: number;
+  secondsLeft: number;
 }
 
 export interface AuthResponse {
   accessToken?: string;
-  refreshToken?: string;
-  expiresIn?: number;
+  session?: SessionLimits;
   user?: User;
   mustChangePassword?: boolean;
   userId?: string;
