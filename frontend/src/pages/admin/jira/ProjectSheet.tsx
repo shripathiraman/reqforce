@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
@@ -82,6 +82,7 @@ interface Props {
 export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
   const id = useId();
   const returnFocus = useReturnFocus(fallbackFocus);
+  const panel = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<AvailableProject | null>(null);
   const target = project ? { key: project.projectKey, name: project.projectName } : picked;
 
@@ -159,7 +160,17 @@ export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
   return (
     <>
       <Sheet open onOpenChange={(open) => !open && close()}>
-        <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-xl" {...returnFocus}>
+        <SheetContent
+          ref={panel}
+          className="flex w-full flex-col gap-0 p-0 focus:outline-none sm:max-w-xl"
+          onOpenAutoFocus={(event) => {
+            returnFocus.onOpenAutoFocus();
+            // The first question may still be loading, and the focus would skip it
+            event.preventDefault();
+            panel.current?.focus();
+          }}
+          onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+        >
           <header className="border-b px-6 py-5 pr-12">
             <SheetTitle>
               {project ? project.projectName : `Add ${picked?.name ?? 'a project'}`}
@@ -327,7 +338,14 @@ export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
           open={isRemoving}
           onOpenChange={setIsRemoving}
           title={`Remove ${project.projectName}?`}
-          description={`The settings on this panel are deleted, also who can see the project. Its ${ticketCount(project.ticketCount)} and their test cases stay in ReqForce, but the tickets are hidden. They come back when you add the project again. Nothing changes in Jira.`}
+          description={[
+            'The settings on this panel are deleted, also who can see the project.',
+            project.ticketCount > 0 &&
+              `Its ${ticketCount(project.ticketCount)} and the test cases are kept, but the tickets are hidden. They come back when you add the project again and check Jira.`,
+            'Nothing changes in Jira.',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           confirmLabel="Remove project"
           variant="destructive"
           loading={remove.isPending}

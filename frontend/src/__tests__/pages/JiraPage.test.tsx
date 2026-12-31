@@ -241,6 +241,16 @@ describe('Connector Settings', () => {
       expect(screen.getByRole('button', { name: 'Set up Demo' })).toHaveFocus();
     });
 
+    it('starts at the top, also when the choices of the first question are still loading', async () => {
+      server.use(http.get(`${API}/jira/projects/:key/choices`, () => new Promise(() => {})));
+      show('/jira/projects', [{ ...demo, allowedIssueTypes: [] }]);
+      const user = open();
+
+      await user.click(await screen.findByRole('button', { name: 'Set up Demo' }));
+
+      expect(await screen.findByRole('dialog', { name: 'Demo' })).toHaveFocus();
+    });
+
     it('asks which field holds the acceptance criteria, and keeps sending the usual fields', async () => {
       answer('patch', '/jira/projects/DM', demo);
       const { user, sheet } = await openProject();

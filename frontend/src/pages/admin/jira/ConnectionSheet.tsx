@@ -52,8 +52,7 @@ export function ConnectionSheet({ connection, onClose }: Props) {
         <header className="border-b px-6 py-5 pr-12">
           <SheetTitle>Jira connection</SheetTitle>
           <SheetDescription className="mt-1">
-            ReqForce uses one Jira account for every project. An account that can only read is
-            enough.
+            One Jira account serves every project. An account that can only read is enough.
           </SheetDescription>
         </header>
         {account.isPending && (

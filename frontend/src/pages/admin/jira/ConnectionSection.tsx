@@ -10,7 +10,7 @@ import { INTERVALS, ago } from './wording';
 function describeChecks({ intervalMinutes, lastRunAt }: JiraConnection) {
   if (!intervalMinutes) return 'Checked only when someone asks';
   const interval = INTERVALS.find(({ minutes }) => minutes === intervalMinutes)?.label.toLowerCase();
-  return `Checked ${interval}, ${lastRunAt ? `last time ${ago(lastRunAt)}` : 'not yet done'}`;
+  return `Checked ${interval}, ${lastRunAt ? `last time ${ago(lastRunAt)}` : 'not done yet'}`;
 }
 
 /** Where Jira is, whether it answers, and how often it is checked. */
