@@ -6,12 +6,31 @@ Read [ADR 0001](docs/adr/0001-development-standards.md) before writing code. It 
 
 - **Test first.** Use the `tdd` skill for every behaviour change and bug fix.
 - **WCAG 2.2 AA** for all UI. Use `accessibility-engineering` to verify it.
-- **UI work:** `frontend-design:frontend-design` for direction, then `ui-ux-pro-max`.
-- **Backend work:** `fastapi-standards`.
-- **New features:** follow Idea to Go: `idea-refine`, `spec-driven-development`, `planning-and-task-breakdown`, `incremental-implementation`, `code-review-and-quality`, `shipping-and-launch`.
 - Say what is a stub. A page or an endpoint that exists is not proof that a feature works.
+- Never claim a test passed or a skill was used unless it was.
 
-If a skill is not loaded, read it from `.claude/skills/<name>/SKILL.md`.
+## Skills
+
+Load only what the task needs. If a skill is not loaded, read `.claude/skills/<name>/SKILL.md`. Never fetch skills from the web; if one is missing, say so.
+
+- **UI work:** `frontend-design:frontend-design`. Add `ui-ux-pro-max` only for new screens or redesigns.
+- **Backend work:** `fastapi-standards`.
+- **Large features** (new spec needed): `idea-refine`, `spec-driven-development`, `planning-and-task-breakdown`, `incremental-implementation`, `code-review-and-quality`, `shipping-and-launch`.
+- **Small changes and fixes:** `tdd` plus the UI or backend skill.
+- **A failure whose cause is unclear:** `debugging-and-error-recovery`.
+- **Auth, permissions, secrets, uploads or external input:** `security-and-hardening`.
+- **Migrating or retiring code:** `deprecation-and-migration`.
+- **Significant architecture decisions:** `documentation-and-adrs`.
+
+## Working efficiently
+
+- One task (one pull request) per thread. End with a short handoff and stop.
+- Search first; read only the relevant parts of files.
+- While working, run only the affected tests, quietly. Run the full Checks once, before the pull request.
+- Reinstall dependencies only when a manifest or lock file changes.
+- Edit files in place; don't reprint whole files.
+- No progress narration. Keep the summary short, but always list failures, skipped checks and stubs.
+- Don't use subagents unless I ask.
 
 ## Layout
 
