@@ -187,7 +187,7 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
             description={
               project
                 ? `Tickets of ${project.projectKey} in Jira`
-                : 'Choose a Jira project, then answer two questions.'
+                : 'Choose a Jira project, then set it up.'
             }
             steps={
               project && steps

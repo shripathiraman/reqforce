@@ -465,6 +465,9 @@ describe('Connector Settings', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Add a project' }));
       const sheet = await panel();
+      expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+        'Choose a Jira project, then set it up.',
+      );
       expect(sheet.queryByText('Which tickets?')).not.toBeInTheDocument();
       await user.click(await sheet.findByRole('combobox', { name: 'Jira project' }));
       await user.click(await screen.findByRole('option', { name: 'Web shop (WEB)' }));
