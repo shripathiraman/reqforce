@@ -187,8 +187,7 @@ async def test_a_project_added_again_gets_its_old_tickets_back(
     await monitor("DM")
     jira.issues["DM"] = [issue("DM-1", "Old")]
     await sync(migrated_client, admin)
-    project = (await migrated_client.get(f"{API}/projects", headers=admin)).json()[0]
-    await migrated_client.delete(f"{API}/projects/{project['id']}", headers=admin)
+    await migrated_client.delete(f"{API}/projects/DM", headers=admin)
     assert await tickets(migrated_client, admin) == {}
     await monitor("DM")
 
@@ -315,8 +314,8 @@ async def test_admin_changes_the_polling_frequency(
     migrated_client: AsyncClient, admin: Headers, monitor: Any, jira: FakeJira, poll: Any
 ) -> None:
     await monitor("DM")
-    before = await migrated_client.get(f"{API}/polling", headers=admin)
-    assert before.json() == {"intervalMinutes": 15, "lastRunAt": None, "errors": []}
+    before = await migrated_client.get(f"{API}/connection", headers=admin)
+    assert before.json()["intervalMinutes"] == 15
 
     changed = await migrated_client.put(
         f"{API}/polling", headers=admin, json={"intervalMinutes": 0}
@@ -336,7 +335,7 @@ async def test_polling_reports_what_failed(
 
     await poll()
 
-    state = (await migrated_client.get(f"{API}/polling", headers=admin)).json()
+    state = (await migrated_client.get(f"{API}/connection", headers=admin)).json()
     assert state["lastRunAt"]
     assert state["errors"] == [
         {

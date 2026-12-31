@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 
 from src.pipeline.jira.models import JiraTicketStatus
 from src.schemas import CamelModel, Pagination, UtcDatetime
@@ -15,15 +15,106 @@ SystemColumn = Literal[
 ]
 
 
-class AddProjectMemberRequest(BaseModel):
-    userId: UUID
-
-
 class FieldAssignment(BaseModel):
     # The ID becomes an XML tag in the prompt, so only the characters Jira uses are allowed.
     id: Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_.\-]*$", max_length=100)]
     role: FieldRole
     mapTo: SystemColumn | None = None
+
+
+ConditionField = Literal[
+    "summary", "description", "acceptanceCriteria", "priority", "labels", "storyPoints"
+]
+
+
+class PresenceCondition(BaseModel):
+    field: ConditionField
+    operator: Literal["isEmpty", "isNotEmpty"]
+
+
+class ValueCondition(BaseModel):
+    field: ConditionField
+    operator: Literal["equals", "notEquals", "contains", "hasLabel"]
+    value: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+
+
+SkipCondition = Annotated[PresenceCondition | ValueCondition, Field(discriminator="operator")]
+JiraNames = Annotated[
+    list[Annotated[str, Field(min_length=1, max_length=255)]], Field(max_length=200)
+]
+# It becomes a part of a Jira address
+JiraProjectKey = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z][A-Za-z0-9_]*$", max_length=50),
+    AfterValidator(str.upper),
+]
+ProjectName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+
+
+class ProjectSettings(CamelModel):
+    project_name: ProjectName = ""
+    polling_enabled: bool = True
+    # An empty list lets every ticket type or status through
+    allowed_issue_types: JiraNames = []
+    trigger_statuses: JiraNames = []
+    sync_mode: Literal["auto", "manual"] = "manual"
+    fields_to_extract: Annotated[list[FieldAssignment], Field(max_length=200)] = []
+    conditions: Annotated[list[SkipCondition], Field(max_length=50)] = []
+
+
+class UpdateProjectRequest(ProjectSettings):
+    """What is left out stays as it is."""
+
+    # The testers and viewers who may see the project
+    member_ids: Annotated[list[UUID], Field(max_length=1000)] = []
+
+
+class CreateProjectRequest(UpdateProjectRequest):
+    project_key: JiraProjectKey
+
+
+class ProjectResponse(CamelModel):
+    id: UUID
+    project_key: str
+    project_name: str
+    polling_enabled: bool
+    allowed_issue_types: list[str]
+    trigger_statuses: list[str]
+    sync_mode: str
+    # Loose, so that a rule that an older version saved does not hide the project
+    fields_to_extract: list[dict[str, Any]]
+    conditions: list[dict[str, Any]]
+    ticket_count: int = 0
+    last_synced_at: UtcDatetime | None
+    created_at: UtcDatetime
+
+
+class AvailableProject(BaseModel):
+    key: str
+    name: str
+
+
+class JiraField(BaseModel):
+    id: str
+    name: str
+    custom: bool
+
+
+class ProjectChoices(CamelModel):
+    issue_types: list[str]
+    statuses: list[str]
+    fields: list[JiraField]
+
+
+class PersonResponse(CamelModel):
+    """A tester or viewer. Admins and QA leads see every project."""
+
+    id: UUID
+    name: str
+    email: str
+    role: str
+    # The keys of the projects that they may see
+    projects: list[str]
 
 
 class PromptPreviewRequest(BaseModel):
@@ -130,6 +221,13 @@ class PollingResponse(BaseModel):
     lastRunAt: datetime | None
     # What failed in the last run
     errors: list[SyncError]
+
+
+class ConnectionResponse(PollingResponse):
+    """What a QA lead may know about the connection. The account is for admins only."""
+
+    address: str
+    isConfigured: bool
 
 
 ScoreLabel = Literal["Good", "Needs Improvement", "Poor", "Unscored"]

@@ -14,6 +14,18 @@ API = "/api/v1/jira"
 Headers = dict[str, str]
 
 
+# Shapes: https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/
+STATUSES = [
+    {"name": "Story", "statuses": [{"name": "To Do"}, {"name": "Ready for QA"}]},
+    {"name": "Bug", "statuses": [{"name": "To Do"}]},
+]
+FIELDS = [
+    {"id": "summary", "name": "Summary", "custom": False},
+    {"id": "watches", "name": "Watchers", "custom": False},
+    {"id": "customfield_1", "name": "Criteria", "custom": True},
+]
+
+
 def issue(key: str, summary: str, **fields: Any) -> dict[str, Any]:
     return {
         "id": key.replace("-", "0"),
@@ -44,9 +56,15 @@ class FakeJira:
         self.during_search: Callable[[], Any] = lambda: None
 
     def handle(self, request: httpx.Request) -> httpx.Response:
-        if request.url.path.startswith("/rest/api/3/project/"):
-            known = request.url.path.rsplit("/", 1)[1] in self.issues
-            return httpx.Response(200 if known else 404, json={})
+        path = request.url.path.removeprefix("/rest/api/3/")
+        if path == "project/search":
+            return self._projects(int(request.url.params["startAt"]))
+        if path.startswith("project/"):
+            if path.split("/")[1] not in self.issues:
+                return httpx.Response(404, json={})
+            return httpx.Response(200, json=STATUSES if path.endswith("/statuses") else {})
+        if path == "field":
+            return httpx.Response(200, json=FIELDS)
         body = json.loads(request.content)
         if request.url.path.endswith("/issue/bulkfetch"):
             return self._fetch(body)
@@ -62,6 +80,11 @@ class FakeJira:
         if start + 2 < len(found):
             page["nextPageToken"] = str(start + 2)
         return httpx.Response(200, json=page)
+
+    def _projects(self, start: int) -> httpx.Response:
+        keys = sorted(self.issues)
+        page = [{"key": key, "name": f"{key} in Jira"} for key in keys[start : start + 2]]
+        return httpx.Response(200, json={"values": page, "isLast": start + 2 >= len(keys)})
 
     def _fetch(self, body: dict[str, Any]) -> httpx.Response:
         self.fetches.append(body)

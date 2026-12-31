@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import pytest
 from httpx import AsyncClient
 from tests.conftest import SignIn, connect
 
@@ -40,10 +39,10 @@ async def test_a_tester_lists_only_assigned_projects(
     tester = await sign_in("tess", "qa_tester")
     await add_project(migrated_client, admin, "MINE")
     await add_project(migrated_client, admin, "OTHER")
-    await migrated_client.post(
-        "/api/v1/jira/projects/MINE/members",
+    await migrated_client.patch(
+        "/api/v1/jira/projects/MINE",
         headers=admin,
-        json={"userId": await user_id(migrated_client, tester)},
+        json={"memberIds": [await user_id(migrated_client, tester)]},
     )
 
     response = await migrated_client.get("/api/v1/jira/projects", headers=tester)
@@ -60,10 +59,10 @@ async def test_a_tester_sees_only_tickets_of_assigned_projects(
     other = add_ticket(
         empty_database, await add_project(migrated_client, admin, "OTHER"), "OTHER-1"
     )
-    await migrated_client.post(
-        "/api/v1/jira/projects/MINE/members",
+    await migrated_client.patch(
+        "/api/v1/jira/projects/MINE",
         headers=admin,
-        json={"userId": await user_id(migrated_client, tester)},
+        json={"memberIds": [await user_id(migrated_client, tester)]},
     )
 
     tickets = await migrated_client.get("/api/v1/jira/tickets", headers=tester)
@@ -83,19 +82,6 @@ async def test_a_tester_sees_only_tickets_of_assigned_projects(
             assert (response.status_code == 404) == (expected == 404), action
 
 
-@pytest.mark.parametrize("path", ["members", "config", "meta"])
-async def test_a_tester_cannot_open_an_unassigned_project(
-    migrated_client: AsyncClient, sign_in: SignIn, path: str
-) -> None:
-    admin = await sign_in("ada", "admin")
-    viewer = await sign_in("vic", "viewer")
-    await add_project(migrated_client, admin, "OTHER")
-
-    response = await migrated_client.get(f"/api/v1/jira/projects/OTHER/{path}", headers=viewer)
-
-    assert response.status_code == 404
-
-
 async def test_a_qa_lead_sees_every_project_and_ticket(
     migrated_client: AsyncClient, sign_in: SignIn, empty_database: str
 ) -> None:
@@ -108,33 +94,3 @@ async def test_a_qa_lead_sees_every_project_and_ticket(
 
     assert [p["projectKey"] for p in projects.json()] == ["TES"]
     assert [t["jiraKey"] for t in tickets.json()["data"]] == ["TES-1"]
-
-
-async def test_adding_a_member_twice_keeps_one(
-    migrated_client: AsyncClient, sign_in: SignIn
-) -> None:
-    admin = await sign_in("ada", "admin")
-    member = {"userId": await user_id(migrated_client, await sign_in("tess", "qa_tester"))}
-    await add_project(migrated_client, admin, "TES")
-    url = "/api/v1/jira/projects/TES/members"
-    await migrated_client.post(url, headers=admin, json=member)
-
-    again = await migrated_client.post(url, headers=admin, json=member)
-
-    assert again.status_code == 201
-    members = await migrated_client.get(url, headers=admin)
-    assert [m["userId"] for m in members.json()] == [member["userId"]]
-
-
-async def test_a_member_cannot_be_added_to_an_unknown_project(
-    migrated_client: AsyncClient, sign_in: SignIn
-) -> None:
-    admin = await sign_in("ada", "admin")
-
-    response = await migrated_client.post(
-        "/api/v1/jira/projects/NOPE/members",
-        headers=admin,
-        json={"userId": await user_id(migrated_client, admin)},
-    )
-
-    assert response.status_code == 404

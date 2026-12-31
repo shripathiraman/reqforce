@@ -169,8 +169,8 @@ async def test_preview_uses_the_saved_fields_when_none_are_sent(
     migrated_client: AsyncClient, admin: dict[str, str], fake_jira: FakeJira
 ) -> None:
     fake_jira(200, {"issues": [ISSUE]})
-    await migrated_client.put(
-        "/api/v1/jira/projects/TES/config",
+    await migrated_client.patch(
+        "/api/v1/jira/projects/TES",
         headers=admin,
         json={"fieldsToExtract": [{"id": "priority", "role": "context"}]},
     )

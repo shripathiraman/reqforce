@@ -22,6 +22,7 @@ from src.langfuse_client import flush_langfuse, initialize_langfuse
 from src.logging import configure_logging
 from src.pipeline.evaluation.router import router as evaluation_router
 from src.pipeline.generator.router import router as generator_router
+from src.pipeline.jira.project_router import jira_projects_router
 from src.pipeline.jira.router import jira_router, jira_tickets_router
 from src.pipeline.jira.webhook_router import router as jira_webhook_router
 from src.pipeline.parser.router import router as parser_router
@@ -93,6 +94,7 @@ def create_app() -> FastAPI:
     app.include_router(dashboard_router, prefix=settings.api_prefix)
     # Phase 4: AI Pipeline + consolidated eval-service
     app.include_router(jira_webhook_router, prefix=settings.api_prefix)
+    app.include_router(jira_projects_router, prefix=settings.api_prefix)
     app.include_router(jira_router, prefix=settings.api_prefix)
     app.include_router(jira_tickets_router, prefix=settings.api_prefix)
     app.include_router(parser_router, prefix=settings.api_prefix)

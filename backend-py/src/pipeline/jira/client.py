@@ -13,6 +13,7 @@ from fastapi import status
 from src.exceptions import AppException
 
 PAGE_SIZE = 100
+PROJECT_PAGE_SIZE = 50
 # The most that Jira sends in one bulk fetch
 FETCH_SIZE = 100
 # The parts of Atlassian Document Format that hold words. The others hold blocks.
@@ -109,6 +110,51 @@ async def check_project_is_visible(
         raise JiraError(
             f"The Jira service account cannot see this project (HTTP {response.status_code})"
         )
+
+
+async def _read(
+    client: httpx.AsyncClient, credentials: dict[str, str], path: str, **params: Any
+) -> Any:
+    response = await _send(client, credentials, "GET", path, params=params)
+    if response.status_code != 200:
+        raise JiraError(f"Jira refused the request (HTTP {response.status_code}){_reason(response)}")
+    return response.json()
+
+
+async def list_jira_projects(
+    client: httpx.AsyncClient, credentials: dict[str, str]
+) -> list[dict[str, Any]]:
+    """Every project that the service account can see."""
+    projects: list[dict[str, Any]] = []
+    while True:
+        page = await _read(
+            client,
+            credentials,
+            "project/search",
+            startAt=len(projects),
+            maxResults=PROJECT_PAGE_SIZE,
+            orderBy="key",
+        )
+        projects += page["values"]
+        if page.get("isLast", True) or not page["values"]:
+            return projects
+
+
+async def project_statuses(
+    client: httpx.AsyncClient, credentials: dict[str, str], project_key: str
+) -> list[dict[str, Any]]:
+    """The ticket types of a project, each with its statuses."""
+    result: list[dict[str, Any]] = await _read(
+        client, credentials, f"project/{project_key}/statuses"
+    )
+    return result
+
+
+async def list_fields(
+    client: httpx.AsyncClient, credentials: dict[str, str]
+) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = await _read(client, credentials, "field")
+    return result
 
 
 def field_text(value: Any) -> str:
