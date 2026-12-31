@@ -89,7 +89,7 @@ RULES = {
         Action.USER_CREATE,
         _user_action,
         Action.USER_UPDATE,
-        ignored=frozenset({"refresh_token"}),
+        ignored=frozenset({"refresh_token", "last_signed_in_at"}),
     ),
     "tenants": _config(lambda row: f"tenant:{row['id']}"),
     "app_configs": _config(

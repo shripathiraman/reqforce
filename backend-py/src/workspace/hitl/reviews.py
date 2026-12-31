@@ -137,7 +137,7 @@ async def expire_overdue_reviews(db: AsyncSession) -> int:
                 ticket,
                 NotificationType.REVIEW_REQUIRED,
                 "Review expired",
-                "Nobody decided in time. A QA lead or an admin can still decide on the ticket.",
+                "Nobody decided in time. A lead BA or an admin can still decide on the ticket.",
             )
     await db.commit()
     return len(expired)

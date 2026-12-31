@@ -12,14 +12,16 @@ from sqlalchemy.sql import func
 from src.database import Base
 
 
-class UserRole(str, enum.Enum):
+class UserRole(enum.StrEnum):
+    """The screens call them Admin, Lead BA, BA / QA and Viewer."""
+
     ADMIN = "admin"
     QA_LEAD = "qa_lead"
     QA_TESTER = "qa_tester"
     VIEWER = "viewer"
 
 
-class UserStatus(str, enum.Enum):
+class UserStatus(enum.StrEnum):
     PENDING = "pending"
     ACTIVE = "active"
     INACTIVE = "inactive"
@@ -64,6 +66,7 @@ class User(Base):
     must_change_password: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )
+    last_signed_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tenant_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         nullable=True,
