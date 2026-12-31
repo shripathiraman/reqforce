@@ -9,7 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.pipeline.jira.client import description_text
 from src.pipeline.jira.models import JiraTicket
-from src.pipeline.requirement_scoring.configurable import ScoringRule, met_rules, total_points
+from src.pipeline.requirement_scoring.configurable import (
+    ScoringRule,
+    active_rules,
+    met_rules,
+    rules_score,
+)
 from src.pipeline.requirement_scoring.schemas import DryRunResult
 from src.pipeline.requirement_scoring.service import requirement_lists
 
@@ -20,14 +25,14 @@ def _test(ticket: JiraTicket, rules: list[ScoringRule]) -> DryRunResult:
     # The AI is not asked, so its adjustment stays out of the current score too
     evaluation = ticket.requirement_evaluation or {}
     current: int = evaluation.get("rulesScore", ticket.requirement_score or 0)
-    proposed = total_points(met)
+    proposed = rules_score(len(met), len(active_rules(rules)))
     return DryRunResult(
         ticket_key=ticket.jira_key,
         summary=ticket.summary,
         current_score=current,
         proposed_score=proposed,
         delta=proposed - current,
-        fired_rules=[f"{rule.name} ({rule.points:+d})" for rule in met],
+        fired_rules=[rule.name for rule in met],
     )
 
 

@@ -25,17 +25,11 @@ export interface ScoringRule {
   id: string;
   name: string;
   enabled: boolean;
+  /** A ticket that misses it always goes to a person */
+  mustHave?: boolean;
   condition?: RuleCondition; // Legacy
   conditions?: RuleCondition[]; // New chained rules
-  logicJoin?: 'AND' | 'OR';
-  points: number;
-}
-
-export interface InstructionTag {
-  id: string;
-  name: string;
-  description: string;
-  promptAddition: string;
+  logicJoin?: 'AND' | 'OR' | null;
 }
 
 export type TemplateTier = 'standard' | 'premium';
@@ -45,18 +39,21 @@ export interface ScoringTemplate {
   name: string;
   description: string;
   isBuiltin: boolean;
-  parentTemplateId: string | null;
+  isStandard: boolean;
   industry: string | null;
   tier: TemplateTier;
+  /** With those of the company standard */
   rules: ScoringRule[];
-  llmPromptBase: string;
-  langfusePromptName: string | null;
-  llmInstructionTags: InstructionTag[];
-  strategyMapping: Record<string, string>;
   version: number;
-  createdBy: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TemplatePrompt {
+  templateId: string;
+  prompt: string;
+  /** False if Langfuse still has the older text, which then wins */
+  synced: boolean;
 }
 
 export interface ProjectScoringConfig {

@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   ShieldCheck,
   Ticket,
+  ListChecks,
   ListOrdered,
   ClipboardCheck,
   FlaskConical,
@@ -89,9 +90,10 @@ export const APPS: AppDefinition[] = [
     description: 'Jira sync, HITL reviews and test generation pipeline',
     icon: Ticket,
     allowedRoles: [],
-    matchPaths: ['/jira-tickets', '/hitl', '/generation-queue', '/test-cases', '/exports'],
+    matchPaths: ['/jira-tickets', '/quality-rules', '/hitl', '/generation-queue', '/test-cases', '/exports'],
     navItems: [
       { path: '/jira-tickets', label: 'Requirements', icon: Ticket },
+      { path: '/quality-rules', label: 'Quality Rules', icon: ListChecks },
       { path: '/hitl', label: 'Review Queue', icon: ClipboardCheck },
       { path: '/generation-queue', label: 'Generation Queue', icon: ListOrdered },
       { path: '/test-cases', label: 'Test Cases', icon: FlaskConical },
@@ -136,7 +138,6 @@ export const APPS: AppDefinition[] = [
     navItems: [
       { path: '/admin/jira', label: 'Connector Settings', icon: Link2 },
       { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain },
-      { path: '/admin/rule-engine', label: 'Rule Engine', icon: Sliders },
       { path: '/admin/users', label: 'User Management', icon: Users },
       { path: '/admin/budget', label: 'Budget', icon: Wallet },
       { path: '/admin/flags', label: 'Feature Flags', icon: Flag },

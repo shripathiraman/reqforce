@@ -8,6 +8,7 @@ from pydantic import Field
 from src.platform.llm.agent import Provenance
 from src.schemas import CamelModel, UtcDatetime
 
+MAX_SCORE = 9
 Strategy = Literal["QUICK_FIX", "MAJOR_REVISION", "READY"]
 
 
@@ -47,6 +48,12 @@ class ScoreBreakdown(CamelModel):
     clarity_constraints: PartScore
 
 
+class CheckResult(CamelModel):
+    name: str
+    met: bool
+    must_have: bool
+
+
 class RequirementEvaluation(CamelModel):
     total_score: int
     total_pct: int
@@ -55,6 +62,8 @@ class RequirementEvaluation(CamelModel):
     revised_story_proposal: str = ""
     auto_generate_triggered: bool = False
     rules_score: int | None = None
+    # None for a score from before the checks of 2026-12-31
+    checks: list[CheckResult] | None = None
     llm_adjustment: int | None = None
     confidence: float | None = None
     improvement_strategy: Strategy | None = None

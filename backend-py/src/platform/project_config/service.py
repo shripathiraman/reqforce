@@ -10,12 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.audit.models import AuditActionType
 from src.audit.tracking import name_action
 from src.exceptions import ConflictError, NotFoundError
+from src.identity.security import CurrentUser
 from src.platform.project_config.models import ProjectScoringConfig, ScoringConfigVersion
 from src.platform.project_config.schemas import (
     ConfigVersionResponse,
     ProjectConfigResponse,
     UpsertProjectConfigRequest,
 )
+from src.workspace.templates.models import ScoringTemplate
 
 
 def _to_response(c: ProjectScoringConfig) -> ProjectConfigResponse:
@@ -71,6 +73,48 @@ def _snapshot(c: ProjectScoringConfig) -> dict[str, Any]:
         "llmConfidenceThreshold": c.llm_confidence_threshold,
         "isActive": bool(c.is_active),
     }
+
+
+async def _add_version(
+    db: AsyncSession, cfg: ProjectScoringConfig, user_id: UUID, summary: str
+) -> None:
+    await db.execute(
+        update(ScoringConfigVersion)
+        .where(ScoringConfigVersion.config_id == cfg.id, ScoringConfigVersion.is_current.is_(True))
+        .values(is_current=False)
+    )
+    db.add(
+        ScoringConfigVersion(
+            config_id=cfg.id,
+            config_snapshot=_snapshot(cfg),
+            changed_by=user_id,
+            change_summary=summary[:500],
+            is_current=True,
+            can_rollback=True,
+        )
+    )
+
+
+async def follow_template(
+    db: AsyncSession, project_id: UUID, template: ScoringTemplate, user: CurrentUser
+) -> None:
+    """The project gives up its own rules. Its limits and AI settings stay. The caller commits."""
+    cfg = await _get_active_entity(db, project_id)
+    if cfg is None:
+        if template.is_standard:
+            return  # It follows the standard already
+        cfg = ProjectScoringConfig(
+            project_id=project_id, created_by=user.user_id, tenant_id=UUID(user.tenant_id)
+        )
+        db.add(cfg)
+    cfg.template_id = template.id
+    cfg.rule_overrides = None
+    cfg.is_active = True
+    await db.flush()
+    # For the values that the database fills in
+    await db.refresh(cfg)
+    name = "company standard" if template.is_standard else f"rule set {template.name}"
+    await _add_version(db, cfg, user.user_id, f"Follows the {name}")
 
 
 async def _get_active_entity(db: AsyncSession, project_id: UUID) -> ProjectScoringConfig | None:
@@ -161,21 +205,7 @@ async def update_project_config(
     cfg.llm_confidence_threshold = dto.llmConfidenceThreshold
     cfg.is_active = dto.isActive
 
-    await db.execute(
-        update(ScoringConfigVersion)
-        .where(ScoringConfigVersion.config_id == cfg.id, ScoringConfigVersion.is_current.is_(True))
-        .values(is_current=False)
-    )
-    db.add(
-        ScoringConfigVersion(
-            config_id=cfg.id,
-            config_snapshot=_snapshot(cfg),
-            changed_by=user_id,
-            change_summary=dto.changeSummary or "Updated scoring configuration",
-            is_current=True,
-            can_rollback=True,
-        )
-    )
+    await _add_version(db, cfg, user_id, dto.changeSummary or "Updated scoring configuration")
     await db.commit()
     await db.refresh(cfg)
     return _to_response(cfg)
@@ -242,21 +272,7 @@ async def rollback_project_config(
     )
     cfg.is_active = bool(snap.get("isActive", True))
 
-    await db.execute(
-        update(ScoringConfigVersion)
-        .where(ScoringConfigVersion.config_id == cfg.id, ScoringConfigVersion.is_current.is_(True))
-        .values(is_current=False)
-    )
-    db.add(
-        ScoringConfigVersion(
-            config_id=cfg.id,
-            config_snapshot=_snapshot(cfg),
-            changed_by=user_id,
-            change_summary=f"Rollback to version {target.versionNumber}",
-            is_current=True,
-            can_rollback=True,
-        )
-    )
+    await _add_version(db, cfg, user_id, f"Rollback to version {target.versionNumber}")
     await db.commit()
     await db.refresh(cfg)
     return _to_response(cfg)

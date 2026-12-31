@@ -194,15 +194,17 @@ export const endpoints = {
   // Scoring Templates
   templates: {
     list: '/templates',
-    builtin: '/templates/builtin',
-    premium: '/templates/premium',
-    byIndustry: (industry: string) => `/templates/industry/${industry}`,
-    detail: (id: string) => `/templates/${id}`,
-    create: '/templates',
-    update: (id: string) => `/templates/${id}`,
-    delete: (id: string) => `/templates/${id}`,
-    getPrompt: (id: string) => `/templates/${id}/prompt`,
-    syncPrompt: (id: string) => `/templates/${id}/prompt/sync`,
+    prompt: (id: string) => `/templates/${id}/prompt`,
+  },
+
+  // Quality Rules
+  qualityRules: {
+    all: '/quality-rules',
+    standard: '/quality-rules/standard',
+    ruleSets: '/quality-rules/rule-sets',
+    ruleSet: (id: string) => `/quality-rules/rule-sets/${id}`,
+    project: (id: string) => `/quality-rules/projects/${id}`,
+    preview: '/quality-rules/preview',
   },
 
   // Project Scoring Config

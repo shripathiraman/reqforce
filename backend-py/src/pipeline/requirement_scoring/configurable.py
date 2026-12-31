@@ -1,17 +1,20 @@
-"""The rules that an admin writes for a template or a project. No LLM and no database."""
+"""The checks of a rule set. No LLM and no database. See docs/specs/quality-rules.md."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
 from pydantic import BeforeValidator, TypeAdapter
 
-from src.pipeline.requirement_scoring.rules import MAX_SCORE, summary
 from src.pipeline.requirement_scoring.schemas import (
+    MAX_SCORE,
+    CheckResult,
     PartScore,
     RequirementEvaluation,
     ScoreBreakdown,
+    Strategy,
 )
 from src.schemas import CamelModel
 
@@ -34,8 +37,8 @@ class RuleCondition(CamelModel):
 class ScoringRule(CamelModel):
     id: str
     name: str
-    points: int
     enabled: bool = True
+    must_have: bool = False
     condition: RuleCondition | None = None
     conditions: list[RuleCondition] | None = None
     logic_join: Literal["AND", "OR"] | None = None
@@ -93,6 +96,10 @@ def _fired(rule: ScoringRule, values: dict[str, Any]) -> bool:
     return any(results) if rule.logic_join == "OR" else all(results)
 
 
+def active_rules(rules: list[ScoringRule]) -> list[ScoringRule]:
+    return [rule for rule in rules if rule.enabled and rule.tests]
+
+
 def met_rules(
     rules: list[ScoringRule],
     title: str,
@@ -107,11 +114,12 @@ def met_rules(
         "acceptanceCriteria": criteria,
         "constraints": constraints,
     }
-    return [rule for rule in rules if rule.enabled and rule.tests and _fired(rule, values)]
+    return [rule for rule in active_rules(rules) if _fired(rule, values)]
 
 
-def total_points(met: list[ScoringRule]) -> int:
-    return max(0, min(MAX_SCORE, sum(rule.points for rule in met)))
+def rules_score(met: int, total: int) -> int:
+    """0 to 9. Every check counts the same, and half rounds up."""
+    return math.floor(MAX_SCORE * met / total + 0.5) if total else 0
 
 
 def evaluate_rules(
@@ -121,27 +129,68 @@ def evaluate_rules(
     criteria: list[str],
     constraints: list[str],
 ) -> RequirementEvaluation:
-    active = [rule for rule in rules if rule.enabled and rule.tests]
-    met = met_rules(rules, title, business_value, criteria, constraints)
-    fired = {rule.id for rule in met}
+    active = active_rules(rules)
+    met = {rule.id for rule in met_rules(rules, title, business_value, criteria, constraints)}
 
     def part(name: str) -> PartScore:
         about = [rule for rule in active if PARTS.get(rule.tests[0].field) == name]
-        missed = [rule.name for rule in about if rule.id not in fired]
-        notes = f"Not met: {', '.join(missed)}" if missed else "All rules are met"
+        missed = [rule.name for rule in about if rule.id not in met]
+        notes = f"Not met: {', '.join(missed)}" if missed else "All checks are met"
         return PartScore(
-            score=sum(rule.points for rule in about if rule.id in fired),
-            max=sum(rule.points for rule in about if rule.points > 0),
-            notes=notes if about else "No rule checks this part",
+            score=len(about) - len(missed),
+            max=len(about),
+            notes=notes if about else "No check looks at this part",
         )
 
-    return summary(
-        total_points(met),
+    needed = [rule.name for rule in active if rule.must_have and rule.id not in met]
+    evaluation = summary(
+        rules_score(len(met), len(active)),
         ScoreBreakdown(
             title=part("title"),
             business_value=part("business_value"),
             acceptance_criteria=part("acceptance_criteria"),
             clarity_constraints=part("clarity_constraints"),
         ),
-        [f'Rule "{rule.name}" not satisfied' for rule in active if rule.id not in fired],
+        [f"Not met: {rule.name}" for rule in active if rule.id not in met],
+    )
+    evaluation.checks = [
+        CheckResult(name=rule.name, met=rule.id in met, must_have=rule.must_have)
+        for rule in active
+    ]
+    if needed:
+        evaluation.hitl_required = True
+        evaluation.hitl_reason = f"Must have, but not met: {', '.join(needed)}"
+    return evaluation
+
+
+def percent(score: int) -> int:
+    return round(score / MAX_SCORE * 100)
+
+
+def strategy(score: int) -> Strategy:
+    return "READY" if score >= 8 else "QUICK_FIX" if score >= 5 else "MAJOR_REVISION"
+
+
+def summary(
+    total: int, breakdown: ScoreBreakdown, improvements: list[str]
+) -> RequirementEvaluation:
+    return RequirementEvaluation(
+        total_score=total,
+        total_pct=percent(total),
+        breakdown=breakdown,
+        improvements=improvements,
+        rules_score=total,
+        improvement_strategy=strategy(total),
+    )
+
+
+def not_evaluated() -> RequirementEvaluation:
+    part = PartScore(score=0, max=0, notes="Could not evaluate")
+    return RequirementEvaluation(
+        total_score=0,
+        total_pct=0,
+        breakdown=ScoreBreakdown(
+            title=part, business_value=part, acceptance_criteria=part, clarity_constraints=part
+        ),
+        improvements=[],
     )

@@ -182,8 +182,11 @@ export const queryKeys = {
   templates: {
     all: ['templates'] as const,
     list: () => [...queryKeys.templates.all, 'list'] as const,
-    builtin: () => [...queryKeys.templates.all, 'builtin'] as const,
-    detail: (id: string) => [...queryKeys.templates.all, 'detail', id] as const,
+    prompt: (id: string) => [...queryKeys.templates.all, 'prompt', id] as const,
+  },
+
+  qualityRules: {
+    all: ['qualityRules'] as const,
   },
 
   // Project Scoring Config

@@ -7,6 +7,7 @@ import type {
   UpsertScoringConfigPayload,
   ConfigTestResult,
   ConfigTestPayload,
+  TemplatePrompt,
 } from '@/types/scoring-config.types';
 
 export const templatesService = {
@@ -15,47 +16,14 @@ export const templatesService = {
     return response.data;
   },
 
-  getBuiltin: async (): Promise<ScoringTemplate[]> => {
-    const response = await apiClient.get<ScoringTemplate[]>(endpoints.templates.builtin);
+  getPrompt: async (id: string): Promise<string> => {
+    const response = await apiClient.get<TemplatePrompt>(endpoints.templates.prompt(id));
+    return response.data.prompt;
+  },
+
+  savePrompt: async (id: string, prompt: string): Promise<TemplatePrompt> => {
+    const response = await apiClient.put<TemplatePrompt>(endpoints.templates.prompt(id), { prompt });
     return response.data;
-  },
-
-  getPremium: async (): Promise<ScoringTemplate[]> => {
-    const response = await apiClient.get<ScoringTemplate[]>(endpoints.templates.premium);
-    return response.data;
-  },
-
-  getByIndustry: async (industry: string): Promise<ScoringTemplate[]> => {
-    const response = await apiClient.get<ScoringTemplate[]>(endpoints.templates.byIndustry(industry));
-    return response.data;
-  },
-
-  getOne: async (id: string): Promise<ScoringTemplate> => {
-    const response = await apiClient.get<ScoringTemplate>(endpoints.templates.detail(id));
-    return response.data;
-  },
-
-  create: async (payload: Partial<ScoringTemplate>): Promise<ScoringTemplate> => {
-    const response = await apiClient.post<ScoringTemplate>(endpoints.templates.create, payload);
-    return response.data;
-  },
-
-  update: async (id: string, payload: Partial<ScoringTemplate>): Promise<ScoringTemplate> => {
-    const response = await apiClient.put<ScoringTemplate>(endpoints.templates.update(id), payload);
-    return response.data;
-  },
-
-  delete: async (id: string): Promise<void> => {
-    await apiClient.delete(endpoints.templates.delete(id));
-  },
-
-  getPrompt: async (id: string): Promise<{ prompt: string; version?: number; isDynamic: boolean }> => {
-    const response = await apiClient.get(endpoints.templates.getPrompt(id));
-    return response.data;
-  },
-
-  syncPrompt: async (id: string, prompt: string): Promise<void> => {
-    await apiClient.post(endpoints.templates.syncPrompt(id), { prompt });
   },
 };
 

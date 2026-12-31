@@ -85,7 +85,7 @@ async def test_a_ticket_that_needs_a_person_gets_a_review(
     [review] = await reviews()
     assert review["jiraTicketId"] == (await ticket())["id"]
     # Eight of nine points
-    assert (review["status"], review["initialScore"]) == ("pending", 89)
+    assert (review["status"], review["initialScore"]) == ("pending", 100)
     assert review["assignedTo"] == user_id(execute, "ada")
     snapshot = review["requirementSnapshot"]
     assert (snapshot["ticketKey"], snapshot["title"]) == ("DM-1", "Log in")
@@ -99,7 +99,7 @@ async def test_a_ticket_that_needs_a_person_gets_a_review(
     # Once, although this person is both the starter and the reviewer
     [(name, kind, text)] = messages(execute)
     assert (name, kind) == ("ada", "hitl_review_required")
-    assert "scored 89%" in text
+    assert "scored 100%" in text
 
 
 @pytest.mark.usefixtures("keys")

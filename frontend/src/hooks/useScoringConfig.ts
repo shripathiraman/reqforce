@@ -20,63 +20,21 @@ export const useTemplates = (): UseQueryResult<ScoringTemplate[]> =>
     staleTime: 10 * 60 * 1000,
   });
 
-export const useBuiltinTemplates = (): UseQueryResult<ScoringTemplate[]> =>
+/** The instructions that a rule set adds to the AI prompt for scoring */
+export const useTemplatePrompt = (id: string) =>
   useQuery({
-    queryKey: queryKeys.templates.builtin(),
-    queryFn: () => templatesService.getBuiltin(),
-    staleTime: 10 * 60 * 1000,
-  });
-
-// ── Template Mutations ───────────────────────────────────
-
-export const useCreateTemplate = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: Partial<ScoringTemplate>) => templatesService.create(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
-    },
-  });
-};
-
-export const useUpdateTemplate = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: Partial<ScoringTemplate> }) =>
-      templatesService.update(id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
-    },
-  });
-};
-
-export const useDeleteTemplate = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => templatesService.delete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
-    },
-  });
-};
-
-export const useTemplatePrompt = (id: string, enabled = true) =>
-  useQuery({
-    queryKey: ['templates', id, 'prompt'],
+    queryKey: queryKeys.templates.prompt(id),
     queryFn: () => templatesService.getPrompt(id),
-    enabled: !!id && enabled,
-    staleTime: 5 * 60 * 1000,
+    enabled: !!id,
   });
 
-export const useSyncTemplatePrompt = () => {
+export const useSaveTemplatePrompt = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, prompt }: { id: string; prompt: string }) =>
-      templatesService.syncPrompt(id, prompt),
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ['templates', id, 'prompt'] });
-      queryClient.invalidateQueries({ queryKey: queryKeys.templates.all });
-    },
+      templatesService.savePrompt(id, prompt),
+    onSuccess: (saved, { id }) =>
+      queryClient.setQueryData(queryKeys.templates.prompt(id), saved.prompt),
   });
 };
 

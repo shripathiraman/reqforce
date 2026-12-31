@@ -86,7 +86,7 @@ describe('AppLauncherPage', () => {
   it('says how many pages a module has for this person', () => {
     renderPage('qa_tester');
 
-    expect(modules().getByRole('link', { name: /^Workspace/ })).toHaveTextContent('5 pages');
+    expect(modules().getByRole('link', { name: /^Workspace/ })).toHaveTextContent('6 pages');
     // Token Usage is the third page, and only admins may open it.
     expect(modules().getByRole('link', { name: /^Dashboard/ })).toHaveTextContent('2 pages');
     expect(modules().getByRole('link', { name: /^AI Assistant/ })).toHaveTextContent('1 page');

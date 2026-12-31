@@ -57,6 +57,12 @@ export interface RequirementDimensionScore {
   notes: string;
 }
 
+export interface CheckResult {
+  name: string;
+  met: boolean;
+  mustHave: boolean;
+}
+
 export interface RequirementEvaluation {
   totalScore: number;
   totalPct: number;
@@ -66,6 +72,8 @@ export interface RequirementEvaluation {
     acceptanceCriteria: RequirementDimensionScore;
     clarityConstraints: RequirementDimensionScore;
   };
+  /** Missing on scores from before the quality rules */
+  checks?: CheckResult[];
   improvements: string[];
   revisedStoryProposal: string;
   autoGenerateTriggered: boolean;

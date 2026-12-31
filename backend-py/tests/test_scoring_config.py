@@ -84,9 +84,9 @@ async def test_a_dry_run_applies_the_conditions_and_compares_rules_with_rules(
             "ticketKey": "DM-1",
             "summary": "As a user I log in so that I see tickets",
             "currentScore": 6,
-            "proposedScore": 7,
-            "delta": 1,
-            "firedRules": ["Has criteria (+4)", "Is a story (+3)"],
+            "proposedScore": 9,
+            "delta": 3,
+            "firedRules": ["Has criteria", "Is a story"],
         },
         {
             "ticketKey": "DM-2",
@@ -117,7 +117,7 @@ async def test_a_rule_that_cannot_be_read_is_refused(
     migrated_client: AsyncClient, admin: dict[str, str]
 ) -> None:
     response = await migrated_client.post(
-        f"{URL}/test", headers=admin, json={"rules": [{"id": "r1", "name": "No points"}]}
+        f"{URL}/test", headers=admin, json={"rules": [{"id": "r1"}]}
     )
 
     assert response.status_code == 422

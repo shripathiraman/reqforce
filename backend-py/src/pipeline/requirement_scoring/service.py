@@ -25,22 +25,20 @@ from src.pipeline.requirement_scoring.config import (
     ScoringConfig,
     load_scoring_config,
 )
-from src.pipeline.requirement_scoring.configurable import evaluate_rules
-from src.pipeline.requirement_scoring.rules import (
-    MAX_SCORE,
-    RULES_VERSION,
-    evaluate,
+from src.pipeline.requirement_scoring.configurable import (
+    evaluate_rules,
     not_evaluated,
     percent,
     strategy,
 )
 from src.pipeline.requirement_scoring.schemas import (
+    MAX_SCORE,
     RequirementEvaluation,
     RevisedStory,
     ScoreResponse,
     ScoreReview,
 )
-from src.platform.llm.agent import UNTRUSTED_INPUT, Agent, load_prompt, provenance
+from src.platform.llm.agent import UNTRUSTED_INPUT, Agent, provenance
 from src.platform.llm.errors import LlmNotConfiguredError, LlmUnavailableError
 from src.platform.llm.service import LlmCall, LlmResult, LlmService
 from src.platform.token_usage.models import TokenUsageActionType, TokenUsageRelatedEntityType
@@ -52,7 +50,6 @@ SCORER = Agent(
     workflow="requirementScoring",
     prompt_name=SCORING_PROMPT,
 )
-CONFIDENCE_LIMIT = 70
 # The rules count, and only the model can tell that what they counted is of no use
 LOWEST_ADJUSTMENT, HIGHEST_ADJUSTMENT = -3, 1
 
@@ -93,12 +90,12 @@ def score_call(user_id: UUID, role: str, ticket_id: UUID) -> LlmCall:
 
 
 def _apply_rules(
-    ticket: JiraTicket, description: str, config: ScoringConfig | None
+    ticket: JiraTicket, description: str, config: ScoringConfig
 ) -> RequirementEvaluation:
     criteria, constraints = requirement_lists(ticket)
-    if config:
-        return evaluate_rules(config.rules, ticket.summary, description, criteria, constraints)
-    return evaluate(ticket.summary, description, criteria, constraints)
+    return evaluate_rules(
+        config.project.rules, ticket.summary, description, criteria, constraints
+    )
 
 
 def _review_prompt(ticket: JiraTicket, description: str, rules: RequirementEvaluation) -> str:
@@ -152,27 +149,30 @@ def _proposal(story: RevisedStory | None) -> str:
     return "\n\n".join(part for part in parts if part)
 
 
+def _reasons(*reasons: str | None) -> str:
+    return ". ".join(reason for reason in reasons if reason)
+
+
 def _combine(
-    rules: RequirementEvaluation, review: ScoreReview | None, config: ScoringConfig | None
+    rules: RequirementEvaluation, review: ScoreReview | None, config: ScoringConfig
 ) -> RequirementEvaluation:
     """The rules and the review stay visible next to the final score."""
     if review is None:
-        return rules.model_copy(
-            update={
-                "hitl_required": True,
-                "hitl_reason": "The AI did not answer in the expected format, "
-                "so this is the score of the rules alone",
-            }
+        reason = (
+            "The AI did not answer in the expected format, "
+            "so this is the score of the rules alone"
         )
-    limit = config.confidence_limit if config else CONFIDENCE_LIMIT
+        return rules.model_copy(
+            update={"hitl_required": True, "hitl_reason": _reasons(rules.hitl_reason, reason)}
+        )
+    limit = config.confidence_limit
     sure = review.confidence >= limit
     adjustment = _round(review.adjustment, down=review.adjustment < 0) if sure else 0
     adjustment = max(LOWEST_ADJUSTMENT, min(HIGHEST_ADJUSTMENT, adjustment))
     base = rules.total_score
     total = base
     if sure:
-        rule_weight, llm_weight = (config.rule_weight, config.llm_weight) if config else (0.5, 0.5)
-        weighted = base * rule_weight + (base + adjustment) * llm_weight
+        weighted = base * config.rule_weight + (base + adjustment) * config.llm_weight
         # Half goes the way of the adjustment. Otherwise -1 would be lost at equal weights.
         total = _round(weighted, down=adjustment < 0)
         total = max(0, min(MAX_SCORE, total))
@@ -186,28 +186,16 @@ def _combine(
             "improvements": review.improvements or rules.improvements,
             "improvement_strategy": strategy(total),
             "revised_story_proposal": _proposal(review.revised_story),
-            "hitl_required": not sure,
-            "hitl_reason": None
+            "hitl_required": not sure or bool(rules.hitl_required),
+            "hitl_reason": rules.hitl_reason
             if sure
-            else f"The AI's confidence is {review.confidence:g}%, below the limit of {limit}%, "
-            "so this is the score of the rules alone",
+            else _reasons(
+                rules.hitl_reason,
+                f"The AI's confidence is {review.confidence:g}%, below the limit of {limit}%, "
+                "so this is the score of the rules alone",
+            ),
         }
     )
-
-
-def _next_status(
-    evaluation: RequirementEvaluation, config: ScoringConfig | None
-) -> JiraTicketStatus:
-    if evaluation.hitl_required:
-        return JiraTicketStatus.REVIEW_REQUIRED
-    if config:
-        generate = evaluation.total_score > config.refinement
-        review = evaluation.total_score > config.blocker
-    else:
-        generate, review = evaluation.total_pct >= 80, evaluation.total_pct >= 60
-    if generate:
-        return JiraTicketStatus.GENERATION_QUEUED
-    return JiraTicketStatus.REVIEW_REQUIRED if review else JiraTicketStatus.REJECTED
 
 
 async def rate(
@@ -225,9 +213,8 @@ async def rate(
     await db.commit()
     text = description_text(ticket.description) if description is None else description
     rules = _apply_rules(ticket, text, config)
-    prompt = config.prompt if config else await load_prompt(SCORER.prompt_name)
-    if config:
-        call = replace(call, model=config.llm_model, max_tokens=config.llm_max_tokens)
+    prompt = config.prompt
+    call = replace(call, model=config.llm_model, max_tokens=config.llm_max_tokens)
 
     review: ScoreReview | None = None
     result: LlmResult | None = None
@@ -250,9 +237,10 @@ async def rate(
         issue_key=ticket.jira_key,
         issue_updated_at=ticket.jira_updated_at,
         job_id=job_id,
-        rules=config.version if config else f"built-in {RULES_VERSION}",
+        rules=config.version,
     )
-    return Score(evaluation, _next_status(evaluation, config))
+    status = config.project.next_status(evaluation.total_score, bool(evaluation.hitl_required))
+    return Score(evaluation, status)
 
 
 def save_score(ticket: JiraTicket, evaluation: RequirementEvaluation) -> None:

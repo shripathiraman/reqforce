@@ -36,6 +36,7 @@ from src.socketio_app import sio
 from src.workspace.coverage.router import router as coverage_router
 from src.workspace.export.router import router as export_router
 from src.workspace.hitl.router import router as hitl_router
+from src.workspace.quality_rules.router import router as quality_rules_router
 from src.workspace.templates.router import router as templates_router
 from src.workspace.test_cases.router import router as test_cases_router
 
@@ -102,6 +103,7 @@ def create_app() -> FastAPI:
     app.include_router(evaluation_router, prefix=settings.api_prefix)
     # Phase 5: Workspace & Assistant
     app.include_router(test_cases_router, prefix=settings.api_prefix)
+    app.include_router(quality_rules_router, prefix=settings.api_prefix)
     app.include_router(templates_router, prefix=settings.api_prefix)
     app.include_router(coverage_router, prefix=settings.api_prefix)
     app.include_router(hitl_router, prefix=settings.api_prefix)
