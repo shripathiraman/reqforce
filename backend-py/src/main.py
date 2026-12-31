@@ -28,7 +28,6 @@ from src.pipeline.parser.router import router as parser_router
 from src.pipeline.requirement_scoring.router import router as requirement_scoring_router
 from src.platform.dashboard.router import router as dashboard_router
 from src.platform.notifications.router import router as notifications_router
-from src.platform.project_config.router import router as project_config_router
 from src.platform.settings.router import router as settings_router
 from src.platform.token_usage.router import router as token_usage_router
 from src.redis import close_redis_client
@@ -92,7 +91,6 @@ def create_app() -> FastAPI:
     app.include_router(notifications_router, prefix=settings.api_prefix)
     app.include_router(token_usage_router, prefix=settings.api_prefix)
     app.include_router(dashboard_router, prefix=settings.api_prefix)
-    app.include_router(project_config_router, prefix=settings.api_prefix)
     # Phase 4: AI Pipeline + consolidated eval-service
     app.include_router(jira_webhook_router, prefix=settings.api_prefix)
     app.include_router(jira_router, prefix=settings.api_prefix)

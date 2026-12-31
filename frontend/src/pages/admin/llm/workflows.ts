@@ -106,7 +106,7 @@ export const WORKFLOW_DEFAULTS: Record<WorkflowKey, WorkflowTuning> = {
   requirementScoring: {
     temperature: 0.1, maxTokens: 1200, timeoutMs: 20000, topP: 1.0, frequencyPenalty: 0, presencePenalty: 0,
     responseMode: 'schema', streaming: false, retryCount: 2, budgetCeilingUsd: 0.05, loggingEnabled: true,
-    primaryModel: null, fallbackModel: null,
+    primaryModel: null, fallbackModel: null, confidenceLimit: 70,
   },
   testCaseGeneration: {
     temperature: 0.3, maxTokens: 4096, timeoutMs: 60000, topP: 1.0, frequencyPenalty: 0, presencePenalty: 0,

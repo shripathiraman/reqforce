@@ -42,9 +42,10 @@ const page = {
   standard: { id: 's', name: 'Company standard', checks: [has3, wrong], version: 4, updatedAt: '' },
   ruleSets: [{ id: 'r-1', name: 'Payments', checks: [old], version: 2, updatedAt: '' }],
   projects: [
-    { id: 'p-1', key: 'DM', name: 'Demo', ruleSetId: null, hasOwnChecks: false },
-    { id: 'p-2', key: 'PAY', name: 'Cards', ruleSetId: 'r-1', hasOwnChecks: false },
+    { id: 'p-1', key: 'DM', name: 'Demo', ruleSetId: null },
+    { id: 'p-2', key: 'PAY', name: 'Cards', ruleSetId: 'r-1' },
   ],
+  limits: { rejectedUpTo: 3, readyFrom: 8 },
 };
 
 let sent: { method: string; path: string; body: unknown }[];
@@ -297,16 +298,48 @@ describe('Quality Rules', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Rule sets' })).toHaveFocus());
   });
 
-  it('names a project that has its own checks and lets it follow the rules again', async () => {
-    answer('put', '/projects/p-2', 204);
-    const projects = [page.projects[0], { ...page.projects[1], hasOwnChecks: true }];
-    const { user } = open('qa_lead', { ...page, projects });
+  it('changes the score limits of the company', async () => {
+    answer('put', '/limits', 200, { rejectedUpTo: 2, readyFrom: 7 });
+    const { user } = open();
+    const limits = within(await screen.findByRole('region', { name: 'After scoring' }));
+    expect(limits.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '0 to 3Rejected',
+      '4 to 7A person reviews the ticket',
+      '8 to 9Test cases are written',
+    ]);
 
-    expect(await screen.findByText(/Cards \(PAY\) does not follow Payments/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Follow the rules: Cards' }));
+    await user.click(limits.getByRole('button', { name: 'Edit score limits' }));
+    const editor = await panel();
+    const choose = async (name: string, option: string) => {
+      editor.getByRole('combobox', { name }).focus();
+      await user.keyboard('{Enter}');
+      await user.click(await screen.findByRole('option', { name: option }));
+    };
+    await choose('Reject a ticket up to', '8');
+    await user.click(editor.getByRole('button', { name: 'Save' }));
+    expect(await editor.findByRole('alert')).toHaveTextContent('must be higher');
+    expect(sent).toEqual([]);
+
+    await choose('Reject a ticket up to', '2');
+    await choose('Write test cases from', '7');
+    expect(await findWcagViolations(screen.getByRole('dialog'))).toEqual([]);
+    await user.click(editor.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0].body).toEqual({ ruleSetId: 'r-1' });
+    expect(sent[0].body).toEqual({ rejectedUpTo: 2, readyFrom: 7 });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Edit score limits' })).toHaveFocus(),
+    );
+  });
+
+  it('leaves out the review when no score is between the limits', async () => {
+    open('qa_lead', { ...page, limits: { rejectedUpTo: 0, readyFrom: 1 } });
+
+    const limits = within(await screen.findByRole('region', { name: 'After scoring' }));
+    expect(limits.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      '0Rejected',
+      '1 to 9Test cases are written',
+    ]);
   });
 
   it('lets a BA look at everything and change nothing', async () => {

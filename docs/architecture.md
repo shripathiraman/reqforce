@@ -26,7 +26,7 @@ What exists and what works, checked against the code on 2026-12-30. When you tur
 | `identity/` | Login, sessions, users, profile, tenants, roles, encryption |
 | `pipeline/` | Jira, parsing, scoring, generation, evaluation |
 | `workspace/` | Test cases, templates, coverage, human review (HITL), exports |
-| `platform/` | Settings, LLM calls, project scoring config, dashboard, notifications, token usage |
+| `platform/` | Settings, LLM calls, dashboard, notifications, token usage |
 | `assistant/`, `audit/`, `health/` | Chatbot, audit log, health checks |
 | `eval_runner/` | Command-line evaluation runs against a Langfuse dataset |
 
@@ -59,7 +59,7 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 | Test cases | Partial | List, edit (steps included), approve, reject and regenerate work. |
 | Exports | Works | CSV and Excel with one row for each test step, and JSON for the import into Zephyr Scale or Xray (the import itself was not tried). People choose the filters and fields. PDF is out of scope. People see only their own exports. |
 | Quality rules | Works | One company standard plus rule sets that many projects share, see the [spec](specs/quality-rules.md). Tested with a fake provider only. |
-| Settings, budgets, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. Scoring reads the project's scoring config. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. An admin sets the name, icon and main colour for everyone, see the [spec](specs/branding.md). |
+| Settings, budgets | Partial | Saved. The AI settings and the budget apply to every AI call. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. An admin sets the name, icon and main colour for everyone, see the [spec](specs/branding.md). |
 | Jira connection | Partial | The connection test, project metadata and prompt preview call Jira. |
 | Project access | Partial | Testers and viewers see only the Jira projects and tickets they are assigned to. Other areas do not check it, see [Known traps](#known-traps). |
 | Jira ticket sync | Works | Sync All, "Re-sync Selected", polling and webhooks download tickets, see the [spec](specs/jira-ticket-sync.md). Webhooks have no page and were tested with a fake Jira only. |

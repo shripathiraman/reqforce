@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -216,12 +215,12 @@ async def test_each_openai_model_gets_a_reasoning_effort_that_it_accepts(
         fallback=slot("groq", "", "x", "x"),
     )
 
-    await service.complete(replace(call, max_tokens=300), system="s", prompt="p")
+    await service.complete(call, system="s", prompt="p")
 
     body = provider.body()
     assert (body["model"], body["reasoning_effort"]) == (model, effort)
     # Thinking counts towards the limit, so without room for it the answer is cut off
-    assert (body["max_completion_tokens"] > 300) == (effort != "none")
+    assert (body["max_completion_tokens"] > 1024) == (effort != "none")
 
 
 # ── Failures ─────────────────────────────────────────────────────────
@@ -602,17 +601,6 @@ async def test_the_budget_is_checked_again_before_each_further_attempt(
         await service.complete_structured(call, "s", "p" * 400_000, Verdict)
 
     assert provider.hosts == [GROQ]
-
-
-async def test_a_caller_can_choose_the_primary_model_and_the_longest_answer(
-    service: LlmService, call: LlmCall, provider: Provider
-) -> None:
-    own = replace(call, model="openai/gpt-oss-120b", max_tokens=300)
-
-    await service.complete(own, system="s", prompt="p")
-
-    assert provider.body()["model"] == "openai/gpt-oss-120b"
-    assert provider.body()["max_completion_tokens"] == 300 + 1024
 
 
 async def test_an_answer_in_the_wrong_format_is_told_apart_from_a_failed_call(

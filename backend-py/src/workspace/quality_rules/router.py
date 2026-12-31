@@ -6,6 +6,7 @@ from fastapi import APIRouter, status
 
 from src.dependencies import Db, Lead, User
 from src.pipeline.jira.dependencies import ProjectFilter
+from src.pipeline.requirement_scoring.limits import ScoreLimits
 from src.workspace.quality_rules import service
 from src.workspace.quality_rules.schemas import (
     AssignProject,
@@ -29,6 +30,11 @@ async def read_quality_rules(_user: User, visible: ProjectFilter, db: Db) -> Qua
 @router.put("/standard")
 async def put_standard(dto: SaveStandard, _lead: Lead, db: Db) -> RuleSet:
     return await service.save_standard(db, dto)
+
+
+@router.put("/limits")
+async def put_limits(dto: ScoreLimits, lead: Lead, db: Db) -> ScoreLimits:
+    return await service.save_limits(db, dto, lead)
 
 
 @router.post("/rule-sets", status_code=status.HTTP_201_CREATED)

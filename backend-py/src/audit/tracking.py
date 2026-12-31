@@ -81,6 +81,7 @@ SETTINGS = {
     "feature_flags": "Feature Flags",
     "jira_workspace_config": "Workspace Setting",
     "branding": "Branding",
+    "score_limits": "Score Limits",
 }
 RULES = {
     "users": Rule(
@@ -174,7 +175,7 @@ def pause(db: AsyncSession) -> None:
 
 
 def name_action(db: AsyncSession, action: Action) -> None:
-    """The changes that follow in this request are, for example, a rollback."""
+    """The changes that follow in this request are, for example, a regeneration."""
     db.sync_session.info[ACTION] = action
 
 

@@ -59,27 +59,23 @@ When Jira sends a ticket again:
 
 ## Score
 
-The [quality rules](quality-rules.md) decide the checks. The project's scoring config decides the prompt, the weights and the limits. Without an active config, the company standard, the default prompt and the default limits (3 and 7) apply.
+The [quality rules](quality-rules.md) decide the checks and the score limits. The AI settings decide the rest.
 
-- Checks: those of the company standard and of the project's rule set. Checks that a project still has of its own replace all of them.
+- Checks: those of the company standard and of the project's rule set.
 - Each check counts the same: `rules = round(9 × checks met / checks)`. The result lists each check, with whether the ticket meets it.
-- Prompt: the project's own prompt replaces everything. Otherwise the scoring prompt applies, followed by the instructions of the rule set from Langfuse, or else by its stored text plus the instruction tags that the project chose. An admin edits those instructions under LLM Orchestration.
+- Prompt: the scoring prompt, followed by the instructions of the project's rule set, from Langfuse or else as stored. An admin edits those under LLM Orchestration. The company standard adds none.
 - The checks only count. The model judges the quality, such as whether a tester can say pass or fail for each criterion, and returns an adjustment from -3 to +1. It also proposes a better story.
-- `score = round(rules × ruleWeight + (rules + adjustment) × llmWeight)`, kept within 0 to 9. Half rounds in the direction of the adjustment, so that -1 counts at equal weights. The improvement strategy follows from this score.
-- If the model's confidence is below the limit (70 by default), its adjustment is ignored and a person must decide. The same happens if no provider answers in the expected format.
+- `score = round(rules + adjustment / 2)`, kept within 0 to 9. Half rounds in the direction of the adjustment, so that -1 counts. The improvement strategy follows from this score.
+- If the model's confidence is below the limit, its adjustment is ignored and a person must decide. The same happens if no provider answers in the expected format. The limit is 70% by default, under LLM Orchestration, Workflow Tuning, Requirement Scoring.
 
 | First that applies | Status |
 |---|---|
 | A must-have is missed, or low confidence | `review_required` |
-| Score above `thresholdRefinement`, above `thresholdBlocker`, the rest | `generation_queued`, `review_required`, `rejected` |
+| The [limits](quality-rules.md#score): ready, in between, rejected | `generation_queued`, `review_required`, `rejected` |
 
 Scoring many tickets at once uses the worker, with the same 3 tries. If all fail, the old score stays and the ticket shows the reason.
 
 Scoring by a click uses the same steps and answers directly. It moves the ticket only if it was parsed and its test cases are not being generated yet. Without an AI key it gives the score of the rules alone, and moves nothing.
-
-### Try out rules
-
-`POST /projects/{id}/scoring-config/test`, on the scoring form of a project. The Quality Rules page has its own [preview](quality-rules.md#preview). It applies the given rules to the tickets that were scored last (10 by default, at most 50) and saves nothing. The AI is not asked, so both scores are those of the rules alone.
 
 ## Agents
 
@@ -88,7 +84,7 @@ Scoring by a click uses the same steps and answers directly. It moves the ticket
 | ID and version | `requirement-parser` 2 | `requirement-scorer` 2 |
 | Output | `ParsedRequirement` | `ScoreReview` |
 | Tools and permissions | None | None |
-| Model, timeout, retries | Workflow `requirementParsing` in the AI settings | Workflow `requirementScoring`. The project can name another model and answer length. |
+| Model, timeout, retries | Workflow `requirementParsing` in the AI settings | Workflow `requirementScoring`. |
 | Approval | None needed: it changes only ReqForce's copy | A person decides on `review_required` |
 | Evaluation | Answers that do not fit the schema, in `token_usage` and Langfuse | Its confidence, and how often people overrule it |
 
@@ -103,6 +99,6 @@ Each result is stored with its Jira key and version, the rules and prompt used, 
 - NestJS scored the description as raw JSON when it came from Jira. Here the rules see its text.
 - NestJS let the model derive missing acceptance criteria, which then counted. Here they stay missing.
 - NestJS limited the adjustment to one point, and rounded -1 away at equal weights.
-- NestJS replaced the scoring prompt with the template's, even with an empty one. Here the template adds to it.
+- NestJS replaced the scoring prompt with the template's, even with an empty one. Here the rule set adds to it.
 - NestJS kept the failed step's error only for the last try, and could process one ticket twice at the same time.
-- NestJS compared the rule score of a dry run with the final score, which includes the AI adjustment. The page and the API also used different field names, so the test button never worked.
+- NestJS let each project change the limits, the weights, the model and the prompt. Here they are the same for all.

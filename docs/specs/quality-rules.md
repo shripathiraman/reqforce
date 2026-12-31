@@ -13,7 +13,7 @@ The checks that a ticket must pass before test cases are written, set once and u
 
 ## Rules
 
-- A project uses one rule set, or the company standard alone. A project without a scoring config uses the company standard too.
+- A project uses one rule set, or the company standard alone. Nothing else about scoring can differ between projects.
 - A change to the standard counts for every rule set at once. A rule set stores only its extra checks.
 - A project cannot differ from its rule set. Duplicate the rule set instead. The copy has the extra checks and the AI instructions, stays linked to the standard, and has no projects.
 - If a rule set is deleted, its projects go back to the company standard. The standard cannot be deleted, and has at least one check.
@@ -27,7 +27,15 @@ The checks that a ticket must pass before test cases are written, set once and u
 
 ## Score
 
-The checks give `round(9 × checks met / checks)`, which the AI may then correct. Points are no longer used. The limits of the project then decide the next step, as in [ticket processing](ticket-processing.md#score). A ticket that misses a must-have goes to `review_required`, whatever its score.
+The checks give `round(9 × checks met / checks)`, which the AI may then correct. Points are no longer used. One pair of limits for the whole company then decides the next step. Shripathi chose this on 2026-12-31.
+
+| Score | Default | Next step |
+|---|---|---|
+| At or below `rejectedUpTo` | 0 to 3 | Rejected |
+| Between the two | 4 to 7 | A person reviews the ticket |
+| At or above `readyFrom` | 8 to 9 | Test cases are written |
+
+A ticket that misses a must-have goes to a person, whatever its score. `readyFrom` must be higher than `rejectedUpTo`. New limits count from the next time a ticket is scored. The labels Good (80% or more), Needs Improvement (60%) and Poor only describe the score. The limits do not change them.
 
 A check looks at the title, the description, the acceptance criteria or the constraints. It asks whether they are filled in, mention any or all of some words, or have a minimum number of entries. The two checks of the user story ("As a", "so that") accept it in the title or the description. Checks with such another condition, and older ones, keep working, and the page shows them in words.
 
@@ -43,19 +51,18 @@ All under `/api/v1/quality-rules`.
 
 | Request | Does |
 |---|---|
-| `GET /` | The standard, the rule sets and the projects |
+| `GET /` | The standard, the rule sets, the projects and the score limits |
 | `PUT /standard` | Replaces the checks of the standard |
 | `POST /rule-sets`, `PUT` and `DELETE /rule-sets/{id}` | Changes a rule set together with its projects |
+| `PUT /limits` | Changes the score limits |
 | `PUT /projects/{id}` | Gives one project a rule set, or the standard |
 | `POST /preview` | See above |
 
 Every change is in the audit log.
 
-## Until Connector Settings is redesigned
+## Settings that projects no longer have
 
-- The SCORING drawer of a project can still switch single checks off. Such a project has its own copy of the checks and does not follow its rule set. Quality Rules names these projects and offers "Follow the rules", which removes the copy.
-- Giving a project another rule set removes its own copy too, on both pages.
-- Score limits, AI weights and the model stay in that drawer.
+Until 2026-12-31 a project could have its own checks, limits, AI prompt, weights, model and answer length, set in Connector Settings. Those panels and `/projects/{id}/scoring-config` are gone. Stored values stay in `project_scoring_configs`, which the legacy backend shares, but only the rule set in it counts.
 
 ## Not included
 

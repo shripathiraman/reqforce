@@ -41,7 +41,7 @@ const config = {
     largeModel: 'gpt-6.2-sol',
   },
   requirementParsing: tuning,
-  requirementScoring: tuning,
+  requirementScoring: { ...tuning, confidenceLimit: 70 },
   testCaseGeneration: tuning,
   deepevalEvaluation: tuning,
   smartHelper: tuning,
@@ -117,6 +117,29 @@ describe('LlmOrchestrationPage', () => {
     );
   });
 
+  it('changes how sure the AI must be when it scores a ticket', async () => {
+    const { user } = renderPage();
+    await user.click(await screen.findByRole('tab', { name: 'Workflow Tuning' }));
+    const settings = screen.getAllByRole('button', { name: 'Settings' });
+
+    await user.click(settings[0]);
+    expect(await screen.findByLabelText('Max Tokens')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/How sure/)).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(settings[1]);
+    const field = await screen.findByLabelText('How sure the AI must be (%)');
+    expect(field).toHaveValue(70);
+    await user.clear(field);
+    await user.type(field, '85');
+    expect(await findWcagViolations(await screen.findByRole('dialog'))).toEqual([]);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Save Routing Policy' }));
+
+    await vi.waitFor(() =>
+      expect(saved).toMatchObject({ requirementScoring: { confidenceLimit: 85 } }),
+    );
+  });
+
   it('meets WCAG 2.2 AA, the advanced settings included', async () => {
     const { container, user } = renderPage();
     await screen.findByLabelText('Groq API Key');
@@ -130,16 +153,19 @@ describe('LlmOrchestrationPage', () => {
   });
 
   describe('scoring instructions', () => {
-    const templates = [
-      { id: 'standard', name: 'Company standard', isStandard: true, rules: [] },
-      { id: 'payments', name: 'Payments', isStandard: false, rules: [] },
-    ];
+    const ruleSet = (id: string, name: string) => ({ id, name, checks: [], version: 1, updatedAt: '' });
+    const rules = {
+      standard: ruleSet('standard', 'Company standard'),
+      ruleSets: [ruleSet('gaming', 'Gaming'), ruleSet('payments', 'Payments')],
+      projects: [],
+      limits: { rejectedUpTo: 3, readyFrom: 8 },
+    };
     let prompt: unknown;
 
     beforeEach(() => {
       prompt = undefined;
       server.use(
-        http.get(`${API}/templates`, () => HttpResponse.json(templates)),
+        http.get(`${API}/quality-rules`, () => HttpResponse.json(rules)),
         http.get(`${API}/templates/:id/prompt`, ({ params }) =>
           HttpResponse.json({ templateId: params.id, prompt: `About ${params.id}`, synced: true }),
         ),
@@ -157,8 +183,8 @@ describe('LlmOrchestrationPage', () => {
     const editPayments = async () => {
       const view = renderPage();
       await view.user.click(await screen.findByRole('tab', { name: 'Scoring Instructions' }));
-      expect(await screen.findByDisplayValue('About standard')).toBeInTheDocument();
-      screen.getByRole('combobox', { name: 'Rules' }).focus();
+      expect(await screen.findByDisplayValue('About gaming')).toBeInTheDocument();
+      screen.getByRole('combobox', { name: 'Rule set' }).focus();
       await view.user.keyboard('{Enter}');
       await view.user.click(await screen.findByRole('option', { name: 'Payments' }));
       const field = await screen.findByDisplayValue('About payments');
@@ -166,6 +192,20 @@ describe('LlmOrchestrationPage', () => {
       await view.user.type(field, 'Think of refunds');
       return view;
     };
+
+    it('says where to start when there is no rule set', async () => {
+      server.use(
+        http.get(`${API}/quality-rules`, () => HttpResponse.json({ ...rules, ruleSets: [] })),
+      );
+      const { user } = renderPage();
+
+      await user.click(await screen.findByRole('tab', { name: 'Scoring Instructions' }));
+
+      expect(await screen.findByRole('link', { name: 'Quality Rules' })).toHaveAttribute(
+        'href',
+        '/quality-rules',
+      );
+    });
 
     it('saves the instructions of a rule set', async () => {
       saves(true);

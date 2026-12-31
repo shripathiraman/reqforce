@@ -7,6 +7,7 @@ from pydantic import AfterValidator, Field, StringConstraints, model_validator
 
 from src.pipeline.jira.models import JiraTicketStatus
 from src.pipeline.requirement_scoring.configurable import RuleCondition
+from src.pipeline.requirement_scoring.limits import ScoreLimits
 from src.schemas import CamelModel, UtcDatetime
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -114,14 +115,13 @@ class RuleProject(CamelModel):
     name: str
     # None for the company standard
     rule_set_id: UUID | None
-    # Set in Connector Settings. Such a project does not follow its rule set.
-    has_own_checks: bool
 
 
 class QualityRules(CamelModel):
     standard: RuleSet
     rule_sets: list[RuleSet]
     projects: list[RuleProject]
+    limits: ScoreLimits
 
 
 class Outcome(CamelModel):

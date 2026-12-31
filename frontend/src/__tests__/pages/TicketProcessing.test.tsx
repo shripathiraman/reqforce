@@ -190,7 +190,7 @@ describe('the checks of a scored ticket', () => {
       lastError: null,
       requirementScore: 8,
       requirementScorePct: 89,
-      requirementScoreLabel: 'Auto-Generate Ready',
+      requirementScoreLabel: 'Good',
       requirementEvaluation: { ...evaluation, ...changes },
     });
     await userEvent.click(await screen.findByRole('tab', { name: /Requirement/ }));
@@ -208,17 +208,30 @@ describe('the checks of a scored ticket', () => {
     expect(await findWcagViolations(checks)).toEqual([]);
   });
 
+  it.each([
+    [8, /automatically for this score/],
+    [9, /automatically from a score of 9/],
+  ])('tells what the company limit of %s means for a score of 8', async (readyFrom, text) => {
+    server.use(
+      http.get(`${API}/quality-rules`, () =>
+        HttpResponse.json({ limits: { rejectedUpTo: 3, readyFrom } }),
+      ),
+    );
+    await open({ hitlRequired: false });
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('does not promise test cases for a ticket that a person must review', async () => {
     await open();
 
     expect(await screen.findByText(/A person reviews this ticket first/)).toBeInTheDocument();
-    expect(screen.queryByText(/Auto-Generate: ON/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/written automatically/)).not.toBeInTheDocument();
   });
 
   it('keeps the breakdown of a score from before there were checks', async () => {
     await open({ checks: undefined, hitlRequired: false, autoGenerateTriggered: true });
 
     expect(await screen.findByText('Score Breakdown')).toBeInTheDocument();
-    expect(screen.getByText(/Auto-Generate: ON/)).toBeInTheDocument();
   });
 });

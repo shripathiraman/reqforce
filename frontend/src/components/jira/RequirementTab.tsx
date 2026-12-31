@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
 import { getErrorMessage } from '@/utils/http';
+import { useQualityRules } from '@/hooks/useQualityRules';
 import { requirementScoringService } from '@/services/requirement-scoring.service';
 import { CheckResults } from './CheckResults';
 import { parseADFToText } from '@/utils/parse-adf';
@@ -42,7 +43,7 @@ function ScoreRing({ pct, label }: { pct: number; label: RequirementScoreLabel }
   const circ = 2 * Math.PI * r;
   const offset = circ - (Math.min(pct, 100) / 100) * circ;
   const strokeColor =
-    label === 'Auto-Generate Ready' ? '#10b981'
+    label === 'Good' ? '#10b981'
     : label === 'Needs Improvement' ? '#f59e0b'
     : label === 'Poor' ? '#ef4444'
     : '#94a3b8';
@@ -245,10 +246,11 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
   const isBusy = isScoring || isSimulating;
   // A missed must-have goes to a person, whatever the score
   const needsPerson = evaluation?.hitlRequired ?? false;
-  const isAutoReady = (scorePct ?? 0) >= 80 && !needsPerson;
+  const limits = useQualityRules().data?.limits;
+  const isAutoReady = !!limits && (score ?? 0) >= limits.readyFrom && !needsPerson;
 
   const labelColorClass =
-    scoreLabel === 'Auto-Generate Ready'
+    scoreLabel === 'Good'
       ? 'text-emerald-600 dark:text-emerald-400'
       : scoreLabel === 'Needs Improvement'
         ? 'text-amber-600 dark:text-amber-400'
@@ -384,7 +386,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
         </div>
 
         {/* Auto-generate status banner */}
-        <div className={cn(
+        {(limits || needsPerson) && <div className={cn(
           'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium',
           isAutoReady && !isSimulated
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800'
@@ -396,12 +398,12 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
           }
           <span>
             {isAutoReady && !isSimulated
-              ? 'Auto-Generate: ON — test cases are queued automatically on score'
+              ? 'Test cases are written automatically for this score.'
               : needsPerson
               ? 'A person reviews this ticket first. No test cases are written until then.'
-              : 'Auto-Generate: OFF — reach 80% to enable automatic generation'}
+              : `Test cases are written automatically from a score of ${limits?.readyFrom}.`}
           </span>
-        </div>
+        </div>}
       </div>
 
       {/* ── Section 2: Checks, or the breakdown of an older score ── */}
@@ -456,17 +458,11 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
                 <div className="flex items-center gap-2">
                   <div className="h-1.5 w-16 rounded-full bg-muted overflow-hidden">
                     <div
-                      className={cn(
-                        'h-full rounded-full',
-                        evaluation.confidence >= 70 ? 'bg-emerald-500' : 'bg-amber-500',
-                      )}
+                      className="h-full rounded-full bg-primary"
                       style={{ width: `${evaluation.confidence}%` }}
                     />
                   </div>
-                  <span className={cn(
-                    'text-xs font-semibold tabular-nums',
-                    evaluation.confidence >= 70 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400',
-                  )}>
+                  <span className="text-xs font-semibold tabular-nums">
                     {evaluation.confidence}%
                   </span>
                 </div>

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -10,20 +11,21 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { useSaveTemplatePrompt, useTemplatePrompt, useTemplates } from '@/hooks/useScoringConfig';
+import { useInstructions, useQualityRules, useSaveInstructions } from '@/hooks/useQualityRules';
 import { getErrorMessage } from '@/utils/http';
 
 const MAX_LENGTH = 20_000;
 
 export function ScoringInstructionsTab() {
   const id = useId();
-  const { data: templates, isError, refetch } = useTemplates();
+  const { data: rules, isError, refetch } = useQualityRules();
+  const ruleSets = rules?.ruleSets;
   const [chosen, setChosen] = useState<string | null>(null);
   // Per rule set, so that switching loses nothing
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const selected = chosen ?? templates?.find((template) => template.isStandard)?.id ?? '';
-  const prompt = useTemplatePrompt(selected);
-  const save = useSaveTemplatePrompt();
+  const selected = chosen ?? ruleSets?.[0]?.id ?? '';
+  const prompt = useInstructions(selected);
+  const save = useSaveInstructions();
 
   if (isError || prompt.isError) {
     return (
@@ -35,7 +37,18 @@ export function ScoringInstructionsTab() {
       </div>
     );
   }
-  if (!templates) return <p role="status">Loading the instructions…</p>;
+  if (!ruleSets) return <p role="status">Loading the instructions…</p>;
+  if (!ruleSets.length) {
+    return (
+      <p>
+        There are no rule sets yet. Add one under{' '}
+        <Link to="/quality-rules" className="underline underline-offset-4">
+          Quality Rules
+        </Link>
+        , then tell the AI here what it should know about those projects.
+      </p>
+    );
+  }
 
   const text = drafts[selected] ?? prompt.data ?? '';
   const isChanged = prompt.data !== undefined && text !== prompt.data;
@@ -57,11 +70,11 @@ export function ScoringInstructionsTab() {
   return (
     <div className="max-w-3xl space-y-5">
       <p className="text-sm text-muted-foreground">
-        What the AI should know about the business when it scores a ticket. The checks themselves are
-        under Quality Rules.
+        What the AI should know about the business when it scores a ticket of the projects that use a
+        rule set. The checks themselves are under Quality Rules.
       </p>
       <div>
-        <Label htmlFor={`${id}-rules`}>Rules</Label>
+        <Label htmlFor={`${id}-rules`}>Rule set</Label>
         <Select
           value={selected}
           onValueChange={(value) => {
@@ -73,9 +86,9 @@ export function ScoringInstructionsTab() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {templates.map((template) => (
-              <SelectItem key={template.id} value={template.id}>
-                {template.name}
+            {ruleSets.map((ruleSet) => (
+              <SelectItem key={ruleSet.id} value={ruleSet.id}>
+                {ruleSet.name}
               </SelectItem>
             ))}
           </SelectContent>

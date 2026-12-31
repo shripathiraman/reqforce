@@ -5,6 +5,7 @@ import type {
   QualityRules,
   RuleSetPayload,
   RulesPreview,
+  ScoreLimits,
 } from '@/types/quality-rules.types';
 import { apiClient } from './api.client';
 
@@ -33,6 +34,20 @@ export const qualityRulesService = {
 
   async assign(projectId: string, ruleSetId: string | null): Promise<void> {
     await apiClient.put(paths.project(projectId), { ruleSetId });
+  },
+
+  async saveLimits(limits: ScoreLimits): Promise<void> {
+    await apiClient.put(paths.limits, limits);
+  },
+
+  /** The instructions that a rule set adds to the AI prompt for scoring */
+  async getInstructions(id: string): Promise<string> {
+    return (await apiClient.get<{ prompt: string }>(paths.instructions(id))).data.prompt;
+  },
+
+  /** `synced` is false if Langfuse still has the older text, which then wins. */
+  async saveInstructions(id: string, prompt: string): Promise<{ synced: boolean }> {
+    return (await apiClient.put<{ synced: boolean }>(paths.instructions(id), { prompt })).data;
   },
 
   async preview(payload: PreviewPayload): Promise<RulesPreview> {

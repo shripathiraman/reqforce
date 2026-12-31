@@ -55,6 +55,25 @@ export function WorkflowAdvancedDrawer({ open, onOpenChange, workflowKey, tuning
         </SheetHeader>
 
         <div className="px-6 pb-6 space-y-6">
+          {workflowKey === 'requirementScoring' && (
+            <div>
+              <label htmlFor={`${id}-confidence`} className="text-sm font-medium">How sure the AI must be (%)</label>
+              <Input
+                id={`${id}-confidence`}
+                aria-describedby={`${id}-confidence-help`}
+                type="number"
+                min={0}
+                max={100}
+                value={tuning.confidenceLimit ?? 70}
+                onChange={(e) => update({ confidenceLimit: Math.min(100, Math.max(0, parseInt(e.target.value) || 0)) })}
+                className="mt-1"
+              />
+              <p id={`${id}-confidence-help`} className="text-xs text-muted-foreground mt-1">
+                If the AI is less sure about its correction, the score of the checks counts and a person reviews the ticket.
+              </p>
+            </div>
+          )}
+
           {/* Preset buttons */}
           <div>
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Apply Preset</p>

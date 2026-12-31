@@ -201,31 +201,22 @@ async def test_exports_templates_and_projects_are_recorded(
     assert rows[6]["afterSnapshot"]["user_id"] == member
 
 
-async def test_scoring_rules_and_their_rollback_are_recorded(
+async def test_a_project_that_changes_its_rule_set_is_recorded(
     migrated_client: AsyncClient, boss: Headers, logs: Logs, execute: Execute
 ) -> None:
     project = await migrated_client.post(
         f"{API}/jira/projects", json={"projectKey": "DM"}, headers=boss
     )
-    path = f"{API}/projects/{project.json()['id']}/scoring-config"
-    [(template,)] = execute("SELECT id::text FROM scoring_templates LIMIT 1")
-    created = await migrated_client.post(path, json={"templateId": template}, headers=boss)
-    assert created.status_code == 201, created.text
-    change = {"templateId": template, "customPrompt": "Be strict"}
-    await migrated_client.put(path, json=change, headers=boss)
-    versions = (await migrated_client.get(f"{path}/history", headers=boss)).json()
-    await migrated_client.post(
-        f"{path}/rollback", json={"versionId": versions[-1]["id"]}, headers=boss
-    )
+    path = f"{API}/quality-rules/projects/{project.json()['id']}"
+    [(gaming,)] = execute("SELECT id::text FROM scoring_templates WHERE name = 'Gaming'")
+    [(standard,)] = execute("SELECT id::text FROM scoring_templates WHERE is_standard")
+    await migrated_client.put(path, json={"ruleSetId": gaming}, headers=boss)
+    await migrated_client.put(path, json={"ruleSetId": None}, headers=boss)
 
     rows = await logs(entityType="scoring_config")
 
-    assert [row["actionType"] for row in rows] == [
-        "scoring_config_update",
-        "scoring_config_update",
-        "scoring_config_rollback",
-    ]
-    assert rows[1]["afterSnapshot"] == {"custom_prompt": "Be strict"}
+    assert [row["actionType"] for row in rows] == ["scoring_config_update"] * 2
+    assert rows[1]["afterSnapshot"] == {"template_id": standard}
 
 
 async def test_a_refused_change_leaves_no_entry(

@@ -9,9 +9,9 @@ Who changed what, and when. Stage 7 of the NestJS migration that Shripathi appro
 | Change | Entity | Action |
 |---|---|---|
 | Users, roles, status, personal keys | `user` | `user_create`, `user_update`, `password_changed` |
-| AI settings, budget, feature flags, branding, Jira connection, polling, webhooks, monitored projects and their members, tenants | `configuration` | `config_change` |
+| AI settings, score limits, budget, feature flags, branding, Jira connection, polling, webhooks, monitored projects and their members, tenants | `configuration` | `config_change` |
 | Quality rules and their AI instructions | `template` | `template_create`, `template_update`, `template_delete` |
-| Scoring rules of a project | `scoring_config` | `scoring_config_update`, `scoring_config_rollback` |
+| Rule set of a project | `scoring_config` | `scoring_config_update`. Before 2026-12-31 also `scoring_config_rollback`. |
 | Test cases and their steps | `test_case` | `edit`, `approve`, `reject` |
 | Tickets: text, status, score | `jira_ticket` | `parse`, `generate`, `regenerate`, `approve`, `reject`, `edit` |
 | Exports | `export` | `export`, `delete` |

@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.identity.users.models import User
 from src.platform.llm import budget
-from src.platform.llm.catalog import PROVIDERS, cost_of, current_model
+from src.platform.llm.catalog import PROVIDERS, cost_of
 from src.platform.llm.client import Limits, Messages, ProviderError, Reply, Route, ask
 from src.platform.llm.errors import (
     LlmBudgetExceededError,
@@ -72,9 +72,6 @@ class LlmCall:
     action: TokenUsageActionType
     entity_type: TokenUsageRelatedEntityType | None = None
     entity_id: UUID | None = None
-    # In place of the workflow's settings. The model is one of the primary provider.
-    model: str | None = None
-    max_tokens: int | None = None
 
 
 @dataclass(frozen=True)
@@ -206,10 +203,8 @@ class LlmService:
         return tuning
 
     @staticmethod
-    def _limits(tuning: WorkflowTuning, max_tokens: int | None = None) -> Limits:
-        return Limits(
-            tuning.temperature, max_tokens or tuning.max_tokens, tuning.timeout_ms / 1000
-        )
+    def _limits(tuning: WorkflowTuning) -> Limits:
+        return Limits(tuning.temperature, tuning.max_tokens, tuning.timeout_ms / 1000)
 
     async def _routes(
         self, db: AsyncSession, settings: LlmSettings, call: LlmCall
@@ -221,9 +216,8 @@ class LlmService:
             "primary": user.primary_llm_api_key if user else None,
             "fallback": user.fallback_llm_api_key if user else None,
         }
-        chosen = call.model and current_model(settings.primary.provider, call.model)
         own_model = {
-            "primary": chosen or tuning.primary_model,
+            "primary": tuning.primary_model,
             "fallback": tuning.fallback_model,
         }
         routes: dict[str, Route] = {}
@@ -256,7 +250,7 @@ class LlmService:
             if not routes:
                 raise LlmNotConfiguredError
             tuning = self._tuning(settings, call.workflow)
-            limits = self._limits(tuning, call.max_tokens)
+            limits = self._limits(tuning)
             estimate = _estimate(routes[0], messages, limits.max_tokens)
             routes = await budget.allowed_routes(db, routes, call.user_id, call.role, estimate)
 

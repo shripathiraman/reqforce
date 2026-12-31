@@ -42,6 +42,11 @@ class WorkflowTuning(CamelModel):
     fallback_model: str | None = None
 
 
+class ScoringTuning(WorkflowTuning):
+    # In percent. If the AI is less sure, its correction does not count and a person decides.
+    confidence_limit: int = Field(default=70, ge=0, le=100)
+
+
 class LlmSettings(CamelModel):
     primary: ProviderSettings = ProviderSettings(
         provider="groq",
@@ -55,7 +60,7 @@ class LlmSettings(CamelModel):
     retry_count: int = Field(default=2, ge=0)
     retry_backoff_base_ms: int = Field(default=1000, ge=0)
     requirement_parsing: WorkflowTuning = WorkflowTuning(timeout_ms=15000)
-    requirement_scoring: WorkflowTuning = WorkflowTuning(max_tokens=1200, timeout_ms=20000)
+    requirement_scoring: ScoringTuning = ScoringTuning(max_tokens=1200, timeout_ms=20000)
     test_case_generation: WorkflowTuning = WorkflowTuning(
         temperature=0.3,
         max_tokens=4096,

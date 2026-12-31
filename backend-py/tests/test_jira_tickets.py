@@ -60,7 +60,7 @@ async def test_the_list_applies_each_filter_of_the_page(
     assert await keys(issueType="story") == ["DM-1", "DM-3", "WEB-1"]
     assert await keys(priority="High") == ["DM-1"]
     assert await keys(status="ready_for_generation") == ["DM-2"]
-    assert await keys(reqScoreLabel="Auto-Generate Ready") == ["DM-1"]
+    assert await keys(reqScoreLabel="Good") == ["DM-1"]
     assert await keys(reqScoreLabel="Needs Improvement") == ["DM-2"]
     assert await keys(reqScoreLabel="Poor") == ["DM-3"]
     assert await keys(reqScoreLabel="Unscored") == ["DM-4", "WEB-1"]
