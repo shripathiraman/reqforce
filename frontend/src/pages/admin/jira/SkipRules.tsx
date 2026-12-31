@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,11 +10,14 @@ import { SKIP_FIELDS, describeCondition, needsText, operatorLabels } from './wor
 interface Props {
   conditions: SkipCondition[];
   isAdding: boolean;
+  /** Counts the tries to save while a rule was open */
+  blocked: number;
   onAddingChange: (isAdding: boolean) => void;
   onChange: (conditions: SkipCondition[]) => void;
 }
 
-export function SkipRules({ conditions, isAdding, onAddingChange, onChange }: Props) {
+export function SkipRules({ conditions, isAdding, blocked, onAddingChange, onChange }: Props) {
+  const id = useId();
   const addButton = useRef<HTMLButtonElement>(null);
   const focusAdd = () => requestAnimationFrame(() => addButton.current?.focus());
   const close = () => {
@@ -23,22 +26,24 @@ export function SkipRules({ conditions, isAdding, onAddingChange, onChange }: Pr
   };
 
   return (
-    <fieldset>
-      <legend className="text-sm font-medium">Skip some tickets</legend>
-      <p className="text-sm text-muted-foreground">
-        A skipped ticket stays in the list, but AI does not read it.
-      </p>
-      <ul className="mt-2 divide-y border-y empty:hidden">
+    <div role="group" aria-label="Skip some tickets">
+      {conditions.length > 0 && (
+        <p id={`${id}-any`} className="text-sm font-medium">
+          Skip a ticket if any of these is true
+        </p>
+      )}
+      <ul aria-labelledby={`${id}-any`} className="mt-1 divide-y border-y empty:hidden">
         {conditions.map((condition, index) => {
           const sentence = describeCondition(condition);
           return (
-            <li key={sentence} className="flex items-center gap-3 py-1 text-sm">
+            <li key={sentence} className="flex items-center gap-3 text-sm">
               <span className="flex-1 break-words">{sentence}</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label={`Remove: ${sentence}`}
+                className="h-8 w-8"
+                aria-label={`Remove rule: ${sentence}`}
                 onClick={() => {
                   onChange(conditions.filter((_, i) => i !== index));
                   focusAdd();
@@ -52,6 +57,7 @@ export function SkipRules({ conditions, isAdding, onAddingChange, onChange }: Pr
       </ul>
       {isAdding ? (
         <NewRule
+          blocked={blocked}
           onCancel={close}
           onAdd={(condition) => {
             const isNew = !conditions.some((c) => describeCondition(c) === describeCondition(condition));
@@ -72,14 +78,16 @@ export function SkipRules({ conditions, isAdding, onAddingChange, onChange }: Pr
           Add a rule
         </Button>
       )}
-    </fieldset>
+    </div>
   );
 }
 
 function NewRule({
+  blocked,
   onAdd,
   onCancel,
 }: {
+  blocked: number;
   onAdd: (condition: SkipCondition) => void;
   onCancel: () => void;
 }) {
@@ -89,6 +97,12 @@ function NewRule({
   const [text, setText] = useState('');
   const [isMissing, setIsMissing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!blocked) return;
+    document.getElementById(`${id}-field`)?.focus({ preventScroll: true });
+    // The message is below the choices, often under the fold. Test DOMs cannot scroll.
+    document.getElementById(`${id}-blocked`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [blocked, id]);
   const operators = Object.entries(operatorLabels(field)).map(([value, label]) => ({ value, label }));
 
   const add = () => {
@@ -100,13 +114,14 @@ function NewRule({
   };
 
   return (
-    <div className="mt-3 space-y-3 rounded-lg border p-4">
+    <div role="group" aria-label="New rule" className="mt-3 space-y-3 rounded-lg border p-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <Label htmlFor={`${id}-field`}>Skip a ticket when its</Label>
+          <Label htmlFor={`${id}-field`}>Field</Label>
           <PlainSelect
             id={`${id}-field`}
-            className="mt-2"
+            className="mt-1.5 border-muted-foreground"
+            describedBy={blocked ? `${id}-blocked` : undefined}
             value={field}
             options={Object.entries(SKIP_FIELDS).map(([value, label]) => ({ value, label }))}
             onChange={(value) => {
@@ -119,7 +134,7 @@ function NewRule({
           <Label htmlFor={`${id}-operator`}>Test</Label>
           <PlainSelect
             id={`${id}-operator`}
-            className="mt-2"
+            className="mt-1.5 border-muted-foreground"
             value={operator}
             options={operators}
             onChange={(value) => setOperator(value as ConditionOperator)}
@@ -132,7 +147,7 @@ function NewRule({
           <Input
             ref={input}
             id={`${id}-text`}
-            className="mt-2"
+            className="mt-1.5 border-muted-foreground"
             maxLength={255}
             value={text}
             aria-invalid={isMissing}
@@ -155,12 +170,17 @@ function NewRule({
           )}
         </div>
       )}
+      {blocked > 0 && (
+        <p id={`${id}-blocked`} role="alert" className="text-sm text-red-700 dark:text-red-400">
+          Add or cancel this rule before you save.
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onCancel}>
-          Cancel this rule
+          Cancel rule
         </Button>
         <Button type="button" size="sm" onClick={add}>
-          Add
+          Add rule
         </Button>
       </div>
     </div>

@@ -42,12 +42,12 @@ export function FieldSettings({ fields, available, onChange }: Props) {
     onChange(written.map((field) => (field.id === changed.id ? changed : field)));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div>
         <Label htmlFor={`${id}-criteria`}>Which Jira field holds the acceptance criteria?</Label>
         <PlainSelect
           id={`${id}-criteria`}
-          className="mt-2"
+          className="mt-1.5 border-muted-foreground"
           value={criteria ?? NONE}
           options={[{ value: NONE, label: 'None, they are in the description' }, ...holders.map(option)]}
           onChange={(value) => onChange(withCriteriaField(fields, value === NONE ? null : value))}
@@ -55,15 +55,26 @@ export function FieldSettings({ fields, available, onChange }: Props) {
       </div>
 
       <Collapsible open={isOpen} onOpenChange={setIsOpen}>
-        <CollapsibleTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" className="-ml-3">
-            <ChevronRight
-              className={`mr-1 h-4 w-4 motion-safe:transition-transform ${isOpen ? 'rotate-90' : ''}`}
-              aria-hidden
-            />
-            More fields
-          </Button>
-        </CollapsibleTrigger>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-ml-3"
+              aria-describedby={`${id}-names`}
+            >
+              <ChevronRight
+                className={`mr-1 h-4 w-4 motion-safe:transition-transform ${isOpen ? 'rotate-90' : ''}`}
+                aria-hidden
+              />
+              More fields
+            </Button>
+          </CollapsibleTrigger>
+          <span id={`${id}-names`} className="min-w-0 break-words text-sm text-muted-foreground">
+            {others.map((field) => name(field.id)).join(', ')}
+          </span>
+        </div>
         <CollapsibleContent className="space-y-3 pt-2">
           <p className="text-sm text-muted-foreground">
             AI always reads the title. It also reads these fields.
@@ -74,14 +85,14 @@ export function FieldSettings({ fields, available, onChange }: Props) {
                 <span className="min-w-28 flex-1 break-words text-sm">{name(field.id)}</span>
                 <PlainSelect
                   label={`How AI uses ${name(field.id)}`}
-                  className="w-36"
+                  className="w-36 border-muted-foreground"
                   value={field.role}
                   options={ROLES}
                   onChange={(role) => change({ ...field, role: role as FieldRole })}
                 />
                 <PlainSelect
                   label={`What ${name(field.id)} fills in`}
-                  className="w-44"
+                  className="w-44 border-muted-foreground"
                   value={field.mapTo ?? NONE}
                   options={[
                     { value: NONE, label: 'Fills in nothing' },
@@ -103,7 +114,11 @@ export function FieldSettings({ fields, available, onChange }: Props) {
                   aria-label={`Remove ${name(field.id)}`}
                   // With no fields left, the usual ones would come back
                   disabled={written.length === 1}
-                  onClick={() => onChange(written.filter(({ id: fieldId }) => fieldId !== field.id))}
+                  onClick={() => {
+                    onChange(written.filter(({ id: fieldId }) => fieldId !== field.id));
+                    // The button goes with its row
+                    requestAnimationFrame(() => document.getElementById(`${id}-add`)?.focus());
+                  }}
                 >
                   <X className="h-4 w-4" aria-hidden />
                 </Button>
@@ -112,6 +127,8 @@ export function FieldSettings({ fields, available, onChange }: Props) {
           </ul>
           {unused.length > 0 && (
             <PlainSelect
+              id={`${id}-add`}
+              className="border-muted-foreground"
               label="Add a field"
               placeholder="Add a field"
               value=""

@@ -207,13 +207,18 @@ describe('Connector Settings', () => {
   });
 
   describe('one project', () => {
-    it('answers two questions on one panel and saves them together', async () => {
+    it('shows four sections on one panel and saves them together', async () => {
       answer('patch', '/jira/projects/DM', demo);
       const { user, sheet } = await openProject();
 
       expect(sheet.queryByRole('tab')).not.toBeInTheDocument();
       const headings = sheet.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-      expect(headings).toEqual(['Which tickets?', 'What happens to them?']);
+      expect(headings).toEqual([
+        'Which tickets?',
+        'What happens to them?',
+        'Ticket fields',
+        'Skip some tickets',
+      ]);
       expect(sheet.getByRole('checkbox', { name: 'Story' })).toBeChecked();
       expect(sheet.getByRole('radio', { name: /Process them automatically/ })).toBeChecked();
 
@@ -236,6 +241,49 @@ describe('Connector Settings', () => {
         },
       ]);
       expect(screen.getByRole('button', { name: 'Set up Demo' })).toHaveFocus();
+    });
+
+    it('says under each list what an empty or a ticked list takes', async () => {
+      const { user, sheet } = await openProject();
+
+      expect(sheet.getByText('Tick none in a list to take everything in it.')).toBeInTheDocument();
+      expect(sheet.getByRole('group', { name: 'Ticket types 1 selected' })).toBeInTheDocument();
+      expect(sheet.getByRole('group', { name: 'Jira statuses All statuses' })).toBeInTheDocument();
+      await user.click(sheet.getByRole('checkbox', { name: 'Story' }));
+      expect(sheet.getByRole('group', { name: 'Ticket types All types' })).toBeInTheDocument();
+    });
+
+    it('names the fields that AI reads while More fields is closed', async () => {
+      const { sheet } = await openProject();
+
+      expect(sheet.getByRole('button', { name: 'More fields' })).toHaveAccessibleDescription(
+        'Description, Comments, Priority, Labels',
+      );
+    });
+
+    it('keeps the focus in the panel when a field is removed', async () => {
+      const { user, sheet } = await openProject();
+      await user.click(sheet.getByRole('button', { name: 'More fields' }));
+
+      await user.click(sheet.getByRole('button', { name: 'Remove Priority' }));
+
+      await waitFor(() =>
+        expect(sheet.getByRole('combobox', { name: 'Add a field' })).toHaveFocus(),
+      );
+    });
+
+    it('says next to an open rule that it blocks Save', async () => {
+      const { user, sheet } = await openProject();
+      await user.click(sheet.getByRole('button', { name: 'Add a rule' }));
+
+      await user.click(sheet.getByRole('button', { name: 'Save' }));
+
+      const editor = within(sheet.getByRole('group', { name: 'New rule' }));
+      expect(await editor.findByRole('alert')).toHaveTextContent(
+        'Add or cancel this rule before you save.',
+      );
+      expect(editor.getByRole('combobox', { name: 'Field' })).toHaveFocus();
+      expect(sent).toEqual([]);
     });
 
     it('starts at the top, also when the choices of the first question are still loading', async () => {
@@ -294,26 +342,27 @@ describe('Connector Settings', () => {
       ]);
     });
 
-    it('shows the rules to skip tickets as sentences', async () => {
+    it('lists the rules to skip tickets under one sentence', async () => {
       answer('patch', '/jira/projects/DM', demo);
       const { user, sheet } = await openProject();
 
       const skip = within(sheet.getByRole('group', { name: 'Skip some tickets' }));
-      expect(skip.getByRole('listitem')).toHaveTextContent('Skip a ticket that has the label “wip”');
-      await user.click(skip.getByRole('button', { name: /^Remove: Skip a ticket/ }));
+      expect(skip.getByRole('list')).toHaveAccessibleName('Skip a ticket if any of these is true');
+      expect(skip.getByRole('listitem')).toHaveTextContent('Labels include “wip”');
+      await user.click(skip.getByRole('button', { name: 'Remove rule: Labels include “wip”' }));
       expect(skip.queryByRole('listitem')).not.toBeInTheDocument();
       await user.click(skip.getByRole('button', { name: 'Add a rule' }));
-      await user.click(skip.getByRole('combobox', { name: 'Skip a ticket when its' }));
+      await user.click(skip.getByRole('combobox', { name: 'Field' }));
       await user.click(await screen.findByRole('option', { name: 'description' }));
       await user.click(skip.getByRole('combobox', { name: 'Test' }));
       await user.click(await screen.findByRole('option', { name: 'contains' }));
-      await user.click(skip.getByRole('button', { name: 'Add' }));
+      await user.click(skip.getByRole('button', { name: 'Add rule' }));
       expect(skip.getByRole('alert')).toHaveTextContent('Enter the text to look for.');
       await user.type(skip.getByLabelText('Text'), 'draft');
-      await user.click(skip.getByRole('button', { name: 'Add' }));
+      await user.click(skip.getByRole('button', { name: 'Add rule' }));
 
       expect(skip.getByRole('listitem')).toHaveTextContent(
-        'Skip a ticket when its description contains “draft”',
+        'Description contains “draft”',
       );
       await user.click(sheet.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(sent).toHaveLength(1));
