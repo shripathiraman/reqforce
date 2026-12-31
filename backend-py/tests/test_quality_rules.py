@@ -121,8 +121,8 @@ async def test_a_new_installation_has_a_standard_and_four_rule_sets(rules: Rules
 
     assert page["standard"]["name"] == "Company standard"
     assert [check["name"] for check in page["standard"]["checks"]] == [
-        "Title says who it is for",
-        "Title says why they want it",
+        "Says who it is for",
+        "Says why they want it",
         "Benefit can be measured",
         "Has acceptance criteria",
         "Has at least 3 acceptance criteria",

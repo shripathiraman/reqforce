@@ -36,8 +36,8 @@ WRONG = "should not|must not|cannot|error|invalid|incorrect|wrong|fail|reject|de
 LIMIT = "performance security scalability compliance sla timeout max min limit must only within"
 # Name, and the words of which one is enough
 PLAIN: dict[str, tuple[str, list[str]]] = {
-    "rule-generic-user-story-format": ("Title says who it is for", []),
-    "rule-generic-so-that-present": ("Title says why they want it", []),
+    "rule-generic-user-story-format": ("Says who it is for", []),
+    "rule-generic-so-that-present": ("Says why they want it", []),
     "rule-generic-business-value-quantified": ("Benefit can be measured", BENEFIT.split()),
     "rule-generic-ac-minimum": ("Has acceptance criteria", []),
     "rule-generic-ac-sufficient": ("Has at least 3 acceptance criteria", []),
@@ -68,19 +68,23 @@ templates = sa.table(
 
 def in_plain_words(rule: dict[str, Any]) -> dict[str, Any]:
     name, words = PLAIN[rule["id"]]
-    if not words:
+    if rule["condition"]["field"] == "title":
+        # A Jira title is short, so the user story is often in the description
+        conditions = [{**rule["condition"], "field": f} for f in ("title", "description")]
+    elif words:
+        conditions = [{**rule["condition"], "value": word} for word in words]
+    else:
         return {**rule, "name": name}
-    field = rule["condition"]["field"]
     return {
         **{key: value for key, value in rule.items() if key != "condition"},
         "name": name,
-        "conditions": [{"field": field, "operator": "contains", "value": word} for word in words],
+        "conditions": conditions,
         "logicJoin": "OR",
     }
 
 
 SEEDED: dict[str, dict[str, Any]] = {rule["id"]: rule for rule in SEED["rules"]}
-# In the order of PLAIN, so that the two checks of the title are together
+# In the order of PLAIN, so that the two checks of the user story are together
 RENAMED = [in_plain_words(SEEDED[key]) for key in PLAIN]
 
 

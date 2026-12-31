@@ -29,7 +29,7 @@ The checks that a ticket must pass before test cases are written, set once and u
 
 The checks give `round(9 × checks met / checks)`, which the AI may then correct. Points are no longer used. The limits of the project then decide the next step, as in [ticket processing](ticket-processing.md#score). A ticket that misses a must-have goes to `review_required`, whatever its score.
 
-A check looks at the title, the description, the acceptance criteria or the constraints. It asks whether they are filled in, mention any or all of some words, or have a minimum number of entries. Older checks with another condition keep working, and the page shows them in words.
+A check looks at the title, the description, the acceptance criteria or the constraints. It asks whether they are filled in, mention any or all of some words, or have a minimum number of entries. The two checks of the user story ("As a", "so that") accept it in the title or the description. Checks with such another condition, and older ones, keep working, and the page shows them in words.
 
 A scored ticket shows "5 of 7 checks met", with the missed ones first.
 

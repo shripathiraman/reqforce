@@ -94,6 +94,24 @@ async def test_scoring_rates_each_part_of_the_requirement(
     assert stored == body
 
 
+@pytest.mark.parametrize(
+    ("summary", "description"), [(STORY, None), ("Log in", STORY)], ids=["title", "description"]
+)
+async def test_the_user_story_may_be_in_the_title_or_the_description(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    summary: str,
+    description: str | None,
+) -> None:
+    ticket = add_ticket(empty_database, summary, description)
+
+    body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
+
+    met = [c["name"] for c in body["requirementEvaluation"]["checks"] if c["met"]]
+    assert met == ["Says who it is for", "Says why they want it"]
+
+
 async def test_a_trivial_ticket_scores_low(
     migrated_client: AsyncClient, empty_database: str, lead: dict[str, str]
 ) -> None:
