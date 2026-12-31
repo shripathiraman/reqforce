@@ -23,7 +23,7 @@ from src.schemas import paginate
 SCORED = JiraTicket.requirement_score.is_not(None)
 PCT = func.coalesce(JiraTicket.requirement_score_pct, 0)
 SCORE_LABELS: dict[ScoreLabel, ColumnElement[bool]] = {
-    "Auto-Generate Ready": and_(SCORED, PCT >= 80),
+    "Good": and_(SCORED, PCT >= 80),
     "Needs Improvement": and_(SCORED, PCT >= 60, PCT < 80),
     "Poor": and_(SCORED, PCT < 60),
     "Unscored": JiraTicket.requirement_score.is_(None),

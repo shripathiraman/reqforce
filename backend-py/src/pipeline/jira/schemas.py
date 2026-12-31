@@ -132,7 +132,7 @@ class PollingResponse(BaseModel):
     errors: list[SyncError]
 
 
-ScoreLabel = Literal["Auto-Generate Ready", "Needs Improvement", "Poor", "Unscored"]
+ScoreLabel = Literal["Good", "Needs Improvement", "Poor", "Unscored"]
 
 
 class TicketFilters(CamelModel):

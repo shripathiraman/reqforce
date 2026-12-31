@@ -89,7 +89,7 @@ export interface RequirementEvaluation {
   hitlReason?: string;
 }
 
-export type RequirementScoreLabel = 'Auto-Generate Ready' | 'Needs Improvement' | 'Poor' | 'Unscored';
+export type RequirementScoreLabel = 'Good' | 'Needs Improvement' | 'Poor' | 'Unscored';
 
 export interface JiraTicket {
   id: string;

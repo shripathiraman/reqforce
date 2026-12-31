@@ -1,45 +1,24 @@
-"""Scoring templates as Connector Settings and LLM Orchestration see them.
+"""What a rule set adds to the AI prompt for scoring, edited under LLM Orchestration.
 
 People change the checks under /quality-rules.
 """
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from pydantic import Field
-from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
-from src.dependencies import Admin, Db, User
+from src.dependencies import Admin, Db
 from src.exceptions import NotFoundError
 from src.langfuse_client import get_system_prompt, upsert_langfuse_prompt
-from src.pipeline.requirement_scoring.config import (
-    company_standard,
-    merged_rules,
-    template_chain,
-)
-from src.schemas import CamelModel, UtcDatetime
+from src.schemas import CamelModel
 from src.workspace.templates.models import ScoringTemplate
 
 router = APIRouter(prefix="/templates", tags=["scoring-templates"])
-
-
-class TemplateResponse(CamelModel):
-    id: UUID
-    name: str
-    description: str | None
-    is_builtin: bool
-    is_standard: bool
-    # With those of the company standard
-    rules: list[dict[str, Any]]
-    industry: str | None
-    tier: str
-    version: int
-    created_at: UtcDatetime
-    updated_at: UtcDatetime
 
 
 class PromptResponse(CamelModel):
@@ -58,30 +37,6 @@ async def _find(template_id: UUID, db: Db) -> ScoringTemplate:
     if template is None:
         raise NotFoundError("Scoring template not found")
     return template
-
-
-@router.get("")
-async def list_templates(_user: User, db: Db) -> list[TemplateResponse]:
-    standard = await company_standard(db)
-    templates = await db.scalars(
-        select(ScoringTemplate).order_by(ScoringTemplate.is_standard.desc(), ScoringTemplate.name)
-    )
-    return [
-        TemplateResponse(
-            id=template.id,
-            name=template.name,
-            description=template.description,
-            is_builtin=template.is_builtin,
-            is_standard=template.is_standard,
-            rules=merged_rules(await template_chain(db, standard, template.id)),
-            industry=template.industry,
-            tier=template.tier,
-            version=template.version,
-            created_at=template.created_at,
-            updated_at=template.updated_at,
-        )
-        for template in templates.all()
-    ]
 
 
 @router.get("/{template_id}/prompt")

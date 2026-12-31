@@ -14,7 +14,6 @@ from src.identity.security import CurrentUser
 from src.pipeline.jira.client import description_text
 from src.pipeline.jira.models import JiraProject, JiraTicket
 from src.pipeline.requirement_scoring.config import (
-    ProjectRules,
     company_standard,
     load_project_rules,
     merged_rules,
@@ -26,9 +25,10 @@ from src.pipeline.requirement_scoring.configurable import (
     ScoringRule,
     evaluate_rules,
 )
+from src.pipeline.requirement_scoring.limits import ScoreLimits, load_limits
+from src.pipeline.requirement_scoring.limits import save_limits as store_limits
 from src.pipeline.requirement_scoring.service import requirement_lists
 from src.platform.project_config.models import ProjectScoringConfig
-from src.platform.project_config.service import follow_template
 from src.workspace.quality_rules.schemas import (
     Check,
     CreateRuleSet,
@@ -89,7 +89,6 @@ async def _projects(db: AsyncSession, visible: ColumnElement[bool]) -> list[Rule
             JiraProject.project_name,
             # None for the standard, and for a template that does not exist any more
             ScoringTemplate.id.label("rule_set_id"),
-            latest.c.rule_overrides,
         )
         .outerjoin(latest, latest.c.project_id == JiraProject.id)
         .outerjoin(
@@ -105,7 +104,6 @@ async def _projects(db: AsyncSession, visible: ColumnElement[bool]) -> list[Rule
             key=row.project_key,
             name=row.project_name,
             rule_set_id=row.rule_set_id,
-            has_own_checks=row.rule_overrides is not None,
         )
         for row in rows
     ]
@@ -125,6 +123,7 @@ async def read_all(db: AsyncSession, visible: ColumnElement[bool]) -> QualityRul
             for template in others.all()
         ],
         projects=await _projects(db, visible),
+        limits=await load_limits(db),
     )
 
 
@@ -175,17 +174,37 @@ async def _users_of(db: AsyncSession, template_id: UUID) -> set[UUID]:
     )
 
 
+async def _follow(
+    db: AsyncSession, project_id: UUID, template: ScoringTemplate, user: CurrentUser
+) -> None:
+    config = await db.scalar(
+        select(ProjectScoringConfig)
+        .where(ProjectScoringConfig.project_id == project_id)
+        .order_by(ProjectScoringConfig.updated_at.desc())
+        .limit(1)
+    )
+    if config is None:
+        if template.is_standard:
+            return  # It follows the standard already
+        config = ProjectScoringConfig(
+            project_id=project_id, created_by=user.user_id, tenant_id=UUID(user.tenant_id)
+        )
+        db.add(config)
+    config.template_id = template.id
+    config.is_active = True
+
+
 async def _give_projects(
     db: AsyncSession, template: ScoringTemplate, project_ids: set[UUID], user: CurrentUser
 ) -> None:
-    """The template gets exactly these projects. One that it had keeps its own checks, if any."""
+    """The template gets exactly these projects."""
     await _require_projects(db, project_ids)
     current = await _users_of(db, template.id)
     for project_id in project_ids - current:
-        await follow_template(db, project_id, template, user)
+        await _follow(db, project_id, template, user)
     standard = await company_standard(db)
     for project_id in current - project_ids:
-        await follow_template(db, project_id, standard, user)
+        await _follow(db, project_id, standard, user)
 
 
 async def _read_one(db: AsyncSession, template: ScoringTemplate) -> RuleSet:
@@ -243,6 +262,12 @@ async def delete_rule_set(db: AsyncSession, rule_set_id: UUID, user: CurrentUser
     await db.commit()
 
 
+async def save_limits(db: AsyncSession, limits: ScoreLimits, user: CurrentUser) -> ScoreLimits:
+    await store_limits(db, limits, user.sub)
+    await db.commit()
+    return limits
+
+
 async def assign_project(
     db: AsyncSession, project_id: UUID, rule_set_id: UUID | None, user: CurrentUser
 ) -> None:
@@ -250,11 +275,11 @@ async def assign_project(
     template = (
         await _find_rule_set(db, rule_set_id) if rule_set_id else await company_standard(db)
     )
-    await follow_template(db, project_id, template, user)
+    await _follow(db, project_id, template, user)
     await db.commit()
 
 
-def _outcome(ticket: JiraTicket, project: ProjectRules, rules: list[ScoringRule]) -> Outcome:
+def _outcome(ticket: JiraTicket, rules: list[ScoringRule], limits: ScoreLimits) -> Outcome:
     result = evaluate_rules(
         rules, ticket.summary, description_text(ticket.description), *requirement_lists(ticket)
     )
@@ -263,7 +288,7 @@ def _outcome(ticket: JiraTicket, project: ProjectRules, rules: list[ScoringRule]
         met=sum(check.met for check in checks),
         total=len(checks),
         score=result.total_score,
-        next=project.next_status(result.total_score, bool(result.hitl_required)),
+        next=limits.next_status(result.total_score, bool(result.hitl_required)),
     )
 
 
@@ -271,7 +296,7 @@ async def preview(
     db: AsyncSession, dto: PreviewRequest, visible: ColumnElement[bool]
 ) -> Preview:
     if dto.standard:
-        affected = {p.id for p in await _projects(db, visible) if not p.has_own_checks}
+        affected = {project.id for project in await _projects(db, visible)}
     else:
         affected = dto.project_ids
     tickets = await db.scalars(
@@ -281,7 +306,8 @@ async def preview(
         .limit(PREVIEW_TICKETS)
     )
     changed = _stored(dto.checks)
-    projects: dict[UUID, tuple[ProjectRules, list[ScoringRule]]] = {}
+    limits = await load_limits(db)
+    projects: dict[UUID, tuple[list[ScoringRule], list[ScoringRule]]] = {}
     results = []
     for ticket in tickets.all():
         if ticket.project_id not in projects:
@@ -293,14 +319,14 @@ async def preview(
                 else [*merged_rules([standard]), *changed]
             )
             after = RULES.validate_python([*{rule["id"]: rule for rule in layers}.values()])
-            projects[ticket.project_id] = project, after
-        project, after = projects[ticket.project_id]
+            projects[ticket.project_id] = project.rules, after
+        before, after = projects[ticket.project_id]
         results.append(
             PreviewTicket(
                 key=ticket.jira_key,
                 title=ticket.summary,
-                before=_outcome(ticket, project, project.rules),
-                after=_outcome(ticket, project, after),
+                before=_outcome(ticket, before, limits),
+                after=_outcome(ticket, after, limits),
             )
         )
     return Preview(projects=len(affected), tickets=results)

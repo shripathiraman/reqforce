@@ -319,58 +319,86 @@ async def test_others_can_look_but_not_change(
             f"{URL}/projects/{dm}", headers=tester, json={"ruleSetId": None}
         ),
         await rules.client.post(f"{URL}/preview", headers=tester, json=body),
+        await rules.client.put(
+            f"{URL}/limits", headers=tester, json={"rejectedUpTo": 1, "readyFrom": 2}
+        ),
     ]
     assert {answer.status_code for answer in answers} == {403}
 
 
-async def test_a_project_with_its_own_checks_can_go_back_to_its_rule_set(
-    rules: Rules, project: Callable[[str], str], sign_in: SignIn, ticket: Callable[..., UUID]
+async def test_the_score_limits_count_for_every_project(
+    rules: Rules, project: Callable[[str], str], ticket: Callable[..., UUID], execute: Execute
+) -> None:
+    dm = project("DM")
+    log_in = ticket(dm, "DM-1", "Log in")
+    await rules.set_standard(check("A", "log"), check("B", "pay"))
+    assert (await rules.read())["limits"] == {"rejectedUpTo": 3, "readyFrom": 8}
+
+    async def next_step(rejected_up_to: int, ready_from: int) -> str:
+        limits = {"rejectedUpTo": rejected_up_to, "readyFrom": ready_from}
+        saved = await rules.client.put(f"{URL}/limits", headers=rules.headers, json=limits)
+        assert saved.json() == limits, saved.text
+        assert (await rules.read())["limits"] == limits
+        preview = await rules.client.post(
+            f"{URL}/preview",
+            headers=rules.headers,
+            json={"standard": True, "checks": [check("A", "log"), check("B", "pay")]},
+        )
+        step: str = preview.json()["tickets"][0]["after"]["next"]
+        return step
+
+    # 1 of 2 checks is 5
+    assert (await rules.score(log_in))["requirementScore"] == 5
+    assert await next_step(4, 6) == "review_required"
+    assert await next_step(4, 5) == "generation_queued"
+    assert await next_step(5, 6) == "rejected"
+    entries = execute(
+        "SELECT entity_id, after_snapshot -> 'value' FROM audit_logs"
+        " WHERE entity_id = 'Score Limits' ORDER BY created_at DESC LIMIT 1"
+    )
+    assert entries == [("Score Limits", {"rejectedUpTo": 5, "readyFrom": 6})]
+
+
+@pytest.mark.parametrize("limits", [(5, 5), (6, 3), (-1, 5), (3, 10)])
+async def test_score_limits_that_make_no_sense_are_refused(
+    rules: Rules, limits: tuple[int, int]
+) -> None:
+    response = await rules.client.put(
+        f"{URL}/limits",
+        headers=rules.headers,
+        json={"rejectedUpTo": limits[0], "readyFrom": limits[1]},
+    )
+
+    assert response.status_code == 422
+    assert (await rules.read())["limits"] == {"rejectedUpTo": 3, "readyFrom": 8}
+
+
+async def test_a_project_follows_its_rule_set_whatever_it_had_of_its_own(
+    rules: Rules, project: Callable[[str], str], ticket: Callable[..., UUID], execute: Execute
 ) -> None:
     dm = project("DM")
     log_in = ticket(dm, "DM-1", "Log in")
     await rules.set_standard(check("A", "log"))
-    payments = await rules.add("Payments", projects=(dm,))
-    admin = await sign_in("Root", "admin")
-    config = f"{API}/projects/{dm}/scoring-config"
-    # As the SCORING drawer does when someone switches a check off
-    await rules.client.put(
-        config,
-        headers=admin,
-        json={
-            "templateId": payments["id"],
-            "ruleOverrides": [{**check("A", "log"), "enabled": False}, check("B", "pay")],
-            "thresholdBlocker": 2,
-        },
-    )
-    assert (await rules.score(log_in))["requirementScore"] == 0
-    [before] = (await rules.read())["projects"]
-    assert (before["ruleSetId"], before["hasOwnChecks"]) == (payments["id"], True)
-
-    response = await rules.client.put(
-        f"{URL}/projects/{dm}", headers=rules.headers, json={"ruleSetId": payments["id"]}
+    await rules.add("Payments", check("B", "pay"), projects=(dm,))
+    # As the SCORING panel of Connector Settings did until 2026-12-31
+    execute(
+        "UPDATE project_scoring_configs SET threshold_refinement = 1, rule_overrides = %s",
+        json.dumps([check("C", "nothing")]),
     )
 
-    assert response.status_code == 204, response.text
-    [after] = (await rules.read())["projects"]
-    assert (after["ruleSetId"], after["hasOwnChecks"]) == (payments["id"], False)
-    assert (await rules.score(log_in))["requirementScore"] == 9
-    kept = (await rules.client.get(config, headers=admin)).json()
-    assert kept["thresholdBlocker"] == 2
-    history = (await rules.client.get(f"{config}/history", headers=admin)).json()
-    assert history[0]["changeSummary"] == "Follows the rule set Payments"
+    scored = await rules.score(log_in)
 
-
-async def test_the_connector_drawer_sees_the_checks_of_the_standard_too(
-    rules: Rules, lead: Headers
-) -> None:
-    await rules.set_standard(check("A", "log"))
-    await rules.add("Payments", check("D", "card"))
-
-    templates = (await rules.client.get(f"{API}/templates", headers=lead)).json()
-
-    shown = {t["name"]: [rule["name"] for rule in t["rules"]] for t in templates}
-    assert shown["Company standard"] == ["A"]
-    assert shown["Payments"] == ["A", "D"]
+    checks = scored["requirementEvaluation"]["checks"]
+    assert [(c["name"], c["met"]) for c in checks] == [("A", True), ("B", False)]
+    preview = await rules.client.post(
+        f"{URL}/preview", headers=rules.headers, json={"checks": [], "projectIds": [dm]}
+    )
+    assert preview.json()["tickets"][0]["before"] == {
+        "met": 1,
+        "total": 2,
+        "score": 5,
+        "next": "review_required",
+    }
 
 
 async def test_the_preview_shows_both_scores_and_saves_nothing(

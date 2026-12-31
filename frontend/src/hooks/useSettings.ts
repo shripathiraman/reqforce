@@ -27,6 +27,8 @@ export interface WorkflowTuning {
   loggingEnabled: boolean;
   primaryModel: string | null;
   fallbackModel: string | null;
+  /** Only for requirement scoring, in percent */
+  confidenceLimit?: number;
 }
 
 export type LlmConfig = {

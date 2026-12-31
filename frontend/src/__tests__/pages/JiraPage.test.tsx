@@ -52,8 +52,6 @@ beforeEach(() => {
     http.get(`${API}/settings/llm`, () =>
       HttpResponse.json({ primary: { provider: 'openai' }, fallback: { provider: 'groq' } }),
     ),
-    http.get(`${API}/projects/p-1/scoring-config`, () => HttpResponse.json({}, { status: 404 })),
-    http.get(`${API}/templates`, () => HttpResponse.json([])),
     http.get(`${API}/users`, () => HttpResponse.json({ data: [], pagination: { total: 0 } })),
   );
 });
@@ -69,9 +67,9 @@ function renderPage() {
   return userEvent.setup();
 }
 
-async function openDrawer(button: 'RULES' | 'SCORING') {
+async function openDrawer() {
   const user = renderPage();
-  await user.click(await screen.findByRole('button', { name: button }));
+  await user.click(await screen.findByRole('button', { name: 'RULES' }));
   return { user, drawer: within(await screen.findByRole('dialog')) };
 }
 
@@ -167,7 +165,7 @@ describe('Jira admin page', () => {
         });
       }),
     );
-    const { user, drawer } = await openDrawer('RULES');
+    const { user, drawer } = await openDrawer();
 
     await user.click(drawer.getByRole('tab', { name: 'Team Access' }));
 
@@ -177,7 +175,7 @@ describe('Jira admin page', () => {
 
   it('does not claim that there are no testers when users cannot be loaded', async () => {
     server.use(http.get(`${API}/users`, () => HttpResponse.json({}, { status: 500 })));
-    const { user, drawer } = await openDrawer('RULES');
+    const { user, drawer } = await openDrawer();
 
     await user.click(drawer.getByRole('tab', { name: 'Team Access' }));
 
@@ -186,7 +184,7 @@ describe('Jira admin page', () => {
   });
 
   it('shows the prompt preview for the sample ticket', async () => {
-    const { user, drawer } = await openDrawer('RULES');
+    const { user, drawer } = await openDrawer();
 
     await user.click(drawer.getByRole('tab', { name: 'Preview Prompt' }));
 
@@ -201,7 +199,7 @@ describe('Jira admin page', () => {
         HttpResponse.json({ projectKey: 'TES', prompt: '', preview: true }),
       ),
     );
-    const { user, drawer } = await openDrawer('RULES');
+    const { user, drawer } = await openDrawer();
 
     await user.click(drawer.getByRole('tab', { name: 'Preview Prompt' }));
 
@@ -210,202 +208,21 @@ describe('Jira admin page', () => {
     expect(await drawer.findByText('1. Monitored Issue Types')).toBeInTheDocument();
   });
 
-  it('shows every condition of a multi-condition rule and lets it be switched off', async () => {
-    server.use(
-      http.get(`${API}/templates`, () =>
-        HttpResponse.json([
-          {
-            id: 't-1',
-            name: 'Chained',
-            description: '',
-            tier: 'standard',
-            rules: [
-              {
-                id: 'r-1',
-                name: 'Clear login story',
-                enabled: true,
-                points: 1,
-                logicJoin: 'OR',
-                conditions: [
-                  { field: 'title', operator: 'startsWith', value: 'As a' },
-                  { field: 'constraints', operator: 'isNotEmpty', value: '' },
-                ],
-              },
-            ],
-          },
-        ]),
-      ),
-    );
-    const { user, drawer } = await openDrawer('SCORING');
+  it('has no scoring settings of its own', async () => {
+    renderPage();
 
-    await user.click(await drawer.findByRole('button', { name: /Chained/ }));
-
-    expect(drawer.getByText(/^IF/)).toHaveTextContent(
-      'IF Title starts with "As a" OR Constraints is not empty',
-    );
-    const toggle = drawer.getByRole('switch', { name: 'Clear login story' });
-    expect(toggle).toBeChecked();
-    await user.click(toggle);
-    expect(toggle).not.toBeChecked();
-  });
-
-  it('names every advanced scoring control', async () => {
-    const { user, drawer } = await openDrawer('SCORING');
-
-    await user.click(await drawer.findByRole('button', { name: 'Advanced' }));
-
-    for (const name of ['Blocker (0–9)', 'Refinement (0–9)', 'Rule Engine Weight', 'Confidence Threshold']) {
-      expect(await drawer.findByRole('slider', { name })).toBeInTheDocument();
-    }
-    expect(drawer.getByRole('combobox', { name: 'Model' })).toBeInTheDocument();
-    expect(drawer.getByRole('spinbutton', { name: 'Max Tokens' })).toBeInTheDocument();
-  });
-
-  describe('scoring of a project that has a config', () => {
-    const rule = {
-      id: 'r1',
-      name: 'Has criteria',
-      enabled: true,
-      points: 4,
-      condition: { field: 'acceptanceCriteria', operator: 'isNotEmpty', value: '' },
-    };
-    const template = {
-      id: 't-1',
-      name: 'Standard',
-      description: '',
-      isBuiltin: true,
-      industry: 'generic',
-      tier: 'standard',
-      rules: [rule],
-    };
-    const scoring = {
-      templateId: 't-1',
-      ruleOverrides: null,
-      thresholdBlocker: 4,
-      thresholdRefinement: 8,
-      ruleEngineWeight: 0.5,
-      llmModel: null,
-      llmMaxTokens: 1500,
-      llmConfidenceThreshold: 70,
-    };
-
-    beforeEach(() => {
-      server.use(
-        http.get(`${API}/templates`, () =>
-          HttpResponse.json([
-            template,
-            { ...template, id: 't-2', name: 'Clinical', industry: 'healthcare', tier: 'premium' },
-          ]),
-        ),
-        http.get(`${API}/projects/p-1/scoring-config`, () => HttpResponse.json(scoring)),
-      );
-    });
-
-    it('tries out the rules as they are on the page', async () => {
-      let sent: unknown;
-      server.use(
-        http.post(`${API}/projects/p-1/scoring-config/test`, async ({ request }) => {
-          sent = await request.json();
-          return HttpResponse.json([
-            {
-              ticketKey: 'TES-1',
-              summary: 'Log in',
-              currentScore: 6,
-              proposedScore: 0,
-              delta: -6,
-              firedRules: [],
-            },
-          ]);
-        }),
-      );
-      const { user, drawer } = await openDrawer('SCORING');
-
-      await user.click(await drawer.findByRole('switch', { name: 'Has criteria' }));
-      await user.click(drawer.getByRole('button', { name: 'Run Test' }));
-
-      expect(await drawer.findByText('6 → 0')).toBeInTheDocument();
-      expect(sent).toEqual({ rules: [{ ...rule, enabled: false }], limit: 10 });
-      // The result belongs to the rules that were tested
-      await user.click(drawer.getByRole('switch', { name: 'Has criteria' }));
-      expect(drawer.queryByText('6 → 0')).not.toBeInTheDocument();
-    });
-
-    it('filters the templates and keeps the chosen one', async () => {
-      const { user, drawer } = await openDrawer('SCORING');
-      await drawer.findByRole('button', { name: /^Standard.*rules/ });
-
-      await user.click(drawer.getByRole('button', { name: '★ Premium' }));
-
-      expect(drawer.getByRole('button', { name: /^Clinical/ })).toBeInTheDocument();
-      expect(drawer.queryByRole('button', { name: /^Standard.*rules/ })).not.toBeInTheDocument();
-      expect(drawer.getByRole('switch', { name: 'Has criteria' })).toBeInTheDocument();
-    });
-
-    it('shows the restored values after a rollback', async () => {
-      const version = { configId: 'c', configSnapshot: {}, changedBy: '', createdAt: '2026-12-30T08:00:00' };
-      server.use(
-        http.get(`${API}/projects/p-1/scoring-config/history`, () =>
-          HttpResponse.json([
-            { ...version, id: 'v-2', versionNumber: 2, changeSummary: 'Stricter', isCurrent: true },
-            { ...version, id: 'v-1', versionNumber: 1, changeSummary: 'First', isCurrent: false },
-          ]),
-        ),
-        http.post(`${API}/projects/p-1/scoring-config/rollback`, () =>
-          HttpResponse.json({
-            ...scoring,
-            thresholdBlocker: 2,
-            ruleOverrides: [{ ...rule, enabled: false }],
-          }),
-        ),
-      );
-      vi.stubGlobal('confirm', () => true);
-      const { user, drawer } = await openDrawer('SCORING');
-      await user.click(await drawer.findByRole('button', { name: 'History' }));
-      expect(await drawer.findByText('v2')).toBeInTheDocument();
-
-      await user.click(drawer.getByRole('button', { name: 'Restore' }));
-      expect(await screen.findByText('Rolled back to version 1')).toBeInTheDocument();
-
-      await user.click(drawer.getByRole('button', { name: 'Advanced' }));
-      expect(drawer.getByRole('slider', { name: 'Blocker (0–9)' })).toHaveAttribute('aria-valuenow', '2');
-      await user.click(drawer.getByRole('button', { name: 'Scoring Rules' }));
-      expect(drawer.getByRole('switch', { name: 'Has criteria' })).not.toBeChecked();
-      vi.unstubAllGlobals();
-    });
-
-    it('does not carry values over to another project', async () => {
-      server.use(
-        http.get(`${API}/jira/projects`, () =>
-          HttpResponse.json([project, { ...project, id: 'p-2', projectKey: 'OPS' }]),
-        ),
-        http.get(`${API}/jira/projects/OPS/config`, () => HttpResponse.json(config)),
-        http.get(`${API}/projects/p-2/scoring-config`, () => HttpResponse.json({}, { status: 404 })),
-      );
-      const user = renderPage();
-      await user.click((await screen.findAllByRole('button', { name: 'SCORING' }))[0]);
-      expect(await screen.findByRole('switch', { name: 'Has criteria' })).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Cancel' }));
-
-      await user.click((await screen.findAllByRole('button', { name: 'SCORING' }))[1]);
-
-      const drawer = within(await screen.findByRole('dialog'));
-      await drawer.findByRole('button', { name: /^Standard.*rules/ });
-      expect(drawer.queryByRole('switch')).not.toBeInTheDocument();
-      await user.click(drawer.getByRole('button', { name: 'Advanced' }));
-      expect(drawer.getByRole('slider', { name: 'Blocker (0–9)' })).toHaveAttribute('aria-valuenow', '3');
-    });
+    expect(await screen.findByRole('button', { name: 'RULES' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'SCORING' })).not.toBeInTheDocument();
   });
 
   it.each([
-    ['RULES', 'tab', 'Sync Rules'],
-    ['RULES', 'tab', 'Team Access'],
-    ['RULES', 'tab', 'Preview Prompt'],
-    ['SCORING', 'button', 'Scoring Rules'],
-    ['SCORING', 'button', 'Advanced'],
-  ] as const)('%s drawer, %s %s: no WCAG 2.2 AA violations', async (button, role, tab) => {
-    const { user, drawer } = await openDrawer(button);
+    'Sync Rules',
+    'Team Access',
+    'Preview Prompt',
+  ] as const)('RULES drawer, %s: no WCAG 2.2 AA violations', async (tab) => {
+    const { user, drawer } = await openDrawer();
 
-    await user.click(await drawer.findByRole(role, { name: tab }));
+    await user.click(await drawer.findByRole('tab', { name: tab }));
     await waitFor(() => expect(drawer.queryByText(/^(Loading|Fetching)/)).not.toBeInTheDocument());
 
     expect(await findWcagViolations(screen.getByRole('dialog'))).toEqual([]);

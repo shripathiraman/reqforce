@@ -15,6 +15,11 @@ from src.database import Base
 
 
 class ProjectScoringConfig(Base):
+    """The rule set of a project. Only `template_id` and `is_active` count.
+
+    The other columns belong to the NestJS backend, which shares the schema.
+    """
+
     __tablename__ = "project_scoring_configs"
 
     id: Mapped[UUID] = mapped_column(
@@ -63,6 +68,8 @@ class ProjectScoringConfig(Base):
 
 
 class ScoringConfigVersion(Base):
+    """Written until 2026-12-31. The audit log records the changes now."""
+
     __tablename__ = "scoring_config_versions"
 
     id: Mapped[UUID] = mapped_column(

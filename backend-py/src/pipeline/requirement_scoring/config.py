@@ -12,14 +12,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import ConflictError
-from src.pipeline.jira.models import JiraTicketStatus
 from src.pipeline.requirement_scoring.configurable import RULES, ScoringRule
+from src.pipeline.requirement_scoring.limits import ScoreLimits, load_limits
 from src.platform.llm.agent import Prompt, load_prompt
-from src.platform.project_config.models import ProjectScoringConfig, ScoringConfigVersion
+from src.platform.project_config.models import ProjectScoringConfig
+from src.platform.settings.llm import load_llm_settings
 from src.workspace.templates.models import ScoringTemplate
 
 SCORING_PROMPT = "requirement_scoring_system"
-TEMPLATE_INTRODUCTION = (
+RULE_SET_INTRODUCTION = (
     "This project also has the instructions below. Use what they say about its domain. "
     "Where they differ from the above on the adjustment or the format, the above wins."
 )
@@ -27,36 +28,20 @@ TEMPLATE_INTRODUCTION = (
 
 @dataclass(frozen=True)
 class ProjectRules:
-    """What applies to a project. `own` is None if nobody chose anything for it."""
-
-    own: ProjectScoringConfig | None
     # From the company standard to the rule set of the project
     chain: list[ScoringTemplate]
     rules: list[ScoringRule]
 
-    def next_status(self, score: int, needs_person: bool) -> JiraTicketStatus:
-        blocker, refinement = (
-            (self.own.threshold_blocker, self.own.threshold_refinement) if self.own else (3, 7)
-        )
-        if needs_person or blocker < score <= refinement:
-            return JiraTicketStatus.REVIEW_REQUIRED
-        if score > refinement:
-            return JiraTicketStatus.GENERATION_QUEUED
-        return JiraTicketStatus.REJECTED
-
 
 @dataclass(frozen=True)
 class ScoringConfig:
-    project: ProjectRules
-    # For the record of each result
+    rules: list[ScoringRule]
+    # The checks and their version, for the record of each result
     version: str
     prompt: Prompt
-    rule_weight: float = 0.5
-    llm_weight: float = 0.5
-    confidence_limit: int = 70
-    # None for the settings of the workflow
-    llm_model: str | None = None
-    llm_max_tokens: int | None = None
+    limits: ScoreLimits
+    # In percent. If the AI is less sure, a person decides.
+    confidence_limit: int
 
 
 def _objects(stored: Any) -> list[dict[str, Any]]:
@@ -99,69 +84,47 @@ async def template_chain(
 
 
 async def load_project_rules(db: AsyncSession, project_id: UUID) -> ProjectRules:
-    own = await db.scalar(
-        select(ProjectScoringConfig)
+    rule_set_id = await db.scalar(
+        select(ProjectScoringConfig.template_id)
         .where(ProjectScoringConfig.project_id == project_id, ProjectScoringConfig.is_active)
         .order_by(ProjectScoringConfig.updated_at.desc())
         .limit(1)
     )
-    chain = await template_chain(db, await company_standard(db), own.template_id if own else None)
-    stored: Any = own.rule_overrides if own else None
-    rules = read_rules(merged_rules(chain) if stored is None else stored, "this project")
-    return ProjectRules(own, chain, rules)
+    chain = await template_chain(db, await company_standard(db), rule_set_id)
+    return ProjectRules(chain, read_rules(merged_rules(chain), "this project"))
 
 
-async def _prompt(own: ProjectScoringConfig | None, chain: list[ScoringTemplate]) -> Prompt:
-    """The project's own prompt, or the common one with what the rule set adds to it."""
-    if own and own.custom_prompt:
-        return Prompt("project", own.custom_prompt, f"{own.updated_at:%Y-%m-%dT%H:%M:%S}")
-    common = await load_prompt(SCORING_PROMPT)
-    if own is None:
-        return common
-    added = await _template_prompt(own, chain)
-    version = f"{added.version}, {common.name} {common.version}"
-    if not added.text.strip():
-        return Prompt(added.name, common.text, version)
-    return Prompt(added.name, f"{common.text}\n\n{TEMPLATE_INTRODUCTION}\n\n{added.text}", version)
-
-
-async def _template_prompt(own: ProjectScoringConfig, chain: list[ScoringTemplate]) -> Prompt:
-    template = chain[-1]
-    if template.langfuse_prompt_name:
-        prompt = await load_prompt(template.langfuse_prompt_name)
+async def _instructions(rule_set: ScoringTemplate) -> Prompt:
+    name = f"rule set: {rule_set.name}"
+    if rule_set.langfuse_prompt_name:
+        prompt = await load_prompt(rule_set.langfuse_prompt_name)
         if prompt.text:
-            return prompt
-    tags = {tag["id"]: tag for t in chain for tag in _objects(t.llm_instruction_tags)}
-    chosen: Any = own.prompt_override_tags or []
-    additions = [tag["promptAddition"] for key, tag in tags.items() if key in chosen]
+            return Prompt(name, prompt.text, prompt.version)
+    return Prompt(name, rule_set.llm_prompt_base, str(rule_set.version))
+
+
+async def _prompt(chain: list[ScoringTemplate]) -> Prompt:
+    """The common one, with what the rule set adds to it."""
+    common = await load_prompt(SCORING_PROMPT)
+    if len(chain) == 1:
+        return common
+    added = await _instructions(chain[-1])
+    if not added.text.strip():
+        return common
     return Prompt(
-        f"template: {template.name}",
-        "\n\n".join([template.llm_prompt_base, *additions]),
-        str(template.version),
+        added.name,
+        f"{common.text}\n\n{RULE_SET_INTRODUCTION}\n\n{added.text}",
+        f"{added.version}, {common.name} {common.version}",
     )
 
 
 async def load_scoring_config(db: AsyncSession, project_id: UUID) -> ScoringConfig:
     project = await load_project_rules(db, project_id)
-    own = project.own
-    prompt = await _prompt(own, project.chain)
-    names = ", ".join(f"{template.name} {template.version}" for template in project.chain)
-    if own is None:
-        return ScoringConfig(project, names, prompt)
-    saved = await db.scalar(
-        select(ScoringConfigVersion.id).where(
-            ScoringConfigVersion.config_id == own.id, ScoringConfigVersion.is_current
-        )
-    )
-    version = f"config version {saved}" if saved else f"config {own.id}"
+    ai = (await load_llm_settings(db)).requirement_scoring
     return ScoringConfig(
-        project=project,
-        # A project with its own rules does not use those of the templates
-        version=version if own.rule_overrides is not None else f"{version}, {names}",
-        prompt=prompt,
-        rule_weight=float(own.rule_engine_weight),
-        llm_weight=float(own.llm_adjustment_weight),
-        confidence_limit=own.llm_confidence_threshold,
-        llm_model=own.llm_model,
-        llm_max_tokens=own.llm_max_tokens,
+        rules=project.rules,
+        version=", ".join(f"{template.name} {template.version}" for template in project.chain),
+        prompt=await _prompt(project.chain),
+        limits=await load_limits(db),
+        confidence_limit=ai.confidence_limit,
     )

@@ -12,7 +12,6 @@ import {
   Plus,
   Activity,
   AlertCircle,
-  BarChart2,
   Search,
 } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -30,7 +29,6 @@ import type { JiraProject } from '@/types/jira.types';
 import { JiraProjectConfigModal } from './JiraProjectConfigModal';
 import { PollingCard } from './PollingCard';
 import { JiraWorkspaceSettings } from './JiraWorkspaceSettings';
-import { JiraProjectScoringDrawer } from './JiraProjectScoringDrawer';
 
 function ProjectConfigBadges({ projectKey }: { projectKey: string }) {
   const { data: config, isLoading } = useJiraProjectConfig(projectKey);
@@ -65,7 +63,6 @@ export function JiraPage() {
 
   const removeProjectMutation = useRemoveProject();
   const [selectedProject, setSelectedProject] = useState<JiraProject | null>(null);
-  const [scoringProject, setScoringProject] = useState<JiraProject | null>(null);
   const [showAddProject, setShowAddProject] = useState(false);
   const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
   const [projectKey, setProjectKey] = useState('');
@@ -162,10 +159,6 @@ export function JiraPage() {
             <Button variant="outline" size="sm" onClick={() => setSelectedProject(project)} className="h-8 text-xs font-semibold text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900 bg-transparent hover:bg-blue-50 dark:hover:bg-blue-900/20">
               <Settings2 className="w-3.5 h-3.5 mr-2" />
               RULES
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setScoringProject(project)} className="h-8 text-xs font-semibold text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900 bg-transparent hover:bg-emerald-50 dark:hover:bg-emerald-900/20">
-              <BarChart2 className="w-3.5 h-3.5 mr-2" />
-              SCORING
             </Button>
           </div>
         );
@@ -284,12 +277,6 @@ export function JiraPage() {
         project={selectedProject}
         open={!!selectedProject}
         onClose={() => setSelectedProject(null)}
-      />
-
-      <JiraProjectScoringDrawer
-        project={scoringProject}
-        open={!!scoringProject}
-        onClose={() => setScoringProject(null)}
       />
 
       <JiraWorkspaceSettings

@@ -107,9 +107,7 @@ export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
     }
   });
 
-  const affected = isStandard
-    ? rules.projects.filter((project) => !project.hasOwnChecks).length
-    : projectIds.length;
+  const affected = (isStandard ? rules.projects : projectIds).length;
   const leaving = target.projectIds.filter((projectId) => !projectIds.includes(projectId)).length;
   const title =
     target.kind === 'new' ? 'New rule set' : isStandard ? 'Company standard' : target.name;

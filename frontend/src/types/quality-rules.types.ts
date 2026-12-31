@@ -1,5 +1,27 @@
-import type { RuleCondition } from './scoring-config.types';
 import type { JiraTicketStatus } from './jira.types';
+
+export type RuleConditionField =
+  | 'title'
+  | 'description'
+  | 'businessValue'
+  | 'acceptanceCriteria'
+  | 'constraints';
+
+export type RuleConditionOperator =
+  | 'equals'
+  | 'contains'
+  | 'greaterThan'
+  | 'lessThan'
+  | 'startsWith'
+  | 'endsWith'
+  | 'isEmpty'
+  | 'isNotEmpty';
+
+export interface RuleCondition {
+  field: RuleConditionField;
+  operator: RuleConditionOperator;
+  value: string;
+}
 
 /** One sentence that is true or false for a ticket */
 export interface Check {
@@ -27,14 +49,19 @@ export interface RuleProject {
   name: string;
   /** Null for the company standard */
   ruleSetId: string | null;
-  /** Set in Connector Settings. The project does not follow its rule set. */
-  hasOwnChecks: boolean;
+}
+
+/** A ticket with a score between the two goes to a person. */
+export interface ScoreLimits {
+  rejectedUpTo: number;
+  readyFrom: number;
 }
 
 export interface QualityRules {
   standard: RuleSet;
   ruleSets: RuleSet[];
   projects: RuleProject[];
+  limits: ScoreLimits;
 }
 
 export interface RuleSetPayload {

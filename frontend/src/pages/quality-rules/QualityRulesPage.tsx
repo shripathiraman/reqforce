@@ -3,15 +3,15 @@ import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { PageContainer } from '@/components/shared/PageContainer';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useAssignProject, useDeleteRuleSet, useQualityRules } from '@/hooks/useQualityRules';
+import { useDeleteRuleSet, useQualityRules } from '@/hooks/useQualityRules';
 import { useAuth } from '@/providers/AuthProvider';
 import type { QualityRules, RuleProject, RuleSet } from '@/types/quality-rules.types';
 import { getErrorMessage } from '@/utils/http';
 import { RuleSetSheet } from './RuleSetSheet';
 import type { RuleSetTarget } from './RuleSetSheet';
+import { ScoreLimitsSection } from './ScoreLimitsSection';
 import { countOf } from './wording';
 
 const TITLE = 'Quality Rules';
@@ -81,17 +81,6 @@ function Rules({ rules }: { rules: QualityRules }) {
       }
     >
       <div className="space-y-8">
-        {projects
-          .filter((project) => project.hasOwnChecks)
-          .map((project) => (
-            <OwnChecksNotice
-              key={project.id}
-              project={project}
-              follows={ruleSets.find((r) => r.id === project.ruleSetId)?.name ?? 'the company standard'}
-              canEdit={canEdit}
-            />
-          ))}
-
         <section aria-labelledby="standard" className="rounded-xl border bg-card p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -193,6 +182,8 @@ function Rules({ rules }: { rules: QualityRules }) {
             </p>
           )}
         </section>
+
+        <ScoreLimitsSection limits={rules.limits} canEdit={canEdit} />
       </div>
 
       {target && (
@@ -249,47 +240,5 @@ function RowButton({
       {Icon && <Icon className="mr-2 h-4 w-4" aria-hidden />}
       {label}
     </Button>
-  );
-}
-
-function OwnChecksNotice({
-  project,
-  follows,
-  canEdit,
-}: {
-  project: RuleProject;
-  follows: string;
-  canEdit: boolean;
-}) {
-  const assign = useAssignProject();
-  return (
-    <Alert role="note">
-      <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-        <span>
-          {project.name} ({project.key}) does not follow {follows}. Someone changed its checks in
-          Connector Settings.
-        </span>
-        {canEdit && (
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Follow the rules: ${project.name}`}
-            disabled={assign.isPending}
-            onClick={() =>
-              assign.mutate(
-                { projectId: project.id, ruleSetId: project.ruleSetId },
-                {
-                  onSuccess: () => toast.success(`${project.name} follows ${follows} again`),
-                  onError: (error) =>
-                    toast.error(getErrorMessage(error, 'The project could not be changed')),
-                },
-              )
-            }
-          >
-            Follow the rules
-          </Button>
-        )}
-      </AlertDescription>
-    </Alert>
   );
 }

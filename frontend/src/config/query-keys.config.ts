@@ -178,23 +178,9 @@ export const queryKeys = {
     stats: () => [...queryKeys.hitl.all, 'stats'] as const,
   },
 
-  // Scoring Templates
-  templates: {
-    all: ['templates'] as const,
-    list: () => [...queryKeys.templates.all, 'list'] as const,
-    prompt: (id: string) => [...queryKeys.templates.all, 'prompt', id] as const,
-  },
-
   qualityRules: {
     all: ['qualityRules'] as const,
+    instructions: (id: string) => ['ruleSetInstructions', id] as const,
   },
 
-  // Project Scoring Config
-  scoringConfig: {
-    all: ['scoringConfig'] as const,
-    detail: (projectId: string) => [...queryKeys.scoringConfig.all, 'detail', projectId] as const,
-    history: (projectId: string) => [...queryKeys.scoringConfig.all, 'history', projectId] as const,
-    version: (projectId: string, versionId: string) =>
-      [...queryKeys.scoringConfig.all, 'version', projectId, versionId] as const,
-  },
 };

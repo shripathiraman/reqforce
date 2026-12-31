@@ -1,5 +1,4 @@
-import type { Check } from '@/types/quality-rules.types';
-import type { RuleCondition, RuleConditionField } from '@/types/scoring-config.types';
+import type { Check, RuleCondition, RuleConditionField } from '@/types/quality-rules.types';
 
 /** What a check can look at. The API also knows businessValue, which is the description. */
 export const PLACES = {

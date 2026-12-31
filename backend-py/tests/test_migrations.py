@@ -115,24 +115,21 @@ def test_downgrade_refuses_to_delete_data(empty_database: str, alembic: Alembic)
         assert database.execute("SELECT email FROM users").fetchall() == [("ada@example.com",)]
 
 
-async def test_a_new_database_has_the_built_in_templates(migrated_client: AsyncClient) -> None:
-    session = await migrated_client.post(
-        "/api/v1/auth/register",
-        json={"name": "Ada", "email": "ada@example.com", "password": "Correct-horse-1"},
-    )
-    headers = {"Authorization": f"Bearer {session.json()['accessToken']}"}
+def test_a_new_database_has_the_built_in_templates(empty_database: str, alembic: Alembic) -> None:
+    result = alembic("upgrade", "head")
 
-    response = await migrated_client.get("/api/v1/templates", headers=headers)
-
-    templates = {t["name"]: t for t in response.json()}
-    assert {name: (t["industry"], t["tier"], len(t["rules"])) for name, t in templates.items()} == {
-        "Company standard": ("generic", "standard", 7),
-        "Financial Services": ("financial_services", "premium", 11),
-        "Healthcare / HIPAA": ("healthcare", "premium", 11),
-        "Gaming": ("gaming", "standard", 11),
-        "E-commerce": ("ecommerce", "standard", 11),
+    assert result.returncode == 0, result.stderr
+    with connect(empty_database) as database:
+        templates = database.execute(
+            "SELECT name, is_standard, jsonb_array_length(rules) FROM scoring_templates"
+        ).fetchall()
+    assert set(templates) == {
+        ("Company standard", True, 7),
+        ("Financial Services", False, 4),
+        ("Healthcare / HIPAA", False, 4),
+        ("Gaming", False, 4),
+        ("E-commerce", False, 4),
     }
-    assert [name for name, t in templates.items() if t["isStandard"]] == ["Company standard"]
 
 
 def test_built_in_templates_from_nestjs_are_kept(empty_database: str, alembic: Alembic) -> None:

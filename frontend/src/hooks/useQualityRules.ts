@@ -5,17 +5,11 @@ import { qualityRulesService } from '@/services/quality-rules.service';
 export const useQualityRules = () =>
   useQuery({ queryKey: queryKeys.qualityRules.all, queryFn: qualityRulesService.get });
 
-/** Connector Settings shows the same data, so its copies are out of date too. */
 function useChange<Input>(change: (input: Input) => Promise<void>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: change,
-    onSuccess: () =>
-      Promise.all(
-        [queryKeys.qualityRules.all, queryKeys.templates.all, queryKeys.scoringConfig.all].map(
-          (queryKey) => queryClient.invalidateQueries({ queryKey }),
-        ),
-      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.qualityRules.all }),
   });
 }
 
@@ -37,3 +31,22 @@ export const useAssignProject = () =>
   );
 
 export const usePreviewRules = () => useMutation({ mutationFn: qualityRulesService.preview });
+
+export const useSaveLimits = () => useChange(qualityRulesService.saveLimits);
+
+export const useInstructions = (ruleSetId: string) =>
+  useQuery({
+    queryKey: queryKeys.qualityRules.instructions(ruleSetId),
+    queryFn: () => qualityRulesService.getInstructions(ruleSetId),
+    enabled: !!ruleSetId,
+  });
+
+export const useSaveInstructions = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, prompt }: { id: string; prompt: string }) =>
+      qualityRulesService.saveInstructions(id, prompt),
+    onSuccess: (_saved, { id, prompt }) =>
+      queryClient.setQueryData(queryKeys.qualityRules.instructions(id), prompt),
+  });
+};

@@ -37,7 +37,7 @@ def requirement_score_label(score: int | None, pct: int | None) -> str:
     if score is None:
         return "Unscored"
     if (pct or 0) >= 80:
-        return "Auto-Generate Ready"
+        return "Good"
     return "Needs Improvement" if (pct or 0) >= 60 else "Poor"
 
 

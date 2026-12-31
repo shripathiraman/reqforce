@@ -817,7 +817,7 @@ export function JiraTicketsPage() {
                 placeholder="All Req. Scores"
                 options={[
                   { value: '', label: 'All Req. Scores' },
-                  { value: 'Auto-Generate Ready', label: 'Auto-Generate Ready' },
+                  { value: 'Good', label: 'Good' },
                   { value: 'Needs Improvement', label: 'Needs Improvement' },
                   { value: 'Poor', label: 'Poor' },
                   { value: 'Unscored', label: 'Unscored' },

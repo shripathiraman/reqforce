@@ -13,7 +13,7 @@ interface RequirementScoreBadgeProps {
 function getVariant(score: number | null | undefined, pct: number | null | undefined, label: RequirementScoreLabel | undefined) {
   const resolvedLabel = label ?? getRequirementScoreLabel(score, pct);
   switch (resolvedLabel) {
-    case 'Auto-Generate Ready':
+    case 'Good':
       return {
         badge: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800',
         dot: 'bg-emerald-500',

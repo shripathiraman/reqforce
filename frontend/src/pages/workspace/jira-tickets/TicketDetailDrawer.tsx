@@ -421,7 +421,7 @@ export function TicketDetailDrawer({
                     {ticket.requirementScorePct != null && (
                       <span className={cn(
                         'rounded-full px-1.5 py-0 text-[10px] font-semibold leading-4',
-                        ticket.requirementScoreLabel === 'Auto-Generate Ready'
+                        ticket.requirementScoreLabel === 'Good'
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'
                           : ticket.requirementScoreLabel === 'Needs Improvement'
                             ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400'

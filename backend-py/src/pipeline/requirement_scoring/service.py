@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -94,7 +94,7 @@ def _apply_rules(
 ) -> RequirementEvaluation:
     criteria, constraints = requirement_lists(ticket)
     return evaluate_rules(
-        config.project.rules, ticket.summary, description, criteria, constraints
+        config.rules, ticket.summary, description, criteria, constraints
     )
 
 
@@ -172,9 +172,8 @@ def _combine(
     base = rules.total_score
     total = base
     if sure:
-        weighted = base * config.rule_weight + (base + adjustment) * config.llm_weight
-        # Half goes the way of the adjustment. Otherwise -1 would be lost at equal weights.
-        total = _round(weighted, down=adjustment < 0)
+        # The adjustment counts half, and half a point goes its way. Otherwise -1 would be lost.
+        total = _round(base + adjustment / 2, down=adjustment < 0)
         total = max(0, min(MAX_SCORE, total))
     return rules.model_copy(
         update={
@@ -214,7 +213,6 @@ async def rate(
     text = description_text(ticket.description) if description is None else description
     rules = _apply_rules(ticket, text, config)
     prompt = config.prompt
-    call = replace(call, model=config.llm_model, max_tokens=config.llm_max_tokens)
 
     review: ScoreReview | None = None
     result: LlmResult | None = None
@@ -239,7 +237,7 @@ async def rate(
         job_id=job_id,
         rules=config.version,
     )
-    status = config.project.next_status(evaluation.total_score, bool(evaluation.hitl_required))
+    status = config.limits.next_status(evaluation.total_score, bool(evaluation.hitl_required))
     return Score(evaluation, status)
 
 

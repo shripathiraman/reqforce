@@ -191,12 +191,6 @@ export const endpoints = {
     export: '/token-usage/export',
   },
 
-  // Scoring Templates
-  templates: {
-    list: '/templates',
-    prompt: (id: string) => `/templates/${id}/prompt`,
-  },
-
   // Quality Rules
   qualityRules: {
     all: '/quality-rules',
@@ -205,19 +199,10 @@ export const endpoints = {
     ruleSet: (id: string) => `/quality-rules/rule-sets/${id}`,
     project: (id: string) => `/quality-rules/projects/${id}`,
     preview: '/quality-rules/preview',
+    limits: '/quality-rules/limits',
+    instructions: (id: string) => `/templates/${id}/prompt`,
   },
 
-  // Project Scoring Config
-  scoringConfig: {
-    detail: (projectId: string) => `/projects/${projectId}/scoring-config`,
-    create: (projectId: string) => `/projects/${projectId}/scoring-config`,
-    update: (projectId: string) => `/projects/${projectId}/scoring-config`,
-    history: (projectId: string) => `/projects/${projectId}/scoring-config/history`,
-    version: (projectId: string, versionId: string) =>
-      `/projects/${projectId}/scoring-config/versions/${versionId}`,
-    rollback: (projectId: string) => `/projects/${projectId}/scoring-config/rollback`,
-    test: (projectId: string) => `/projects/${projectId}/scoring-config/test`,
-  },
 };
 
 /**
