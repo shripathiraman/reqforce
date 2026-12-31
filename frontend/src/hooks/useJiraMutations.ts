@@ -100,8 +100,9 @@ function useProjectMutation<Result, Input>(
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all }),
-        // Quality Rules lists the projects too
+        // Quality Rules lists the projects too, and User Management who sees them
         queryClient.invalidateQueries({ queryKey: queryKeys.qualityRules.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.users.all }),
       ]),
   });
 }

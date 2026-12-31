@@ -144,7 +144,7 @@ describe('Connector Settings', () => {
       expect(jira.getByText('DM: Jira refused the ticket search (HTTP 401)')).toBeInTheDocument();
     });
 
-    it('tells a QA lead to ask an admin, and does not ask for the account', async () => {
+    it('tells a lead BA to ask an admin, and does not ask for the account', async () => {
       show('/jira/connection', { ...connection, address: '', isConfigured: false });
       open('qa_lead');
 
@@ -207,20 +207,18 @@ describe('Connector Settings', () => {
   });
 
   describe('one project', () => {
-    it('answers three questions on one panel and saves them together', async () => {
+    it('answers two questions on one panel and saves them together', async () => {
       answer('patch', '/jira/projects/DM', demo);
       const { user, sheet } = await openProject();
 
       expect(sheet.queryByRole('tab')).not.toBeInTheDocument();
       const headings = sheet.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-      expect(headings).toEqual(['Which tickets?', 'What happens to them?', 'Who can see them?']);
+      expect(headings).toEqual(['Which tickets?', 'What happens to them?']);
       expect(sheet.getByRole('checkbox', { name: 'Story' })).toBeChecked();
       expect(sheet.getByRole('radio', { name: /Process them automatically/ })).toBeChecked();
-      expect(sheet.getByRole('checkbox', { name: /Tess/ })).toBeChecked();
 
       await user.click(sheet.getByRole('checkbox', { name: 'Ready for QA' }));
       await user.click(sheet.getByRole('radio', { name: /Wait/ }));
-      await user.click(sheet.getByRole('checkbox', { name: /Vic/ }));
       await user.click(sheet.getByRole('button', { name: 'Save' }));
 
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -234,7 +232,6 @@ describe('Connector Settings', () => {
             syncMode: 'manual',
             fieldsToExtract: [],
             conditions: demo.conditions,
-            memberIds: ['u-1', 'u-2'],
           },
         },
       ]);
@@ -336,16 +333,49 @@ describe('Connector Settings', () => {
       expect(sheet.getByRole('checkbox', { name: 'Story' })).toBeChecked();
     });
 
-    it('does not save the people when they could not be loaded', async () => {
-      show('/jira/people', {}, 500);
-      answer('patch', '/jira/projects/DM', demo);
+    it('says how many people can see the project, and links to where that is set', async () => {
+      const { sheet } = await openProject();
+
+      expect(
+        await sheet.findByText('1 person can see this project, besides admins and lead BAs.'),
+      ).toBeInTheDocument();
+      expect(sheet.queryByRole('checkbox', { name: /Tess/ })).not.toBeInTheDocument();
+      expect(sheet.getByRole('link', { name: 'Change who can see it' })).toHaveAttribute(
+        'href',
+        '/admin/users?access=DM',
+      );
+    });
+
+    it('goes to the next and the previous project', async () => {
       const { user, sheet } = await openProject();
+      const next = sheet.getByRole('button', { name: 'Next project' });
+      expect(sheet.getByRole('button', { name: 'Previous project' })).toHaveAttribute('aria-disabled', 'true');
+      expect(sheet.getByRole('status', { name: 'Position' })).toHaveTextContent('Demo, 1 of 2');
 
-      expect(await sheet.findByText(/could not be loaded/)).toBeInTheDocument();
-      await user.click(sheet.getByRole('button', { name: 'Save' }));
+      await user.click(next);
 
-      await waitFor(() => expect(sent).toHaveLength(1));
-      expect(sent[0]?.body).not.toHaveProperty('memberIds');
+      expect(screen.getByRole('dialog', { name: 'Cards' })).toBeInTheDocument();
+      expect(sheet.getByRole('status', { name: 'Position' })).toHaveTextContent('Cards, 2 of 2');
+      expect(sheet.getByRole('radio', { name: /^Wait until/ })).toBeChecked();
+      expect(next).toHaveFocus();
+      expect(next).toHaveAttribute('aria-disabled', 'true');
+
+      await user.click(sheet.getByRole('button', { name: 'Previous project' }));
+      expect(sheet.getByRole('radio', { name: /^Process them/ })).toBeChecked();
+    });
+
+    it('asks before an arrow throws changes away', async () => {
+      const { user, sheet } = await openProject();
+      await user.click(sheet.getByRole('checkbox', { name: 'Bug' }));
+      await user.click(sheet.getByRole('button', { name: 'Next project' }));
+
+      const question = within(await screen.findByRole('dialog', { name: 'Discard your changes?' }));
+      await user.click(question.getByRole('button', { name: 'Discard changes' }));
+
+      expect(await screen.findByRole('dialog', { name: 'Cards' })).toBeInTheDocument();
+      // The new project starts without changes
+      await user.click(sheet.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     });
 
     it('asks before it throws away changes, and shows why a save failed', async () => {
@@ -402,7 +432,6 @@ describe('Connector Settings', () => {
         projectName: 'Web shop',
         syncMode: 'auto',
         allowedIssueTypes: [],
-        memberIds: [],
       });
     });
 

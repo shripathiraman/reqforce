@@ -1,15 +1,53 @@
-import { useQuery } from '@tanstack/react-query';
-import type { UseQueryResult } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import type { UseMutationResult, UseQueryResult } from '@tanstack/react-query';
 import { usersService } from '@/services/users.service';
 import { queryKeys } from '@/config/query-keys.config';
-import type { PaginatedResponse } from '@/types/api.types';
-import type { User } from '@/types/user.types';
+import type { NewPerson, People, PeopleFilters, Person, PersonChanges } from '@/types/user.types';
 
-export const useUsers = (page = 1, limit = 20): UseQueryResult<PaginatedResponse<User>> => {
-  return useQuery({
-    queryKey: [...queryKeys.users.list(), page, limit],
-    queryFn: () => usersService.list(page, limit),
-    staleTime: 60 * 1000,
-    gcTime: 5 * 60 * 1000,
+export const usersQuery = (filters: PeopleFilters) =>
+  queryOptions({
+    queryKey: [...queryKeys.users.list(), filters],
+    queryFn: () => usersService.list(filters),
   });
-};
+
+export const useUsers = (filters: PeopleFilters): UseQueryResult<People> =>
+  useQuery({ ...usersQuery(filters), placeholderData: keepPreviousData });
+
+function usePersonMutation<Result, Input>(
+  mutationFn: (input: Input) => Promise<Result>,
+): UseMutationResult<Result, Error, Input> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.users.all }),
+        // Connector Settings shows who can see a project
+        queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.people() }),
+      ]),
+  });
+}
+
+export const useAddPerson = (): UseMutationResult<
+  Person & { tempPassword: string },
+  Error,
+  NewPerson
+> => usePersonMutation((person) => usersService.create(person));
+
+export const useChangePerson = (): UseMutationResult<
+  Person,
+  Error,
+  { id: string; changes: PersonChanges }
+> => usePersonMutation(({ id, changes }) => usersService.update(id, changes));
+
+export const useRemovePerson = (): UseMutationResult<void, Error, string> =>
+  usePersonMutation((id) => usersService.remove(id));
+
+export const useNewPassword = (): UseMutationResult<{ tempPassword: string }, Error, string> =>
+  usePersonMutation((id) => usersService.resetPassword(id));

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Label } from '@/components/ui/label';
 import type { FieldAssignment, FieldRole, JiraField, SystemColumn } from '@/types/jira.types';
-import { PlainSelect } from './PlainSelect';
+import { PlainSelect } from '@/components/shared/PlainSelect';
 import { COLUMNS, criteriaField, fieldName, withCriteriaField, writtenOut } from './wording';
 
 const NONE = 'none';

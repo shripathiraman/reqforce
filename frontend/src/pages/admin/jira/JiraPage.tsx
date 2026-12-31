@@ -42,6 +42,13 @@ function ProjectsSection() {
     projectName(project.projectName, project.projectKey).toLowerCase().includes(wanted),
   );
 
+  const position = (shown ?? []).findIndex(({ projectKey }) => projectKey === openKey) + 1;
+  const step = async (direction: 1 | -1) => {
+    const neighbour = shown?.[position - 1 + direction];
+    if (neighbour) setOpenKey(neighbour.projectKey);
+    return neighbour;
+  };
+
   return (
     <section aria-labelledby="jira-projects" className="rounded-xl border bg-card p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -106,7 +113,12 @@ function ProjectsSection() {
       )}
 
       {open && (
-        <ProjectSheet project={open} fallbackFocus={addButton} onClose={() => setOpenKey(null)} />
+        <ProjectSheet
+          project={open}
+          steps={{ position, total: shown?.length ?? 0, onStep: step }}
+          fallbackFocus={addButton}
+          onClose={() => setOpenKey(null)}
+        />
       )}
       {isAdding && <ProjectSheet fallbackFocus={addButton} onClose={() => setIsAdding(false)} />}
     </section>

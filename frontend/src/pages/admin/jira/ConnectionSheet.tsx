@@ -14,7 +14,7 @@ import { useSaveConnection, useTestConnection } from '@/hooks/useJiraMutations';
 import { useReturnFocus } from '@/hooks/useReturnFocus';
 import type { JiraConnection, JiraWorkspaceConfig } from '@/types/jira.types';
 import { getErrorMessage } from '@/utils/http';
-import { PlainSelect } from './PlainSelect';
+import { PlainSelect } from '@/components/shared/PlainSelect';
 import { INTERVALS } from './wording';
 
 const schema = z.object({

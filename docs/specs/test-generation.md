@@ -15,7 +15,7 @@ Write test cases for a scored ticket with AI. Stage 4 of the NestJS migration th
 
 - A ticket must be parsed, and be `generation_queued`, `generated`, `needs_fix`, `cancelled` or `ready_for_generation`. A ticket in review needs a person's decision first.
 - A ticket has at most one open job. Asking again returns that job.
-- Testers and viewers see and start only jobs of the Jira projects that they are assigned to.
+- BA / QAs and viewers see and start only jobs of the Jira projects that they are assigned to.
 
 ## One job
 

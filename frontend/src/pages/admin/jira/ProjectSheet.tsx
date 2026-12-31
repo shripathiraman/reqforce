@@ -1,10 +1,15 @@
-import { useId, useRef, useState } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
+import { Link, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
+import { CheckList } from '@/components/shared/CheckList';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { DiscardDialog } from '@/components/shared/DiscardDialog';
+import { StepArrows } from '@/components/shared/StepArrows';
+import type { Steps } from '@/components/shared/StepArrows';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { useProjectChoices, useProjectPeople } from '@/hooks/useJira';
@@ -14,15 +19,13 @@ import type {
   AvailableProject,
   FieldAssignment,
   JiraProject,
-  ProjectPerson,
   SkipCondition,
 } from '@/types/jira.types';
 import { getErrorMessage } from '@/utils/http';
-import { CheckList } from './CheckList';
 import { FieldSettings } from './FieldSettings';
 import { ProjectPicker } from './ProjectPicker';
 import { SkipRules } from './SkipRules';
-import { ticketCount } from './wording';
+import { ticketCount, whoCanSee } from './wording';
 
 const schema = z.object({
   allowedIssueTypes: z.array(z.string()),
@@ -55,11 +58,6 @@ const MODES = [
   },
 ] as const;
 
-const ROLE_NAMES: Record<ProjectPerson['role'], string> = {
-  qa_tester: 'QA tester',
-  viewer: 'Viewer',
-};
-
 const NEW: FormValues = {
   allowedIssueTypes: [],
   triggerStatuses: [],
@@ -68,6 +66,14 @@ const NEW: FormValues = {
   conditions: [],
 };
 
+const valuesOf = (project: JiraProject): FormValues => ({
+  allowedIssueTypes: project.allowedIssueTypes,
+  triggerStatuses: project.triggerStatuses,
+  syncMode: project.syncMode,
+  fieldsToExtract: project.fieldsToExtract,
+  conditions: project.conditions,
+});
+
 /** Saved names that Jira does not list stay visible, so that they can be removed. */
 const options = (fromJira: string[] = [], saved: string[]) =>
   [...new Set([...fromJira, ...saved])].map((name) => ({ value: name, label: name }));
@@ -75,12 +81,15 @@ const options = (fromJira: string[] = [], saved: string[]) =>
 interface Props {
   /** Left out for a new project */
   project?: JiraProject;
+  /** The other projects in the list */
+  steps?: Steps<JiraProject>;
   fallbackFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
-export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
+export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) {
   const id = useId();
+  const navigate = useNavigate();
   const returnFocus = useReturnFocus(fallbackFocus);
   const panel = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<AvailableProject | null>(null);
@@ -95,48 +104,42 @@ export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
 
   const form = useForm<FormValues, unknown, Settings>({
     resolver: zodResolver(schema),
-    defaultValues: project
-      ? {
-          allowedIssueTypes: project.allowedIssueTypes,
-          triggerStatuses: project.triggerStatuses,
-          syncMode: project.syncMode,
-          fieldsToExtract: project.fieldsToExtract,
-          conditions: project.conditions,
-        }
-      : NEW,
+    defaultValues: project ? valuesOf(project) : NEW,
   });
   const values = useWatch({ control: form.control }) as FormValues;
   const modeError = form.formState.errors.syncMode;
 
-  // Null until someone changes it, because the people load after the form
-  const [members, setMembers] = useState<string[] | null>(null);
-  const savedMembers = (people.data ?? [])
-    .filter((person) => target && person.projects.includes(target.key))
-    .map((person) => person.id);
-  const memberIds = members ?? savedMembers;
+  const members = (people.data ?? []).filter(({ projects }) => projects.includes(target?.key ?? ''));
+  const accessPage = `/admin/users?access=${encodeURIComponent(target?.key ?? '')}`;
 
   const [isAddingRule, setIsAddingRule] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [isLeaving, setIsLeaving] = useState(false);
+  const [next, setNext] = useState<(() => void) | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
-  const isDirty = form.formState.isDirty || !!members || isAddingRule || !!picked;
+  const isDirty = form.formState.isDirty || isAddingRule || !!picked;
 
   const change = <K extends keyof FormValues>(field: K, value: FormValues[K]) => {
     setProblem(null);
     form.setValue(field, value as never, { shouldDirty: true });
   };
-  const close = () => (isDirty ? setIsLeaving(true) : onClose());
+  const leave = (action: () => void) => (isDirty ? setNext(() => action) : action());
+  const step = async (direction: 1 | -1) => {
+    const neighbour = await steps?.onStep(direction);
+    if (!neighbour) return;
+    form.reset(valuesOf(neighbour));
+    setIsAddingRule(false);
+    setProblem(null);
+  };
 
   const submit = form.handleSubmit(async (settings) => {
     if (!target) return;
     if (isAddingRule) return setProblem('Add or cancel the rule that is open first.');
     setProblem(null);
-    const payload = { ...settings, ...(people.isSuccess ? { memberIds } : {}) };
     try {
       if (project) {
-        await update.mutateAsync({ key: target.key, payload });
+        await update.mutateAsync({ key: target.key, payload: settings });
       } else {
-        await add.mutateAsync({ projectKey: target.key, projectName: target.name, ...payload });
+        await add.mutateAsync({ projectKey: target.key, projectName: target.name, ...settings });
       }
       toast.success(project ? `${target.name} saved` : `${target.name} added`);
       onClose();
@@ -159,7 +162,7 @@ export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
 
   return (
     <>
-      <Sheet open onOpenChange={(open) => !open && close()}>
+      <Sheet open onOpenChange={(open) => !open && leave(onClose)}>
         <SheetContent
           ref={panel}
           className="flex w-full flex-col gap-0 p-0 focus:outline-none sm:max-w-xl"
@@ -172,13 +175,22 @@ export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
           onCloseAutoFocus={returnFocus.onCloseAutoFocus}
         >
           <header className="border-b px-6 py-5 pr-12">
+            {project && steps && (
+              <StepArrows
+                noun="project"
+                name={project.projectName}
+                position={steps.position}
+                total={steps.total}
+                onStep={(direction) => leave(() => void step(direction))}
+              />
+            )}
             <SheetTitle>
               {project ? project.projectName : `Add ${picked?.name ?? 'a project'}`}
             </SheetTitle>
             <SheetDescription className="mt-1">
               {project
                 ? `Tickets of ${project.projectKey} in Jira`
-                : 'Choose a Jira project, then answer three questions.'}
+                : 'Choose a Jira project, then answer two questions.'}
             </SheetDescription>
           </header>
 
@@ -190,7 +202,8 @@ export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
           >
             {!project && <ProjectPicker selected={picked} onSelect={setPicked} />}
             {target && (
-              <>
+              // The search boxes and open menus belong to one project
+              <Fragment key={target.key}>
                 <Question title="Which tickets?">
                   {choices.isPending && (
                     <p role="status" className="text-sm text-muted-foreground">
@@ -269,30 +282,26 @@ export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
                   />
                 </Question>
 
-                <Question title="Who can see them?">
-                  {people.isError ? (
-                    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-                      The people could not be loaded. Saving leaves them as they are.
-                    </p>
+                <p className="border-t pt-6 text-sm">
+                  {project ? (
+                    <>
+                      {people.isSuccess && `${whoCanSee(members)} `}
+                      <Link
+                        to={accessPage}
+                        className="font-medium text-primary underline underline-offset-4"
+                        onClick={(event) => {
+                          event.preventDefault();
+                          leave(() => navigate(accessPage));
+                        }}
+                      >
+                        Change who can see it
+                      </Link>
+                    </>
                   ) : (
-                    <CheckList
-                      legend="Testers and viewers"
-                      hint={
-                        people.data?.length === 0
-                          ? 'There are none yet. Admins and QA leads see every project.'
-                          : 'Admins and QA leads see every project.'
-                      }
-                      options={(people.data ?? []).map((person) => ({
-                        value: person.id,
-                        label: person.name || person.email,
-                        hint: `${ROLE_NAMES[person.role]}, ${person.email}`,
-                      }))}
-                      selected={memberIds}
-                      onChange={setMembers}
-                    />
+                    'At first, only admins and lead BAs see a new project. After you add it, give others access in User Management.'
                   )}
-                </Question>
-              </>
+                </p>
+              </Fragment>
             )}
           </form>
 
@@ -312,7 +321,7 @@ export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
                   Remove project
                 </Button>
               )}
-              <Button variant="outline" onClick={close}>
+              <Button variant="outline" onClick={() => leave(onClose)}>
                 Cancel
               </Button>
               <Button type="submit" form={`${id}-form`} disabled={!target || isSaving}>
@@ -323,16 +332,7 @@ export function ProjectSheet({ project, fallbackFocus, onClose }: Props) {
         </SheetContent>
       </Sheet>
 
-      <ConfirmDialog
-        open={isLeaving}
-        onOpenChange={setIsLeaving}
-        title="Discard your changes?"
-        description="They are not saved yet."
-        confirmLabel="Discard changes"
-        cancelLabel="Keep editing"
-        variant="destructive"
-        onConfirm={onClose}
-      />
+      <DiscardDialog next={next} onAnswered={() => setNext(null)} />
       {project && (
         <ConfirmDialog
           open={isRemoving}

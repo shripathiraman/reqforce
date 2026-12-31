@@ -29,7 +29,8 @@ export function PlainSelect({
   onChange,
 }: Props) {
   return (
-    <Select value={value} onValueChange={onChange}>
+    // In a form, Radix reports an empty choice by itself when the options load after the value
+    <Select value={value} onValueChange={(choice) => choice && onChange(choice)}>
       <SelectTrigger id={id} aria-label={label} aria-describedby={describedBy} className={className}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

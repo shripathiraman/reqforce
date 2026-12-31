@@ -10,10 +10,11 @@ import type { NotificationType } from '@/types/notification.types';
 // User Roles
 export const USER_ROLES: UserRole[] = ['admin', 'qa_lead', 'qa_tester', 'viewer'];
 
+/** The API still has the codes from before the roles were renamed. */
 export const ROLE_LABELS: Record<UserRole, string> = {
-  admin: 'Administrator',
-  qa_lead: 'QA Lead',
-  qa_tester: 'QA Tester',
+  admin: 'Admin',
+  qa_lead: 'Lead BA',
+  qa_tester: 'BA / QA',
   viewer: 'Viewer',
 };
 

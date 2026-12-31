@@ -6,9 +6,9 @@ Download tickets from Jira into `jira_tickets`, on request and on a schedule. Re
 
 | Trigger | Who | Tickets it asks Jira for |
 |---|---|---|
-| Sync All | Admin, QA lead | Every ticket of every monitored project |
-| Sync of one project | Admin, QA lead | Every ticket of that project |
-| Re-sync Selected | Admin, QA lead | The chosen tickets, at most 100 |
+| Sync All | Admin, Lead BA | Every ticket of every monitored project |
+| Sync of one project | Admin, Lead BA | Every ticket of that project |
+| Re-sync Selected | Admin, Lead BA | The chosen tickets, at most 100 |
 | Jira webhook | Jira | The ticket that was created or changed |
 | Automatic polling | Worker | Tickets updated since the project's last sync. All of them if it was never synced. |
 

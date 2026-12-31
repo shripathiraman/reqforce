@@ -35,6 +35,7 @@ import {
   type JiraTokenInput,
   type LlmKeysInput,
 } from '@/schemas/profile.schemas';
+import { ROLE_LABELS } from '@/config/constants';
 
 function getInitials(name?: string): string {
   if (!name) return 'U';
@@ -516,7 +517,7 @@ export function ProfilePage() {
     );
   }
 
-  const roleLabel = profile.role?.replace('_', ' ') || '-';
+  const roleLabel = ROLE_LABELS[profile.role] ?? '-';
 
   return (
     <PageContainer title="My Profile" description="Manage your password, Jira integration, and personal LLM keys.">

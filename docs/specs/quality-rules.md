@@ -22,8 +22,8 @@ The checks that a ticket must pass before test cases are written, set once and u
 
 | Role | May |
 |---|---|
-| Admin, QA lead | Everything on the page. QA lead stands in for the lead BA until the roles are reworked. |
-| QA tester, viewer | Look at the rules, and at the projects that they are a member of |
+| Admin, Lead BA | Everything on the page. |
+| BA / QA, Viewer | Look at the rules, and at the projects that they are a member of |
 
 ## Score
 

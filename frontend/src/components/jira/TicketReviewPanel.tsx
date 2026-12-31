@@ -25,7 +25,7 @@ export function TicketReviewPanel({ ticket }: { ticket: JiraTicket }) {
         />
       ) : (
         <p className="text-sm text-muted-foreground">
-          A QA lead or an admin decides whether test cases are generated.
+          A lead BA or an admin decides whether test cases are generated.
         </p>
       )}
     </section>

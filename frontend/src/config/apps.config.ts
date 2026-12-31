@@ -138,7 +138,7 @@ export const APPS: AppDefinition[] = [
     navItems: [
       { path: '/admin/jira', label: 'Connector Settings', icon: Link2 },
       { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain, allowedRoles: ['admin'] },
-      { path: '/admin/users', label: 'User Management', icon: Users, allowedRoles: ['admin'] },
+      { path: '/admin/users', label: 'User Management', icon: Users },
       { path: '/admin/budget', label: 'Budget', icon: Wallet, allowedRoles: ['admin'] },
       { path: '/admin/flags', label: 'Feature Flags', icon: Flag, allowedRoles: ['admin'] },
       { path: '/admin/branding', label: 'Branding', icon: Paintbrush, allowedRoles: ['admin'] },

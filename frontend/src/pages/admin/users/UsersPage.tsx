@@ -1,463 +1,271 @@
-import React, { useState, useMemo } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Ban } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { AdminPageLayout } from '@/components/admin/users/AdminPageLayout';
-import { PageHeader } from '@/components/admin/users/PageHeader';
-import { StatsOverview } from '@/components/admin/users/StatsOverview';
-import { UsersToolbar } from '@/components/admin/users/UsersToolbar';
-import { UsersDataSection } from '@/components/admin/users/UsersDataSection';
-import { UserDrawer } from '@/components/admin/users/UserDrawer';
-import { UserDetailsPanel } from '@/components/admin/users/UserDetailsPanel';
-import { TempPasswordModal } from '@/components/admin/users/TempPasswordModal';
-import { EmptyState, LoadingState, ErrorState } from '@/components/admin/users/UIStates';
-import { useUsers } from '@/hooks/useUsers';
+import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { PageContainer } from '@/components/shared/PageContainer';
+import { PlainSelect } from '@/components/shared/PlainSelect';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ROLE_LABELS, USER_ROLES } from '@/config/constants';
+import { useDebounce } from '@/hooks/useDebounce';
+import { useJiraProjects } from '@/hooks/useJira';
+import { useUsers, usersQuery } from '@/hooks/useUsers';
+import { useAuth } from '@/providers/AuthProvider';
 import { usersService } from '@/services/users.service';
-import { queryKeys } from '@/config/query-keys.config';
-import { getErrorMessage, getPaginatedItems } from '@/utils/http';
-import type { User, UserRole, UserStatus } from '@/types/user.types';
+import type { PeopleFilters, Person, UserRole } from '@/types/user.types';
+import { getErrorMessage } from '@/utils/http';
+import { AccessSheet } from './AccessSheet';
+import { PasswordDialog } from './PasswordDialog';
+import type { NewPassword } from './PasswordDialog';
+import { PersonSheet } from './PersonSheet';
+import { MEMBER_ROLES, describePerson, nameWithKey } from './wording';
+
+const PAGE_SIZE = 20;
+const ALL = 'all';
+
+/** A person, and where they are in the list, counted from 1 */
+interface Place {
+  person: Person;
+  position: number;
+}
 
 export function UsersPage() {
+  return (
+    <PageContainer
+      title="User Management"
+      description="Who can use Qyntra, and what each person can see."
+    >
+      <ErrorBoundary>
+        <People />
+      </ErrorBoundary>
+    </PageContainer>
+  );
+}
+
+function People() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [role, setRole] = useState(ALL);
+  const [project, setProject] = useState(ALL);
+  const [access, setAccess] = useState(ALL);
+  const [open, setOpen] = useState<Place | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
+  // In the address, because Connector Settings links here: the key of a project, or nothing yet
+  const [address, setAddress] = useSearchParams();
+  const accessTo = address.get('access');
+  const [password, setPassword] = useState<NewPassword | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+
+  const wanted = useDebounce(search.trim());
+  const { data: projects = [] } = useJiraProjects();
+  const filters: PeopleFilters = {
+    page,
+    pageSize: PAGE_SIZE,
+    ...(wanted && { search: wanted }),
+    ...(role !== ALL && { role: role as UserRole }),
+    ...(project !== ALL && { project }),
+    ...(access !== ALL && { active: access === 'active' }),
+  };
   const queryClient = useQueryClient();
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-
-  // Get users with pagination
-  const { data, isLoading, error } = useUsers(currentPage, pageSize);
-
-  // UI state
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [tempPasswordModal, setTempPasswordModal] = useState<{
-    isOpen: boolean;
-    userName: string;
-    userEmail: string;
-    tempPassword: string;
-    variant: 'created' | 'reset';
-  }>({ isOpen: false, userName: '', userEmail: '', tempPassword: '', variant: 'created' });
-  const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [deleteConfirmUser, setDeleteConfirmUser] = useState<User | null>(null);
-  const [statusConfirmAction, setStatusConfirmAction] = useState<{ user: User; action: 'deactivate' | 'suspend' } | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-
-  // Toolbar state
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRole, setSelectedRole] = useState<UserRole | 'all'>('all');
-  const [selectedStatus, setSelectedStatus] = useState<'all' | UserStatus>('all');
-
-  // Get all users
-  const allUsers = getPaginatedItems(data) || [];
-
-  // Filter and search
-  const filteredUsers = useMemo(() => {
-    let result = [...allUsers];
-
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (user) =>
-          user.name?.toLowerCase().includes(query) ||
-          user.email?.toLowerCase().includes(query)
-      );
-    }
-
-    if (selectedRole !== 'all') {
-      result = result.filter((user) => user.role === selectedRole);
-    }
-
-    if (selectedStatus !== 'all') {
-      result = result.filter((user) => user.status === selectedStatus);
-    }
-
-    return result;
-  }, [allUsers, searchQuery, selectedRole, selectedStatus]);
-
-  // Stats
-  const activeCount = allUsers.filter((u) => u.status === 'active').length;
-  const inactiveCount = allUsers.filter((u) => u.status === 'inactive').length;
-  const pendingCount = allUsers.filter((u) => u.status === 'pending').length;
-  const suspendedCount = allUsers.filter((u) => u.status === 'suspended').length;
-
-  // Mutations
-  const createUserMutation = useMutation({
-    mutationFn: async (payload: {
-      name: string;
-      email: string;
-      role: UserRole;
-      setupMethod: 'send_email' | 'temp_password';
-      requirePasswordReset?: boolean;
-    }) => {
-      return usersService.create({
-        name: payload.name,
-        email: payload.email,
-        role: payload.role,
-        setupMethod: payload.setupMethod,
-        requirePasswordReset: payload.requirePasswordReset,
-      });
-    },
-    onSuccess: (result, variables) => {
-      setIsDrawerOpen(false);
-      setEditingUser(null);
-      queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
-      if (result.tempPassword) {
-        setTempPasswordModal({
-          isOpen: true,
-          userName: variables.name,
-          userEmail: variables.email,
-          tempPassword: result.tempPassword,
-          variant: 'created',
-        });
-      } else {
-        toast.success('User created successfully');
-      }
-    },
-    onError: (error: unknown) => {
-      toast.error(getErrorMessage(error, 'Failed to create user'));
-    },
+  const { data, isPending, isError, refetch } = useUsers(filters);
+  const download = useMutation({
+    mutationFn: usersService.exportCsv,
+    onError: (error) => toast.error(getErrorMessage(error, 'The list could not be downloaded.')),
   });
 
-  const updateUserMutation = useMutation({
-    mutationFn: async (payload: {
-      id: string;
-      name: string;
-      role: UserRole;
-    }) => {
-      return usersService.update(payload.id, {
-        name: payload.name,
-        role: payload.role,
-      });
-    },
-    onSuccess: () => {
-      toast.success('User updated');
-      setIsDrawerOpen(false);
-      setEditingUser(null);
-      queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
-    },
-    onError: (error: unknown) => {
-      toast.error(getErrorMessage(error, 'Failed to update user'));
-    },
-  });
-
-  const deleteUserMutation = useMutation({
-    mutationFn: (userId: string) => usersService.delete(userId),
-    onSuccess: () => {
-      toast.success('User deleted');
-      setDeleteConfirmUser(null);
-      setIsDetailsOpen(false);
-      queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
-    },
-    onError: (error: unknown) => {
-      toast.error(getErrorMessage(error, 'Failed to delete user'));
-    },
-  });
-
-  const statusTransitionMutation = useMutation({
-    mutationFn: async ({ userId, action }: { userId: string; action: 'activate' | 'deactivate' | 'suspend' | 'reactivate' }) => {
-      switch (action) {
-        case 'activate': return usersService.activate(userId);
-        case 'deactivate': return usersService.deactivate(userId);
-        case 'suspend': return usersService.suspend(userId);
-        case 'reactivate': return usersService.reactivate(userId);
-      }
-    },
-    onSuccess: (_data, variables) => {
-      const labels: Record<string, string> = {
-        activate: 'User activated',
-        deactivate: 'User deactivated',
-        suspend: 'User suspended',
-        reactivate: 'User reactivated',
-      };
-      toast.success(labels[variables.action]);
-      setIsDetailsOpen(false);
-      queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
-    },
-    onError: (error: unknown) => {
-      toast.error(getErrorMessage(error, 'Failed to update user status'));
-    },
-  });
-
-  const resetPasswordMutation = useMutation({
-    mutationFn: ({ id }: { id: string; name: string; email: string }) =>
-      usersService.resetPassword(id),
-    onSuccess: (result, variables) => {
-      setTempPasswordModal({
-        isOpen: true,
-        userName: variables.name,
-        userEmail: variables.email,
-        tempPassword: result.tempPassword,
-        variant: 'reset',
-      });
-    },
-    onError: (error: unknown) => {
-      toast.error(getErrorMessage(error, 'Failed to reset password'));
-    },
-  });
-
-  const handleNavigate = (direction: 'prev' | 'next') => {
-    if (!selectedUser || !filteredUsers.length) return;
-    const currentIndex = filteredUsers.findIndex((u) => u.id === selectedUser.id);
-    if (direction === 'prev' && currentIndex > 0) {
-      setSelectedUser(filteredUsers[currentIndex - 1]);
-    } else if (direction === 'next' && currentIndex < filteredUsers.length - 1) {
-      setSelectedUser(filteredUsers[currentIndex + 1]);
-    }
+  const filter = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setPage(1);
   };
+  const total = data?.total ?? 0;
+  const mayChange = (person: Person) => isAdmin || MEMBER_ROLES.includes(person.role);
 
-  const currentIndex = filteredUsers.findIndex((u) => u.id === selectedUser?.id);
-  const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex >= 0 && currentIndex < filteredUsers.length - 1;
-
-  // Handlers
-  const handleInviteClick = () => {
-    setEditingUser(null);
-    setIsDrawerOpen(true);
-  };
-
-  const handleRowClick = (user: User) => {
-    setSelectedUser(user);
-    setIsDetailsOpen(true);
-  };
-
-  const handleActionClick = (user: User, action: string) => {
-    switch (action) {
-      case 'view':
-        setSelectedUser(user);
-        setIsDetailsOpen(true);
-        break;
-      case 'edit':
-        setEditingUser(user);
-        setIsDrawerOpen(true);
-        setIsDetailsOpen(false);
-        break;
-      case 'reset-password':
-        resetPasswordMutation.mutate({
-          id: user.id,
-          name: user.name || user.email,
-          email: user.email,
-        });
-        break;
-      case 'resend-invite':
-        toast.info('Invite email will be resent to ' + user.email);
-        break;
-      case 'activate':
-        statusTransitionMutation.mutate({ userId: user.id, action: 'activate' });
-        break;
-      case 'deactivate':
-        setStatusConfirmAction({ user, action: 'deactivate' });
-        break;
-      case 'suspend':
-        setStatusConfirmAction({ user, action: 'suspend' });
-        break;
-      case 'reactivate':
-        statusTransitionMutation.mutate({ userId: user.id, action: 'reactivate' });
-        break;
-      case 'toggle-status':
-        // Legacy: map to correct transition
-        if (user.status === 'active') {
-          statusTransitionMutation.mutate({ userId: user.id, action: 'deactivate' });
-        } else if (user.status === 'inactive' || user.status === 'suspended') {
-          statusTransitionMutation.mutate({ userId: user.id, action: 'reactivate' });
-        } else if (user.status === 'pending') {
-          statusTransitionMutation.mutate({ userId: user.id, action: 'activate' });
-        }
-        break;
-      case 'delete':
-        setDeleteConfirmUser(user);
-        break;
-      default:
-        break;
-    }
-  };
-
-  const handleExport = async () => {
-    setIsExporting(true);
+  const step = async (from: number, direction: 1 | -1) => {
     try {
-      await usersService.exportCsv();
-      toast.success('User list exported successfully');
-    } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to export users'));
-    } finally {
-      setIsExporting(false);
+      for (let position = from + direction; position >= 1 && position <= total; position += direction) {
+        const wantedPage = Math.ceil(position / PAGE_SIZE);
+        const people = await queryClient.fetchQuery({
+          ...usersQuery({ ...filters, page: wantedPage }),
+          staleTime: 60_000,
+        });
+        const person = people.data[(position - 1) % PAGE_SIZE];
+        if (person && mayChange(person)) {
+          setPage(wantedPage);
+          setOpen({ person, position });
+          return person;
+        }
+      }
+      toast.info('There is nobody else that you may change.');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'The next person could not be loaded.'));
     }
   };
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    await queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
-    setIsRefreshing(false);
-    toast.success('User list refreshed');
-  };
-
-  const handleDrawerSubmit = async (payload: {
-    name: string;
-    email: string;
-    role: UserRole;
-    setupMethod: 'send_email' | 'temp_password';
-    requirePasswordReset?: boolean;
-  }) => {
-    if (editingUser) {
-      await updateUserMutation.mutateAsync({
-        id: editingUser.id,
-        name: payload.name,
-        role: payload.role,
-      });
-    } else {
-      await createUserMutation.mutateAsync(payload);
-    }
-  };
+  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <AdminPageLayout>
-      <PageHeader
-        title="User Management"
-        subtitle="Create admin-managed accounts for the QA team."
-        onInviteClick={handleInviteClick}
-        onExportClick={handleExport}
-        onRefreshClick={handleRefresh}
-        isLoading={isLoading || isRefreshing}
-        isExporting={isExporting}
-      />
+    <section aria-label="People" className="rounded-xl border bg-card p-6">
+      <div className="flex flex-wrap gap-2 sm:justify-end">
+        <Button variant="outline" disabled={download.isPending} onClick={() => download.mutate()}>
+          Download list
+        </Button>
+        <Button variant="outline" onClick={() => setAddress({ access: '' })}>
+          Give access to a project
+        </Button>
+        <Button ref={addButton} onClick={() => setIsAdding(true)}>
+          Add a person
+        </Button>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Input
+          type="search"
+          className="w-full sm:w-64"
+          aria-label="Find a person"
+          placeholder="Name or email"
+          value={search}
+          onChange={(event) => filter(setSearch)(event.target.value)}
+        />
+        <PlainSelect
+          label="Role"
+          className="w-36"
+          value={role}
+          options={[
+            { value: ALL, label: 'All roles' },
+            ...USER_ROLES.map((value) => ({ value, label: ROLE_LABELS[value] })),
+          ]}
+          onChange={filter(setRole)}
+        />
+        <PlainSelect
+          label="Project"
+          className="w-44"
+          value={project}
+          options={[
+            { value: ALL, label: 'All projects' },
+            ...projects.map(({ projectKey: key, projectName: name }) => ({
+              value: key,
+              label: nameWithKey(name, key),
+            })),
+          ]}
+          onChange={filter(setProject)}
+        />
+        <PlainSelect
+          label="Access"
+          className="w-40"
+          value={access}
+          options={[
+            { value: ALL, label: 'Any access' },
+            { value: 'active', label: 'Active' },
+            { value: 'blocked', label: 'Blocked' },
+          ]}
+          onChange={filter(setAccess)}
+        />
+      </div>
 
-      <StatsOverview
-        totalUsers={data?.total ?? 0}
-        activeUsers={activeCount}
-        inactiveUsers={inactiveCount}
-        pendingUsers={pendingCount}
-        suspendedUsers={suspendedCount}
-        selectedStatus={selectedStatus}
-        onStatusFilter={(status) => {
-          setSelectedStatus(status);
-          setCurrentPage(1);
-        }}
-      />
+      {isPending && (
+        <p role="status" className="mt-6 text-sm text-muted-foreground">
+          Loading…
+        </p>
+      )}
+      {isError && (
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            The people could not be loaded.
+          </p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {data && (
+        <p role="status" className="mt-6 text-sm text-muted-foreground">
+          {data.total === 0
+            ? 'Nobody matches.'
+            : `${data.total} ${data.total === 1 ? 'person' : 'people'}`}
+        </p>
+      )}
+      <ul aria-label="People" className="mt-2 divide-y empty:hidden">
+        {data?.data.map((person, index) => (
+          <li key={person.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-x-3 break-words">
+                <span className="font-medium">{person.name}</span>
+                {person.status !== 'active' && (
+                  <span className="flex items-center gap-1 text-sm text-red-700 dark:text-red-400">
+                    <Ban className="h-4 w-4" aria-hidden />
+                    Blocked
+                  </span>
+                )}
+              </p>
+              <p className="break-all text-sm text-muted-foreground">{person.email}</p>
+              <p className="text-sm text-muted-foreground">{describePerson(person)}</p>
+            </div>
+            {mayChange(person) && (
+              <Button
+                variant="outline"
+                aria-label={`Edit ${person.name}`}
+                onClick={() =>
+                  setOpen({ person, position: (page - 1) * PAGE_SIZE + index + 1 })
+                }
+              >
+                Edit
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {lastPage > 1 && (
+        <nav aria-label="Pages" className="mt-4 flex items-center justify-end gap-3 text-sm">
+          <span>{`Page ${page} of ${lastPage}`}</span>
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= lastPage}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
 
-      <UsersToolbar
-        searchQuery={searchQuery}
-        onSearchChange={(q) => { setSearchQuery(q); setCurrentPage(1); }}
-        selectedRole={selectedRole}
-        onRoleChange={(r) => { setSelectedRole(r); setCurrentPage(1); }}
-        selectedStatus={selectedStatus}
-        onStatusChange={(s) => { setSelectedStatus(s); setCurrentPage(1); }}
-      />
-
-      <UsersDataSection
-        users={filteredUsers}
-        isLoading={isLoading}
-        onRowClick={handleRowClick}
-        onActionClick={handleActionClick}
-        emptyState={<EmptyState onInviteClick={handleInviteClick} />}
-        loadingState={<LoadingState />}
-        errorState={
-          error ? (
-            <ErrorState
-              onRetry={() =>
-                queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
-              }
-            />
-          ) : undefined
-        }
-        currentPage={currentPage}
-        pageSize={pageSize}
-        totalCount={data?.total ?? 0}
-        totalPages={data?.pages ?? 1}
-        onPageChange={setCurrentPage}
-        onPageSizeChange={setPageSize}
-        manualPagination={true}
-      />
-
-      {/* Drawers and Panels */}
-      <UserDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => {
-          setIsDrawerOpen(false);
-          setEditingUser(null);
-        }}
-        editingUser={editingUser}
-        onSubmit={handleDrawerSubmit}
-        isSubmitting={createUserMutation.isPending || updateUserMutation.isPending}
-        error={
-          createUserMutation.isError
-            ? getErrorMessage(createUserMutation.error, 'Failed to create user')
-            : updateUserMutation.isError
-              ? getErrorMessage(updateUserMutation.error, 'Failed to update user')
-              : undefined
-        }
-      />
-
-      <UserDetailsPanel
-        user={selectedUser}
-        isOpen={isDetailsOpen}
-        onClose={() => {
-          setIsDetailsOpen(false);
-          setSelectedUser(null);
-        }}
-        onEdit={(user) => {
-          setEditingUser(user);
-          setIsDetailsOpen(false);
-          setIsDrawerOpen(true);
-        }}
-        onResetPassword={(user) => handleActionClick(user, 'reset-password')}
-        onResendInvite={(user) => handleActionClick(user, 'resend-invite')}
-        onToggleStatus={(user, action) => handleActionClick(user, action || 'toggle-status')}
-        onDelete={(user) => {
-          setDeleteConfirmUser(user);
-        }}
-        onNavigate={handleNavigate}
-        hasPrev={hasPrev}
-        hasNext={hasNext}
-      />
-
-      {/* Delete confirmation */}
-      <ConfirmDialog
-        open={!!deleteConfirmUser}
-        onOpenChange={(open) => { if (!open) setDeleteConfirmUser(null); }}
-        title="Delete User?"
-        description={`Are you sure you want to permanently delete ${deleteConfirmUser?.name ?? 'this user'}? This action cannot be undone.`}
-        confirmLabel="Delete User"
-        variant="destructive"
-        onConfirm={() => {
-          if (deleteConfirmUser?.id) {
-            deleteUserMutation.mutate(deleteConfirmUser.id);
-          }
-        }}
-        loading={deleteUserMutation.isPending}
-      />
-
-      {/* Deactivate / Suspend confirmation */}
-      <ConfirmDialog
-        open={!!statusConfirmAction}
-        onOpenChange={(open) => { if (!open) setStatusConfirmAction(null); }}
-        title={statusConfirmAction?.action === 'suspend' ? 'Suspend User?' : 'Deactivate User?'}
-        description={
-          statusConfirmAction?.action === 'suspend'
-            ? `Are you sure you want to suspend ${statusConfirmAction?.user.name ?? 'this user'}? They will be unable to access the system.`
-            : `Are you sure you want to deactivate ${statusConfirmAction?.user.name ?? 'this user'}? They will be unable to log in.`
-        }
-        confirmLabel={statusConfirmAction?.action === 'suspend' ? 'Suspend' : 'Deactivate'}
-        variant="destructive"
-        onConfirm={() => {
-          if (statusConfirmAction) {
-            statusTransitionMutation.mutate({
-              userId: statusConfirmAction.user.id,
-              action: statusConfirmAction.action,
-            });
-            setStatusConfirmAction(null);
-          }
-        }}
-        loading={statusTransitionMutation.isPending}
-      />
-
-      {/* Temporary password reveal modal */}
-      <TempPasswordModal
-        isOpen={tempPasswordModal.isOpen}
-        userName={tempPasswordModal.userName}
-        userEmail={tempPasswordModal.userEmail}
-        tempPassword={tempPasswordModal.tempPassword}
-        variant={tempPasswordModal.variant}
-        onClose={() => setTempPasswordModal({ isOpen: false, userName: '', userEmail: '', tempPassword: '', variant: 'created' })}
-      />
-    </AdminPageLayout>
+      {open && (
+        <PersonSheet
+          person={open.person}
+          steps={{
+            position: open.position,
+            total,
+            onStep: (direction) => step(open.position, direction),
+          }}
+          isOwnAccount={open.person.id === user?.id}
+          isAdmin={isAdmin}
+          fallbackFocus={addButton}
+          onPassword={setPassword}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {isAdding && (
+        <PersonSheet
+          isAdmin={isAdmin}
+          fallbackFocus={addButton}
+          onPassword={setPassword}
+          onClose={() => setIsAdding(false)}
+        />
+      )}
+      {accessTo !== null && (
+        <AccessSheet
+          initialProject={accessTo}
+          fallbackFocus={addButton}
+          onClose={() => setAddress({}, { replace: true })}
+        />
+      )}
+      {password && (
+        <PasswordDialog {...password} fallbackFocus={addButton} onClose={() => setPassword(null)} />
+      )}
+    </section>
   );
 }
