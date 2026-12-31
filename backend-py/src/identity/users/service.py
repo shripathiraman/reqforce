@@ -185,6 +185,8 @@ async def update_user(
         user.role = role
     if status is not None:
         user.status = status
+        if status != UserStatus.ACTIVE:
+            await end_all_sessions(db, user_id)
     await db.commit()
     await db.refresh(user)
     return _to_user_response(user)

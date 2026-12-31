@@ -180,3 +180,18 @@ async def test_signing_in_clears_away_sessions_that_ended(
     await migrated_client.post(f"{AUTH}/login", json=ACCOUNT)
 
     assert execute("SELECT count(*) FROM user_sessions") == [(1,)]
+
+
+async def test_a_blocked_person_must_sign_in_again_when_the_account_is_active_again(
+    migrated_client: AsyncClient, ada: Headers, sign_in: SignIn
+) -> None:
+    admin = await sign_in("Grace", "admin")
+    ada_id = (await migrated_client.get(f"{AUTH}/me", headers=ada)).json()["id"]
+
+    for status in ("suspended", "active"):
+        response = await migrated_client.patch(
+            f"/api/v1/users/{ada_id}", headers=admin, json={"status": status}
+        )
+        assert response.status_code == 200, response.text
+
+    assert not await is_signed_in(migrated_client, ada)
