@@ -357,6 +357,85 @@ describe('Quality Rules', () => {
     }
   });
 
+  const refunds = { id: 'r-2', name: 'Refunds', checks: [has3], version: 7, updatedAt: '' };
+  const twoSets = { ...page, ruleSets: [...page.ruleSets, refunds] };
+
+  it('steps from one rule set to the next without closing the editor', async () => {
+    answer('put', '/rule-sets/r-2', 200);
+    const { user } = open('qa_lead', twoSets);
+    await user.click(await screen.findByRole('button', { name: 'Edit Payments' }));
+    const editor = await panel();
+    expect(editor.getByRole('status', { name: 'Position' })).toHaveTextContent('1 of 2');
+
+    await user.click(editor.getByRole('button', { name: 'Next rule set' }));
+
+    expect(screen.getByRole('dialog', { name: 'Refunds' })).toBeInTheDocument();
+    expect(editor.getByLabelText('Name')).toHaveValue('Refunds');
+    expect(editor.queryByText('Refund first')).not.toBeInTheDocument();
+    expect(editor.getByRole('checkbox', { name: /Cards/ })).not.toBeChecked();
+    expect(editor.getByRole('status', { name: 'Position' })).toHaveTextContent('2 of 2');
+    await user.click(editor.getByRole('checkbox', { name: /Demo/ }));
+    await user.click(editor.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].body).toEqual({
+      name: 'Refunds',
+      version: 7,
+      projectIds: ['p-1'],
+      checks: [has3],
+    });
+  });
+
+  it('asks before the arrows throw changes away', async () => {
+    const { user } = open('qa_lead', twoSets);
+    await user.click(await screen.findByRole('button', { name: 'Edit Payments' }));
+    const editor = await panel();
+    await user.type(editor.getByLabelText('Name'), ' 2');
+
+    await user.click(editor.getByRole('button', { name: 'Next rule set' }));
+    await user.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(editor.getByLabelText('Name')).toHaveValue('Payments 2');
+
+    await user.click(editor.getByRole('button', { name: 'Next rule set' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    expect(await screen.findByRole('dialog', { name: 'Refunds' })).toBeInTheDocument();
+    expect((await panel()).getByLabelText('Name')).toHaveValue('Refunds');
+  });
+
+  it('closes an open check when the arrows move on', async () => {
+    const { user } = open('qa_lead', twoSets);
+    await user.click(await screen.findByRole('button', { name: 'Edit Payments' }));
+    const editor = await panel();
+    await user.click(editor.getByRole('button', { name: 'Add a check' }));
+
+    await user.click(editor.getByRole('button', { name: 'Next rule set' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+
+    const next = within(await screen.findByRole('dialog', { name: 'Refunds' }));
+    expect(next.queryByLabelText('Name of the check')).not.toBeInTheDocument();
+  });
+
+  it('lets a BA step through the rule sets too', async () => {
+    const { user } = open('qa_tester', twoSets);
+    await user.click(await screen.findByRole('button', { name: 'View Payments' }));
+    const viewer = await panel();
+
+    await user.click(viewer.getByRole('button', { name: 'Next rule set' }));
+
+    expect(screen.getByRole('dialog', { name: 'Refunds' })).toBeInTheDocument();
+    expect(viewer.getByText('Has at least 3 acceptance criteria')).toBeInTheDocument();
+  });
+
+  it('has no arrows for a new rule set or for the company standard', async () => {
+    const { user } = open('qa_lead', twoSets);
+    for (const name of ['New rule set', 'Duplicate Payments', 'Edit company standard']) {
+      await user.click(await screen.findByRole('button', { name }));
+      const editor = await panel();
+      expect(editor.queryByRole('button', { name: /Next/ })).not.toBeInTheDocument();
+      await user.click(editor.getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+  });
+
   it('says that the rules could not be loaded', async () => {
     const view = open();
     server.use(http.get(URL, () => HttpResponse.json({}, { status: 500 })));
@@ -390,6 +469,8 @@ describe('Quality Rules', () => {
     expect(await findWcagViolations(container)).toEqual([]);
 
     await user.click(screen.getByRole('button', { name: 'Edit Payments' }));
+    // The arrows come first, but reading starts at the name of the rule set
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus());
     await user.click((await panel()).getByRole('button', { name: 'Add a check' }));
     expect(await findWcagViolations(screen.getByRole('dialog'))).toEqual([]);
   });

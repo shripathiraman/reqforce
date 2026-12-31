@@ -25,6 +25,10 @@ The checks that a ticket must pass before test cases are written, set once and u
 | Admin, Lead BA | Everything on the page. |
 | BA / QA, Viewer | Look at the rules, and at the projects that they are a member of |
 
+## Editor
+
+An open rule set has previous and next arrows that step through the list of rule sets, and ask before they discard changes. A new rule set and the company standard have none.
+
 ## Score
 
 The checks give `round(9 × checks met / checks)`, which the AI may then correct. Points are no longer used. One pair of limits for the whole company then decides the next step. Shripathi chose this on 2026-12-31.
