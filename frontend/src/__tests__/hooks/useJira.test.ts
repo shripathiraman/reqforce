@@ -4,7 +4,6 @@ import {
   useJiraTickets,
   useJiraTicket,
   useJiraProjects,
-  useJiraProject,
 } from '@/hooks/useJira';
 import { createWrapper } from '../utils/testQueryWrapper';
 
@@ -46,13 +45,5 @@ describe('useJira hooks', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(Array.isArray(result.current.data)).toBe(true);
-  });
-
-  it('useJiraProject fetches a single project', async () => {
-    const { result } = renderHook(() => useJiraProject('P-1'), { wrapper: createWrapper() });
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    expect(result.current.data).toBeDefined();
   });
 });

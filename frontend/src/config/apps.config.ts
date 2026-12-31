@@ -132,16 +132,16 @@ export const APPS: AppDefinition[] = [
     label: 'Admin Console',
     description: 'Users, Connectors, LLM and system configuration',
     icon: Settings2,
-    // App.tsx lets only admins open these pages
-    allowedRoles: ['admin'],
+    // App.tsx lets only admins open the other pages
+    allowedRoles: ['admin', 'qa_lead'],
     matchPaths: ['/admin'],
     navItems: [
       { path: '/admin/jira', label: 'Connector Settings', icon: Link2 },
-      { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain },
-      { path: '/admin/users', label: 'User Management', icon: Users },
-      { path: '/admin/budget', label: 'Budget', icon: Wallet },
-      { path: '/admin/flags', label: 'Feature Flags', icon: Flag },
-      { path: '/admin/branding', label: 'Branding', icon: Paintbrush },
+      { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain, allowedRoles: ['admin'] },
+      { path: '/admin/users', label: 'User Management', icon: Users, allowedRoles: ['admin'] },
+      { path: '/admin/budget', label: 'Budget', icon: Wallet, allowedRoles: ['admin'] },
+      { path: '/admin/flags', label: 'Feature Flags', icon: Flag, allowedRoles: ['admin'] },
+      { path: '/admin/branding', label: 'Branding', icon: Paintbrush, allowedRoles: ['admin'] },
     ],
   },
   {

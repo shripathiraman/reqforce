@@ -7,7 +7,7 @@ The first page after signing in, registering or changing a password (`/apps`) li
 - One card for each module that the person's role may open: icon, name, description and the number of pages the role may open. The whole card is a link to the first of those pages.
 - One column on phones, three from 768 px, four from 1200 px, five from 1600 px.
 - "Pick up where you left off" lists the last three module pages, newest first. They are kept in this browser for each person, so they do not follow the person to another computer. A page that the role may no longer open is left out.
-- The Admin Console card is for admins only, like the routes behind it.
+- The Admin Console card is for admins, and for QA leads, who get only [Connector Settings](connector-settings.md). The routes behind it follow the same rule.
 
 ## Profile icon
 

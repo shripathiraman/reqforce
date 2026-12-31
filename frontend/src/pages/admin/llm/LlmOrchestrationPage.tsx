@@ -27,6 +27,7 @@ import { CredentialStatusBanner } from './CredentialStatusBanner';
 import { WorkflowConfigTable } from './WorkflowConfigTable';
 import { MODEL_MAP, PROVIDERS, WORKFLOW_DEFAULTS, WORKFLOW_KEYS, getModels, type WorkflowKey } from './workflows';
 import { GuardrailSidebar } from './GuardrailSidebar';
+import { PromptPreviewTab } from './PromptPreviewTab';
 import { ScoringInstructionsTab } from './ScoringInstructionsTab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -556,6 +557,10 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
             <ScrollText className="mr-2 h-4 w-4" aria-hidden />
             Scoring Instructions
           </TabsTrigger>
+          <TabsTrigger value="preview" className="px-6">
+            <Eye className="mr-2 h-4 w-4" aria-hidden />
+            Prompt Preview
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="global" className="space-y-6 mt-0 animate-in fade-in slide-in-from-left-2 duration-300 focus-visible:outline-none">
@@ -587,6 +592,10 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
 
         <TabsContent value="instructions" className="mt-0">
           <ScoringInstructionsTab />
+        </TabsContent>
+
+        <TabsContent value="preview" className="mt-0">
+          <PromptPreviewTab />
         </TabsContent>
       </Tabs>
 

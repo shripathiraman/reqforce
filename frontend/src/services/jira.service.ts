@@ -6,22 +6,19 @@
 import { apiClient } from './api.client';
 import { endpoints } from '@/config/api.config';
 import type {
-  JiraTicket,
+  AvailableProject,
+  CreateProjectPayload,
+  JiraConnection,
   JiraProject,
-  TicketFilters,
-  TicketDetail,
-  AddProjectPayload,
-  JiraWebhookRegistration,
-  RegisterWebhookPayload,
-  UpdateWebhookPayload,
+  JiraTicket,
   JiraTicketStats,
-  JiraProjectConfig,
-  SaveProjectConfigPayload,
-  JiraProjectMeta,
-  UpdateProjectPayload,
-  ProjectMember,
   JiraWorkspaceConfig,
-  JiraPolling,
+  ProjectChoices,
+  ProjectPerson,
+  PromptPreview,
+  TicketDetail,
+  TicketFilters,
+  UpdateProjectPayload,
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
 
@@ -34,14 +31,13 @@ export interface ResyncResult {
 const SYNC_TIMEOUT_MS = 5 * 60 * 1000;
 
 export const jiraService = {
-  getPolling: async (): Promise<JiraPolling> => {
-    const response = await apiClient.get<JiraPolling>(endpoints.jira.polling);
+  getConnection: async (): Promise<JiraConnection> => {
+    const response = await apiClient.get<JiraConnection>(endpoints.jira.connection);
     return response.data;
   },
 
-  updatePolling: async (intervalMinutes: number): Promise<JiraPolling> => {
-    const response = await apiClient.put<JiraPolling>(endpoints.jira.polling, { intervalMinutes });
-    return response.data;
+  updatePolling: async (intervalMinutes: number): Promise<void> => {
+    await apiClient.put(endpoints.jira.polling, { intervalMinutes });
   },
 
   /**
@@ -75,26 +71,33 @@ export const jiraService = {
     return response.data;
   },
 
-  /**
-   * Get project by ID
-   */
-  getProjectDetail: async (id: string): Promise<JiraProject> => {
-    const response = await apiClient.get<JiraProject>(endpoints.jira.projectDetail(id));
+  getAvailableProjects: async (): Promise<AvailableProject[]> => {
+    const response = await apiClient.get<AvailableProject[]>(endpoints.jira.availableProjects);
     return response.data;
   },
 
-  addProject: async (payload: AddProjectPayload): Promise<JiraProject> => {
+  getProjectChoices: async (key: string): Promise<ProjectChoices> => {
+    const response = await apiClient.get<ProjectChoices>(endpoints.jira.projectChoices(key));
+    return response.data;
+  },
+
+  getPeople: async (): Promise<ProjectPerson[]> => {
+    const response = await apiClient.get<ProjectPerson[]>(endpoints.jira.people);
+    return response.data;
+  },
+
+  addProject: async (payload: CreateProjectPayload): Promise<JiraProject> => {
     const response = await apiClient.post<JiraProject>(endpoints.jira.projects, payload);
     return response.data;
   },
 
-  updateProject: async (id: string, payload: UpdateProjectPayload): Promise<JiraProject> => {
-    const response = await apiClient.put<JiraProject>(endpoints.jira.projectDetail(id), payload);
+  updateProject: async (key: string, payload: UpdateProjectPayload): Promise<JiraProject> => {
+    const response = await apiClient.patch<JiraProject>(endpoints.jira.projectDetail(key), payload);
     return response.data;
   },
 
-  removeProject: async (id: string): Promise<void> => {
-    await apiClient.delete(endpoints.jira.projectDetail(id));
+  removeProject: async (key: string): Promise<void> => {
+    await apiClient.delete(endpoints.jira.projectDetail(key));
   },
 
   /**
@@ -140,47 +143,6 @@ export const jiraService = {
     await apiClient.post(endpoints.jira.webhook, payload);
   },
 
-  // ─── Webhooks ────────────────────────────────────────────
-
-  getWebhooks: async (): Promise<JiraWebhookRegistration[]> => {
-    const response = await apiClient.get<JiraWebhookRegistration[]>(endpoints.jira.webhooks);
-    return response.data;
-  },
-
-  registerWebhook: async (payload: RegisterWebhookPayload): Promise<JiraWebhookRegistration> => {
-    const response = await apiClient.post<JiraWebhookRegistration>(endpoints.jira.webhooks, payload);
-    return response.data;
-  },
-
-  updateWebhook: async (id: string, payload: UpdateWebhookPayload): Promise<JiraWebhookRegistration> => {
-    const response = await apiClient.patch<JiraWebhookRegistration>(endpoints.jira.webhookDetail(id), payload);
-    return response.data;
-  },
-
-  deleteWebhook: async (id: string): Promise<void> => {
-    await apiClient.delete(endpoints.jira.webhookDetail(id));
-  },
-
-  getProjectMeta: async (key: string): Promise<JiraProjectMeta> => {
-    const response = await apiClient.get<JiraProjectMeta>(endpoints.jira.projectMeta(key));
-    return response.data;
-  },
-
-  getProjectConfig: async (key: string): Promise<JiraProjectConfig> => {
-    const response = await apiClient.get<JiraProjectConfig>(endpoints.jira.projectConfig(key));
-    return response.data;
-  },
-
-  saveProjectConfig: async (key: string, payload: SaveProjectConfigPayload): Promise<JiraProjectConfig> => {
-    const response = await apiClient.put<JiraProjectConfig>(endpoints.jira.projectConfig(key), payload);
-    return response.data;
-  },
-
-  syncProject: async (key: string): Promise<{ synced: number; errors: { projectKey: string; error: string }[] }> => {
-    const response = await apiClient.post<{ synced: number; errors: { projectKey: string; error: string }[] }>(endpoints.jira.projectSync(key), {}, { timeout: SYNC_TIMEOUT_MS });
-    return response.data;
-  },
-
   updateTicketDescription: async (id: string, description: string): Promise<void> => {
     await apiClient.patch(endpoints.jira.ticketUpdate(id), { description });
   },
@@ -200,36 +162,9 @@ export const jiraService = {
     return response.data;
   },
 
-  getProjectMembers: async (key: string): Promise<ProjectMember[]> => {
-    const response = await apiClient.get<ProjectMember[]>(endpoints.jira.projectMembers(key));
-    return response.data;
-  },
-
-  addProjectMember: async (key: string, userId: string): Promise<void> => {
-    await apiClient.post(endpoints.jira.projectMembers(key), { userId });
-  },
-
-  removeProjectMember: async (key: string, userId: string): Promise<void> => {
-    await apiClient.delete(endpoints.jira.projectMember(key, userId));
-  },
-
-  getPromptPreview: async (
-    key: string,
-    fieldsToExtract: Array<{ id: string; role: string }>,
-  ): Promise<{
-    xml: string;
-    systemPrompt: string;
-    sampleTicketKey: string | null;
-    fieldBreakdown: { primary: string[]; context: string[]; excluded: string[] };
-    emptyFields: string[];
-  }> => {
-    const response = await apiClient.post<{
-      xml: string;
-      systemPrompt: string;
-      sampleTicketKey: string | null;
-      fieldBreakdown: { primary: string[]; context: string[]; excluded: string[] };
-      emptyFields: string[];
-    }>(endpoints.jira.projectPromptPreview(key), { fieldsToExtract });
+  /** With the saved settings of the project */
+  getPromptPreview: async (key: string): Promise<PromptPreview> => {
+    const response = await apiClient.post<PromptPreview>(endpoints.jira.projectPromptPreview(key), {});
     return response.data;
   },
 

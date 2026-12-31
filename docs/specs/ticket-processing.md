@@ -6,7 +6,7 @@ Read a downloaded ticket with AI, score it, and decide what happens to it. Stage
 
 | Trigger | Tickets |
 |---|---|
-| Sync All, sync of one project, polling | Every waiting ticket of a project that has automatic processing on (`syncMode: auto`) |
+| Sync All, sync of one project, polling | Every waiting ticket of a project that has automatic processing on (`syncMode: auto`), see [Connector Settings](connector-settings.md) |
 | "Process" on the Requirements page | The chosen tickets, in any status except `generating`. Earlier results are cleared. |
 | Reprocess | One ticket that is `generated` or `needs_fix` |
 

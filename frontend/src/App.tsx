@@ -88,11 +88,17 @@ export default function App() {
                   <Route path="/monitoring" element={<MonitoringPage />} />
                 </Route>
 
+                {/* QA leads set up the projects. Only admins see the Jira account. */}
+                <Route element={<ProtectedRoute allowedRoles={['admin', 'qa_lead']} />}>
+                  <Route element={<AdminLayout />}>
+                    <Route path="/admin/jira" element={<JiraPage />} />
+                  </Route>
+                </Route>
+
                 {/* Admin Console — with AdminLayout sub-nav */}
                 <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
                   <Route element={<AdminLayout />}>
                     <Route path="/admin/users" element={<UsersPage />} />
-                    <Route path="/admin/jira" element={<JiraPage />} />
                     <Route path="/admin/llm" element={<LLMPage />} />
                     <Route path="/admin/budget" element={<BudgetPage />} />
                     <Route path="/admin/flags" element={<FlagsPage />} />
