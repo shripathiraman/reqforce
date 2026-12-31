@@ -112,3 +112,8 @@ export function withCriteriaField(
 export const fieldName = (id: string, fields: JiraField[]) =>
   fields.find((field) => field.id === id)?.name ??
   (id.startsWith('customfield_') ? id : id.charAt(0).toUpperCase() + id.slice(1));
+
+export function whoCanSee({ length }: unknown[]) {
+  if (!length) return 'Only admins and lead BAs can see this project.';
+  return `${length} ${length === 1 ? 'person' : 'people'} can see this project, besides admins and lead BAs.`;
+}

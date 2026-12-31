@@ -94,12 +94,12 @@ describe('AppLauncherPage', () => {
     expect(modules().getByRole('link', { name: /^AI Assistant/ })).toHaveTextContent('1 page');
   });
 
-  it('takes a QA lead to Connector Settings, and does not offer a tester the admin module', () => {
+  it('takes a lead BA to Connector Settings, and does not offer a BA / QA the admin module', () => {
     const { unmount } = renderPage('qa_lead');
 
     const admin = modules().getByRole('link', { name: /^Admin Console/ });
     expect(admin).toHaveAttribute('href', '/admin/jira');
-    expect(admin).toHaveTextContent('1 page');
+    expect(admin).toHaveTextContent('2 pages');
     unmount();
     renderPage('qa_tester');
     expect(modules().queryByRole('link', { name: /^Admin Console/ })).not.toBeInTheDocument();
@@ -151,15 +151,21 @@ describe('Pick up where you left off', () => {
   });
 });
 
-describe('Connector Settings for a QA lead', () => {
-  it('is the only page of the Admin Console', () => {
+describe('The Admin Console for a lead BA', () => {
+  it('has the users and the connectors', () => {
     const admin = APPS.find((app) => app.id === 'admin')!;
 
-    expect(getVisibleNavItems(admin, 'qa_lead').map(({ path }) => path)).toEqual(['/admin/jira']);
+    expect(getVisibleNavItems(admin, 'qa_lead').map(({ path }) => path)).toEqual([
+      '/admin/jira',
+      '/admin/users',
+    ]);
     expect(getAppEntryPath(admin, 'qa_lead')).toBe('/admin/jira');
     const paths = (role: UserRole) =>
       getVisibleSections(role).flatMap(({ items }) => items.map(({ path }) => path));
-    expect(paths('qa_lead').filter((path) => path.startsWith('/admin'))).toEqual(['/admin/jira']);
+    expect(paths('qa_lead').filter((path) => path.startsWith('/admin'))).toEqual([
+      '/admin/users',
+      '/admin/jira',
+    ]);
     expect(paths('qa_tester').filter((path) => path.startsWith('/admin'))).toEqual([]);
     expect(paths('admin')).toContain('/admin/users');
   });

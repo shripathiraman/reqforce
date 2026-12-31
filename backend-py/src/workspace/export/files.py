@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import json
-import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime
@@ -16,6 +15,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
+from src.spreadsheet import harmless
 from src.workspace.export.models import ExportFormat
 from src.workspace.export.schemas import ExportConfig
 from src.workspace.test_cases.models import TestCase, TestCasePriority, TestCaseStatus, TestStep
@@ -41,7 +41,6 @@ ZEPHYR_PRIORITY = {
     TestCasePriority.MEDIUM: "Normal",
     TestCasePriority.LOW: "Low",
 }
-NUMBER = re.compile(r"[+-]?[0-9][0-9.,]*")
 
 type Steps = Mapping[UUID, Sequence[TestStep]]
 type Cell = str | int
@@ -85,16 +84,9 @@ def _step(step: TestStep | None) -> list[Cell]:
     ]
 
 
-def _harmless(value: Cell) -> Cell:
-    """A spreadsheet runs a CSV text that starts like a formula. The text can come from Jira."""
-    if isinstance(value, str) and value[:1] in tuple("=+-@\t\r") and not NUMBER.fullmatch(value):
-        return f"'{value}"
-    return value
-
-
 def _write_csv(path: Path, rows: Iterable[list[Cell]]) -> None:
     with path.open("w", newline="", encoding="utf-8") as file:
-        csv.writer(file).writerows([_harmless(value) for value in row] for row in rows)
+        csv.writer(file).writerows([harmless(value) for value in row] for row in rows)
 
 
 def _write_excel(path: Path, rows: Iterable[list[Cell]], test_cases: Sequence[TestCase]) -> None:

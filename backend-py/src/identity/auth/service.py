@@ -44,6 +44,7 @@ async def _start_session(db: AsyncSession, user: User) -> TokenSessionResponse:
     """Sign `user` in, and commit."""
     await delete_expired_sessions(db, user.id)
     session = start_session(db, user.id)
+    user.last_signed_in_at = session.started_at
     await db.commit()
 
     left = limits(session)

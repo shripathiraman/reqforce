@@ -9,7 +9,7 @@ A quick score that shows how well a test case fits its ticket. Stage 7 of the Ne
 - "Lite" uses the first two, "Full" all five.
 - The requirement is the summary and the description of the ticket, with the acceptance criteria that the parser found, or else those from Jira.
 - New test cases are evaluated in full when their generation ends. If that fails, the test cases stay, without a score.
-- Admins, QA leads and testers can evaluate again on a test case, or for a selection in the list. The scores are saved when the answer comes, there is no queue.
+- Admins, lead BAs and BA / QAs can evaluate again on a test case, or for a selection in the list. The scores are saved when the answer comes, there is no queue.
 - **The score decides nothing.** Each test case waits for a person.
 
 ## Differences from NestJS

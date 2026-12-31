@@ -6,7 +6,7 @@ A person decides on a ticket that the score alone cannot settle. Stage 5 of the 
 
 When [ticket processing](ticket-processing.md) moves a ticket to `review_required`, it creates a review:
 
-- **Reviewer:** the active QA lead of the tenant with the fewest open reviews. Without a QA lead, the admin who started the job, or else another admin.
+- **Reviewer:** the active lead BA of the tenant with the fewest open reviews. Without a lead BA, the admin who started the job, or else another admin.
 - **Deadline:** 24 hours (`hitl_review_expiry_hours`).
 - **Snapshot:** the requirement as it was scored, the score, the reason why a person is needed, and the suggested improvements.
 - The reviewer is notified, and so is the person who started the job. After scoring by a click only the reviewer is, because the person who clicked sees the result at once.
@@ -15,7 +15,7 @@ A ticket has at most one open review. If the ticket is scored again and still ne
 
 ## The decision
 
-A QA lead or an admin decides, on the ticket (`POST /jira/tickets/{id}/review`) or in the Review Queue (`POST /hitl/tasks/{id}/decide`). Both do the same. It need not be the reviewer.
+A lead BA or an admin decides, on the ticket (`POST /jira/tickets/{id}/review`) or in the Review Queue (`POST /hitl/tasks/{id}/decide`). Both do the same. It need not be the reviewer.
 
 | Decision | Ticket | Then |
 |---|---|---|

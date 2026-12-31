@@ -12,7 +12,9 @@ export function useReturnFocus(fallback?: RefObject<HTMLElement | null>) {
       opener.current = document.activeElement;
     },
     onCloseAutoFocus: () => {
-      const target = opener.current?.isConnected ? opener.current : fallback?.current;
+      // The body has the focus when what opened the dialog went away at the same moment
+      const isGone = !opener.current?.isConnected || opener.current === document.body;
+      const target = isGone ? fallback?.current : opener.current;
       if (target instanceof HTMLElement) target.focus();
     },
   };

@@ -41,6 +41,43 @@ export interface User {
   updatedAt?: string;
 }
 
+/** An account on User Management */
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  status: UserStatus;
+  lastSignedInAt: string | null;
+  /** The keys of the projects that a BA / QA or viewer may see. Others see every project. */
+  projects: string[];
+}
+
+export interface People {
+  data: Person[];
+  total: number;
+}
+
+/** What is left out does not filter. */
+export interface PeopleFilters {
+  page: number;
+  pageSize: number;
+  search?: string;
+  role?: UserRole;
+  /** The key of a project */
+  project?: string;
+  active?: boolean;
+}
+
+export interface NewPerson {
+  name: string;
+  email: string;
+  role: UserRole;
+  projects?: string[];
+}
+
+export type PersonChanges = Partial<Pick<Person, 'name' | 'role' | 'status' | 'projects'>>;
+
 /** How long the session lasts if nothing happens, and at most */
 export interface SessionLimits {
   idleSecondsLeft: number;

@@ -107,7 +107,7 @@ class ProjectChoices(CamelModel):
 
 
 class PersonResponse(CamelModel):
-    """A tester or viewer. Admins and QA leads see every project."""
+    """A tester or viewer. Admins and lead BAs see every project."""
 
     id: UUID
     name: str
@@ -224,7 +224,7 @@ class PollingResponse(BaseModel):
 
 
 class ConnectionResponse(PollingResponse):
-    """What a QA lead may know about the connection. The account is for admins only."""
+    """What a lead BA may know about the connection. The account is for admins only."""
 
     address: str
     isConfigured: bool

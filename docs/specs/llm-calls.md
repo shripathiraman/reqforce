@@ -19,7 +19,7 @@ One service, `backend-py/src/platform/llm/`, makes every LLM call. Parsing, scor
 
 | Check | Result |
 |---|---|
-| The user's cost today plus this call is above the daily limit: admin €5, QA lead €2, QA tester €1, viewer €0 | Blocked |
+| The user's cost today plus this call is above the daily limit: admin €5, Lead BA €2, BA / QA €1, viewer €0 | Blocked |
 | This month's cost plus this call is above the monthly budget, `exhaustionBehavior` is `hard_stop` | Blocked |
 | The same, `exhaustionBehavior` is `fallback_to_groq` (default) | Only Groq is used. Blocked if no Groq key is set. |
 

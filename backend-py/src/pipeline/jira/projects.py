@@ -11,7 +11,8 @@ from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import ConflictError, NotFoundError
-from src.identity.users.models import User, UserRole, UserStatus
+from src.identity.users.dependencies import MEMBER_ROLES
+from src.identity.users.models import User, UserStatus
 from src.pipeline.jira.client import (
     check_project_is_visible,
     list_fields,
@@ -37,7 +38,6 @@ STANDARD_FIELDS = [
     JiraField(id=field_id, name=field_id.capitalize(), custom=False)
     for field_id in ("summary", "description", "comments", "priority", "labels")
 ]
-RESTRICTED_ROLES = (UserRole.QA_TESTER, UserRole.VIEWER)
 
 
 async def get_connection(db: AsyncSession) -> ConnectionResponse:
@@ -112,7 +112,7 @@ async def list_people(db: AsyncSession) -> list[PersonResponse]:
         memberships[member.user_id].append(member.project_key)
     people = await db.scalars(
         select(User)
-        .where(User.role.in_(RESTRICTED_ROLES), User.status != UserStatus.DELETED)
+        .where(User.role.in_(MEMBER_ROLES), User.status != UserStatus.DELETED)
         .order_by(User.name, User.email)
     )
     return [
@@ -132,7 +132,7 @@ async def _set_members(
 ) -> None:
     people = await list_people(db)
     if unknown := set(user_ids) - {person.id for person in people}:
-        raise NotFoundError(f"There is no tester or viewer with the ID {min(unknown)}")
+        raise NotFoundError(f"There is no BA / QA or viewer with the ID {min(unknown)}")
     before = {person.id for person in people if project_key in person.projects}
     for member in await db.scalars(
         select(ProjectMember).where(

@@ -19,7 +19,7 @@ UNRESTRICTED_ROLES = {"admin", "qa_lead"}
 
 
 def project_filter(user: User) -> ColumnElement[bool]:
-    """Condition on `JiraProject`: admins and QA leads see every project, others their own."""
+    """Condition on `JiraProject`: admins and lead BAs see every project, others their own."""
     if user.role in UNRESTRICTED_ROLES:
         return true()
     return JiraProject.project_key.in_(

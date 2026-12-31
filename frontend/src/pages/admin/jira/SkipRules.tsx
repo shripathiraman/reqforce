@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ConditionOperator, SkipCondition } from '@/types/jira.types';
-import { PlainSelect } from './PlainSelect';
+import { PlainSelect } from '@/components/shared/PlainSelect';
 import { SKIP_FIELDS, describeCondition, needsText, operatorLabels } from './wording';
 
 interface Props {

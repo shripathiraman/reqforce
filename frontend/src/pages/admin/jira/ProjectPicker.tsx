@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { useAvailableProjects } from '@/hooks/useJira';
 import type { AvailableProject } from '@/types/jira.types';
 import { getErrorMessage } from '@/utils/http';
-import { PlainSelect } from './PlainSelect';
+import { PlainSelect } from '@/components/shared/PlainSelect';
 import { projectName } from './wording';
 
 interface Props {

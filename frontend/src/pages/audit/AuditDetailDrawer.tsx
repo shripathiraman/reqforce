@@ -16,6 +16,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/cn';
 import type { AuditLog } from '@/types/audit.types';
+import { ROLE_LABELS } from '@/config/constants';
+import type { UserRole } from '@/types/user.types';
 
 interface AuditDetailDrawerProps {
   log: AuditLog | null;
@@ -112,8 +114,8 @@ export function AuditDetailDrawer({
                   )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium capitalize', getRoleBadge(log.userRole))}>
-                    {log.userRole.replace('_', ' ')}
+                  <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium', getRoleBadge(log.userRole))}>
+                    {ROLE_LABELS[log.userRole as UserRole] ?? log.userRole}
                   </span>
                 </div>
               </div>

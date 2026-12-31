@@ -241,12 +241,13 @@ export interface JiraProject extends ProjectSettings {
   createdAt: string;
 }
 
-export type UpdateProjectPayload = ProjectSettings & {
-  /** Left out, the people stay as they are */
+/** What is left out stays as it is */
+export type UpdateProjectPayload = Partial<ProjectSettings> & {
+  /** The BA / QAs and viewers who may see the project */
   memberIds?: string[];
 };
 
-export type CreateProjectPayload = UpdateProjectPayload & {
+export type CreateProjectPayload = ProjectSettings & {
   projectKey: string;
   projectName: string;
 };
@@ -268,7 +269,7 @@ export interface ProjectChoices {
   fields: JiraField[];
 }
 
-/** A tester or viewer. Admins and QA leads see every project. */
+/** A BA / QA or viewer. Admins and lead BAs see every project. */
 export interface ProjectPerson {
   id: string;
   name: string;

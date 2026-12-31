@@ -1,68 +1,85 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from src.identity.users.models import UserRole, UserStatus
+from src.schemas import CamelModel, Pagination, UtcDatetime
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)]
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, to_lower=True, max_length=255, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$"
+    ),
+]
 
 
-class CreateUserRequest(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-    password: str | None = Field(default=None, min_length=6, max_length=128)
-    name: str = Field(min_length=1, max_length=255)
+def _not_deleted(status: UserStatus) -> UserStatus:
+    if status == UserStatus.DELETED:
+        raise ValueError("Use DELETE to remove a person")
+    return status
+
+
+class CreateUserRequest(CamelModel):
+    email: Email
+    name: Name
     role: UserRole = UserRole.QA_TESTER
+    projects: list[str] = Field(default=[], max_length=1000)
 
 
-class UpdateUserRequest(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=255)
+class UpdateUserRequest(CamelModel):
+    """What is left out stays as it is."""
+
+    name: Name | None = None
     role: UserRole | None = None
-    status: UserStatus | None = None
+    status: Annotated[UserStatus, AfterValidator(_not_deleted)] | None = None
+    projects: list[str] | None = Field(default=None, max_length=1000)
+
+
+class UserFilters(CamelModel):
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=20, ge=1, le=100)
+    # Part of a name or an email address
+    search: str = Field(default="", max_length=255)
+    role: UserRole | None = None
+    # The key of a project that the person is given
+    project: str | None = None
+    active: bool | None = None
 
 
 class UpdateJiraTokenRequest(BaseModel):
     token: str = Field(min_length=0)
 
 
-class UserResponse(BaseModel):
+class UserResponse(CamelModel):
     id: UUID
     email: str
     name: str
-    role: str
-    status: str
-    hasJiraToken: bool
-    hasPrimaryLlmKey: bool = False
-    hasFallbackLlmKey: bool = False
-    mustChangePassword: bool
-    tenantId: UUID | None = None
-    createdAt: datetime
-    updatedAt: datetime
+    role: UserRole
+    status: UserStatus
+    must_change_password: bool
+    last_signed_in_at: datetime | None
+    created_at: UtcDatetime
+    # The keys of the projects that a tester or viewer may see. Others see every project.
+    projects: list[str] = []
 
 
 class CreateUserResponse(UserResponse):
-    tempPassword: str | None = None
+    temp_password: str
 
 
-class UsersPaginationMeta(BaseModel):
-    page: int
-    pageSize: int
-    limit: int
-    total: int
-    totalPages: int
-
-
-class PaginatedUsersResponse(BaseModel):
+class PaginatedUsersResponse(CamelModel):
     data: list[UserResponse]
-    pagination: UsersPaginationMeta
+    pagination: Pagination
     total: int
-    page: int
-    pageSize: int
-    totalPages: int
 
 
-class ResetPasswordResponse(BaseModel):
-    tempPassword: str
+class ResetPasswordResponse(CamelModel):
+    temp_password: str
 
 
 class MessageResponse(BaseModel):

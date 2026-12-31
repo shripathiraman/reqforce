@@ -140,7 +140,7 @@ describe('a ticket that waits for a decision', () => {
   it('tells a tester who decides', async () => {
     show(drawer(), 'qa_tester');
 
-    expect(await screen.findByText(/A QA lead or an admin decides/)).toBeInTheDocument();
+    expect(await screen.findByText(/A lead BA or an admin decides/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 

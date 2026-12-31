@@ -92,7 +92,7 @@ export const navSections: NavSection[] = [
     label: 'Admin',
     roles: ['admin', 'qa_lead'],
     items: [
-      { path: '/admin/users', label: 'User Management', icon: Users, roles: ['admin'] },
+      { path: '/admin/users', label: 'User Management', icon: Users },
       { path: '/admin/jira', label: 'Connector Settings', icon: Link2 },
       { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain, roles: ['admin'] },
       { path: '/admin/budget', label: 'Budget', icon: Wallet, roles: ['admin'] },
