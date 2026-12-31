@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-29
+- **Amended:** 2026-12-31, small-fix rule
 - **Decider:** Shripathi
 - **Applies to:** `frontend/`, `backend-py/` and every new agent. `backend/` (NestJS) and `eval-service/` are legacy: fix them only when needed, and do not extend them.
 
@@ -156,7 +157,7 @@ Automated checks find only part of this. A pull request that changes UI also nee
 
 ### 8. Workflow and definition of done
 
-Work moves through **define, specify, plan, build, verify, review, ship**. Specs go in `docs/specs/`. A small fix can skip the first three steps, but never the test.
+Work moves through **define, specify, plan, build, verify, review, ship**. Specs go in `docs/specs/`. A small fix (no new page, endpoint, table or agent) skips define, specify and plan. It needs only tdd and the skill for its area, plus accessibility-engineering for UI; security-and-hardening for auth, secrets, input or LLM calls; and debugging-and-error-recovery when the cause is unclear. All tests and checks still apply. For small fixes, this overrides section 1.
 
 A change is done when:
 
