@@ -35,15 +35,15 @@ function open(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
-        <ThemeProvider defaultTheme="light">
-          <FeatureFlagsProvider>
+        <FeatureFlagsProvider>
+          <ThemeProvider>
             <Routes>
               <Route path="/apps" element={<AppLauncherPage />} />
               <Route path="/profile" element={<h1>Profile page</h1>} />
               <Route path="*" element={<OtherPage />} />
             </Routes>
-          </FeatureFlagsProvider>
-        </ThemeProvider>
+          </ThemeProvider>
+        </FeatureFlagsProvider>
       </AuthProvider>
     </MemoryRouter>,
     { wrapper: createWrapper() },
@@ -188,9 +188,12 @@ describe('Profile icon', () => {
   });
 
   it('changes the theme', async () => {
-    const { user } = renderPage();
+    renderPage();
+    // jsdom has no layout, so a moving pointer would close the submenu on its way there
+    const user = userEvent.setup({ skipHover: true });
 
     await openMenu(user);
+    await user.click(await screen.findByRole('menuitem', { name: 'Theme Light' }));
     const themes = within(await screen.findByRole('group', { name: 'Theme' }));
     expect(themes.getByRole('menuitemradio', { name: 'Light' })).toBeChecked();
     await user.click(themes.getByRole('menuitemradio', { name: 'Dark' }));
@@ -207,7 +210,7 @@ describe('Profile icon', () => {
 
     await screen.findByRole('menuitem', { name: 'Sign out' });
     await vi.waitFor(() =>
-      expect(screen.queryByRole('group', { name: 'Theme' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('menuitem', { name: /^Theme/ })).not.toBeInTheDocument(),
     );
   });
 

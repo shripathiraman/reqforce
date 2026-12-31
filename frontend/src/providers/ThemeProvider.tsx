@@ -1,74 +1,59 @@
-import React, { createContext, useContext, useEffect, useState } from "react"
+import React, { createContext, useContext, useLayoutEffect, useState } from "react"
+import { useFeatureFlag } from "@/hooks/useFeatureFlags"
+import { useMediaQuery } from "@/hooks/useMediaQuery"
 
 type Theme = "dark" | "light" | "system"
 
 type ThemeProviderProps = {
   children: React.ReactNode
-  defaultTheme?: Theme
+  /** public/theme-init.js reads the same key and default */
   storageKey?: string
 }
 
 type ThemeProviderState = {
+  /** What the person chose. It is kept while dark mode is switched off. */
   theme: Theme
+  /** What the page shows */
+  activeTheme: "dark" | "light"
+  /** False while the `dark_mode` flag is off: offer no theme controls then */
+  canChooseTheme: boolean
   setTheme: (theme: Theme) => void
 }
 
-const initialState: ThemeProviderState = {
-  theme: "system",
+const ThemeContext = createContext<ThemeProviderState>({
+  theme: "light",
+  activeTheme: "light",
+  canChooseTheme: false,
   setTheme: () => null,
-}
+})
 
-const ThemeContext = createContext<ThemeProviderState>(initialState)
-
-export function ThemeProvider({
-  children,
-  defaultTheme = "system",
-  storageKey = "ui-theme",
-  ...props
-}: ThemeProviderProps) {
+export function ThemeProvider({ children, storageKey = "ui-theme" }: ThemeProviderProps) {
   const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem(storageKey) as Theme) || defaultTheme
+    () => (localStorage.getItem(storageKey) as Theme) || "light"
   )
+  const canChooseTheme = useFeatureFlag("dark_mode")
+  const systemIsDark = useMediaQuery("(prefers-color-scheme: dark)")
+  const chosen = theme === "system" ? (systemIsDark ? "dark" : "light") : theme
+  const activeTheme = canChooseTheme ? chosen : "light"
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = window.document.documentElement
-
     root.classList.remove("light", "dark")
-
-    if (theme === "system") {
-      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
-        .matches
-        ? "dark"
-        : "light"
-
-      root.classList.add(systemTheme)
-      return
-    }
-
-    root.classList.add(theme)
-  }, [theme])
+    root.classList.add(activeTheme)
+  }, [activeTheme])
 
   const value = {
     theme,
+    activeTheme,
+    canChooseTheme,
     setTheme: (theme: Theme) => {
       localStorage.setItem(storageKey, theme)
       setTheme(theme)
     },
   }
 
-  return (
-    <ThemeContext.Provider {...props} value={value}>
-      {children}
-    </ThemeContext.Provider>
-  )
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
-export const useTheme = () => {
-  const context = useContext(ThemeContext)
-
-  if (context === undefined)
-    throw new Error("useTheme must be used within a ThemeProvider")
-
-  return context
-}
+export const useTheme = () => useContext(ThemeContext)

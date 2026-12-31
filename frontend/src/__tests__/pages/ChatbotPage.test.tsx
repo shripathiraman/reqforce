@@ -1,6 +1,8 @@
 import { delay, http, HttpResponse } from 'msw';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { AuthProvider } from '@/providers/AuthProvider';
+import { FeatureFlagsProvider } from '@/providers/FeatureFlagsProvider';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import { ChatbotPage } from '@/pages/assistant/chatbot/ChatbotPage';
 import { findWcagViolations } from '../a11y/wcag';
@@ -37,9 +39,13 @@ beforeEach(() => {
 
 function showPage() {
   return render(
-    <ThemeProvider defaultTheme="light">
-      <ChatbotPage />
-    </ThemeProvider>,
+    <AuthProvider>
+      <FeatureFlagsProvider>
+        <ThemeProvider>
+          <ChatbotPage />
+        </ThemeProvider>
+      </FeatureFlagsProvider>
+    </AuthProvider>,
     { wrapper: createWrapper() },
   );
 }

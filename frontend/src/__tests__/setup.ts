@@ -15,3 +15,7 @@ globalThis.ResizeObserver ??= class {
 // Radix selects scroll to the chosen option and capture the pointer. jsdom does neither.
 Element.prototype.scrollIntoView ??= () => {};
 Element.prototype.hasPointerCapture ??= () => false;
+
+// jsdom has no media queries. None matches unless a test says so.
+window.matchMedia ??= (media: string) =>
+  ({ matches: false, media, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;

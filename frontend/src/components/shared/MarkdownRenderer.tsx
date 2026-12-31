@@ -204,10 +204,7 @@ const CodeBlock = ({ language, value, isDark }: { language?: string; value: stri
 };
 
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) => {
-  const { theme } = useTheme();
-  const isDark =
-    theme === 'dark' ||
-    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const isDark = useTheme().activeTheme === 'dark';
 
   useEffect(() => {
     const linkId = 'hljs-theme-link';

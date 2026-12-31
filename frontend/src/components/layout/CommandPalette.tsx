@@ -16,7 +16,7 @@ import { Sun, Moon } from 'lucide-react';
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const { theme, setTheme } = useTheme();
+  const { activeTheme, canChooseTheme, setTheme } = useTheme();
 
   // ⌘K / Ctrl+K shortcut
   useEffect(() => {
@@ -76,22 +76,26 @@ export function CommandPalette() {
           })}
         </CommandGroup>
 
-        <CommandSeparator />
+        {canChooseTheme && (
+          <>
+            <CommandSeparator />
 
-        <CommandGroup heading="Actions">
-          <CommandItem
-            onSelect={() =>
-              runCommand(() => setTheme(theme === 'dark' ? 'light' : 'dark'))
-            }
-          >
-            {theme === 'dark' ? (
-              <Sun className="h-4 w-4" strokeWidth={1.75} />
-            ) : (
-              <Moon className="h-4 w-4" strokeWidth={1.75} />
-            )}
-            Toggle {theme === 'dark' ? 'Light' : 'Dark'} Mode
-          </CommandItem>
-        </CommandGroup>
+            <CommandGroup heading="Actions">
+              <CommandItem
+                onSelect={() =>
+                  runCommand(() => setTheme(activeTheme === 'dark' ? 'light' : 'dark'))
+                }
+              >
+                {activeTheme === 'dark' ? (
+                  <Sun className="h-4 w-4" strokeWidth={1.75} />
+                ) : (
+                  <Moon className="h-4 w-4" strokeWidth={1.75} />
+                )}
+                Toggle {activeTheme === 'dark' ? 'Light' : 'Dark'} Mode
+              </CommandItem>
+            </CommandGroup>
+          </>
+        )}
       </CommandList>
     </CommandDialog>
   );
