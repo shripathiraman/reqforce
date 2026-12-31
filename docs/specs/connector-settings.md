@@ -14,12 +14,12 @@ One Jira account serves every project. The page shows the address, whether an ac
 
 ## A project
 
-One panel with two questions, saved together. Arrows at the top go to the previous and the next project. A new project gets the same panel after it is picked from the list that Jira gives. A project that is not in the list can be added by its key.
+One panel in four parts, saved together. Arrows at the top go to the previous and the next project. A new project gets the same panel after it is picked from the list that Jira gives. A project that is not in the list can be added by its key.
 
-1. **Which tickets?** Ticket types and Jira statuses. The choices load from Jira by themselves. Nothing ticked means all of them. If Jira does not answer, the saved choices stay.
+1. **Which tickets?** Ticket types and Jira statuses. The choices load from Jira by themselves. Nothing ticked means all of them, and each list says how many are ticked. If Jira does not answer, the saved choices stay.
 2. **What happens to them?** Process them automatically, or wait until someone clicks Process. A new project has no answer yet, so the person has to choose.
-   - Which Jira field holds the acceptance criteria. Other fields are under "More fields": how AI uses them (main text, background, not sent) and which ReqForce field they fill in.
-   - Rules to skip tickets, each shown as a sentence. One match is enough.
+3. **Ticket fields.** Which Jira field holds the acceptance criteria. Other fields are under "More fields", which names them while it is closed: how AI uses them (main text, background, not sent) and which ReqForce field they fill in.
+4. **Skip some tickets.** Rules, listed under "Skip a ticket if any of these is true". One match is enough. A rule that is still open blocks Save, and the editor says so.
 
 The panel also says how many people can see the project, and links to [User Management](user-management.md), where access is given. At first only admins and lead BAs see a new project.
 

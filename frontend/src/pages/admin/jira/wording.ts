@@ -57,12 +57,13 @@ export function operatorLabels(field: string): Partial<Record<ConditionOperator,
 
 export const needsText = (operator: ConditionOperator) => !operator.endsWith('Empty');
 
+/** One rule, read after "Skip a ticket if any of these is true". */
 export function describeCondition({ field, operator, value }: SkipCondition) {
-  if (operator === 'hasLabel') return `Skip a ticket that has the label “${value}”`;
   // An older rule can combine a field and a test that the form no longer offers
   const test = operatorLabels(field)[operator] ?? operatorLabels('description')[operator];
   const text = needsText(operator) ? ` “${value}”` : '';
-  return `Skip a ticket when its ${SKIP_FIELDS[field] ?? field} ${test}${text}`;
+  const name = SKIP_FIELDS[field] ?? field;
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${test}${text}`;
 }
 
 // ─── Fields for AI ───────────────────────────────────────────

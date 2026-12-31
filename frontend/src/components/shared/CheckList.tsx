@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/utils/cn';
 
 const SEARCH_FROM = 9;
 
@@ -12,13 +13,18 @@ interface Option {
 
 interface Props {
   legend: string;
-  hint: string;
+  /** Left out when the text around the list says it */
+  hint?: string;
+  /** Lays the boxes out in rows that wrap, instead of columns */
+  wrap?: boolean;
+  /** Shown beside the legend, such as "1 selected", and announced when it changes */
+  summary?: string;
   options: Option[];
   selected: string[];
   onChange: (selected: string[]) => void;
 }
 
-export function CheckList({ legend, hint, options, selected, onChange }: Props) {
+export function CheckList({ legend, hint, wrap, summary, options, selected, onChange }: Props) {
   const id = useId();
   const [search, setSearch] = useState('');
   const wanted = search.trim().toLowerCase();
@@ -27,24 +33,38 @@ export function CheckList({ legend, hint, options, selected, onChange }: Props) 
   );
 
   return (
-    <fieldset aria-describedby={`${id}-hint`}>
-      <legend className="text-sm font-medium">{legend}</legend>
-      <p id={`${id}-hint`} className="text-sm text-muted-foreground">
-        {hint}
-      </p>
+    <fieldset aria-describedby={hint ? `${id}-hint` : undefined}>
+      <legend className="text-sm font-medium">
+        {legend}{' '}
+        {summary && (
+          <span aria-live="polite" className="ml-1 font-normal text-muted-foreground">
+            {summary}
+          </span>
+        )}
+      </legend>
+      {hint && (
+        <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+          {hint}
+        </p>
+      )}
       {options.length >= SEARCH_FROM && (
         <Input
           type="search"
-          className="mt-2"
+          className={cn('mt-2', wrap && 'border-muted-foreground')}
           aria-label={`Find in ${legend.toLowerCase()}`}
           placeholder="Find"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
       )}
-      <div className="mt-2 grid max-h-56 gap-x-6 overflow-y-auto p-1 sm:grid-cols-2">
+      <div
+        className={cn(
+          'max-h-56 overflow-y-auto p-1',
+          wrap ? 'flex flex-wrap gap-x-5' : 'mt-2 grid gap-x-6 sm:grid-cols-2',
+        )}
+      >
         {shown.map(({ value, label, hint: more }) => (
-          <div key={value} className="flex items-center gap-3">
+          <div key={value} className={cn('flex items-center', wrap ? 'gap-2' : 'gap-3')}>
             <Checkbox
               id={`${id}-${value}`}
               checked={selected.includes(value)}
@@ -54,7 +74,8 @@ export function CheckList({ legend, hint, options, selected, onChange }: Props) 
                 )
               }
             />
-            <label htmlFor={`${id}-${value}`} className="min-w-0 flex-1 cursor-pointer py-1.5 text-sm">
+            <label htmlFor={`${id}-${value}`} className={cn('min-w-0 flex-1 cursor-pointer text-sm', wrap ? 'py-1' : 'py-1.5')}
+            >
               {label}
               {more && <span className="block break-words text-muted-foreground">{more}</span>}
             </label>

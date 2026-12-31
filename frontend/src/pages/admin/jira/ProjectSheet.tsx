@@ -21,6 +21,7 @@ import type {
   JiraProject,
   SkipCondition,
 } from '@/types/jira.types';
+import { cn } from '@/utils/cn';
 import { getErrorMessage } from '@/utils/http';
 import { FieldSettings } from './FieldSettings';
 import { ProjectPicker } from './ProjectPicker';
@@ -113,6 +114,8 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
   const accessPage = `/admin/users?access=${encodeURIComponent(target?.key ?? '')}`;
 
   const [isAddingRule, setIsAddingRule] = useState(false);
+  /** How often Save was pressed while a rule was open */
+  const [blocked, setBlocked] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const [next, setNext] = useState<(() => void) | null>(null);
   const [isRemoving, setIsRemoving] = useState(false);
@@ -127,13 +130,17 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
     const neighbour = await steps?.onStep(direction);
     if (!neighbour) return;
     form.reset(valuesOf(neighbour));
-    setIsAddingRule(false);
+    changeAddingRule(false);
     setProblem(null);
+  };
+  const changeAddingRule = (isAdding: boolean) => {
+    setIsAddingRule(isAdding);
+    setBlocked(0);
   };
 
   const submit = form.handleSubmit(async (settings) => {
     if (!target) return;
-    if (isAddingRule) return setProblem('Add or cancel the rule that is open first.');
+    if (isAddingRule) return setBlocked((times) => times + 1);
     setProblem(null);
     try {
       if (project) {
@@ -180,7 +187,7 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
             description={
               project
                 ? `Tickets of ${project.projectKey} in Jira`
-                : 'Choose a Jira project, then answer two questions.'
+                : 'Choose a Jira project, then set it up.'
             }
             steps={
               project && steps
@@ -199,13 +206,13 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
             id={`${id}-form`}
             onSubmit={submit}
             noValidate
-            className="flex-1 space-y-10 overflow-y-auto px-6 py-6"
+            className="flex-1 overflow-y-auto px-6 py-5"
           >
             {!project && <ProjectPicker selected={picked} onSelect={setPicked} />}
             {target && (
               // The search boxes and open menus belong to one project
               <Fragment key={target.key}>
-                <Question title="Which tickets?">
+                <Section title="Which tickets?" help="Tick none in a list to take everything in it.">
                   {choices.isPending && (
                     <p role="status" className="text-sm text-muted-foreground">
                       Asking Jira for the choices…
@@ -229,25 +236,36 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
                   )}
                   <CheckList
                     legend="Ticket types"
-                    hint="Tick none to take every type."
+                    wrap
+                    summary={countOf(values.allowedIssueTypes, 'All types')}
                     options={options(choices.data?.issueTypes, values.allowedIssueTypes)}
                     selected={values.allowedIssueTypes}
                     onChange={(types) => change('allowedIssueTypes', types)}
                   />
                   <CheckList
                     legend="Jira statuses"
-                    hint="Tick none to take every status."
+                    wrap
+                    summary={countOf(values.triggerStatuses, 'All statuses')}
                     options={options(choices.data?.statuses, values.triggerStatuses)}
                     selected={values.triggerStatuses}
                     onChange={(statuses) => change('triggerStatuses', statuses)}
                   />
-                </Question>
+                </Section>
 
-                <Question title="What happens to them?">
-                  <fieldset aria-describedby={modeError && `${id}-mode-error`}>
+                <Section title="What happens to them?">
+                  <fieldset
+                    className="space-y-2"
+                    aria-describedby={modeError && `${id}-mode-error`}
+                  >
                     <legend className="sr-only">What happens to new tickets</legend>
                     {MODES.map(({ value, label, hint }) => (
-                      <label key={value} className="flex cursor-pointer gap-3 py-2 text-sm">
+                      <label
+                        key={value}
+                        className={cn(
+                          'flex cursor-pointer gap-3 rounded-lg border px-3 py-2 text-sm',
+                          values.syncMode === value && 'border-primary bg-primary/5 ring-1 ring-primary',
+                        )}
+                      >
                         <input
                           type="radio"
                           value={value}
@@ -270,20 +288,30 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
                       </p>
                     )}
                   </fieldset>
+                </Section>
+
+                <Section title="Ticket fields">
                   <FieldSettings
                     fields={values.fieldsToExtract}
                     available={choices.data?.fields ?? []}
                     onChange={(fields) => change('fieldsToExtract', fields)}
                   />
+                </Section>
+
+                <Section
+                  title="Skip some tickets"
+                  help="A skipped ticket stays in the list, but AI does not read it."
+                >
                   <SkipRules
                     conditions={values.conditions}
                     isAdding={isAddingRule}
-                    onAddingChange={setIsAddingRule}
+                    blocked={blocked}
+                    onAddingChange={changeAddingRule}
                     onChange={(conditions) => change('conditions', conditions)}
                   />
-                </Question>
+                </Section>
 
-                <p className="border-t pt-6 text-sm">
+                <p className="pt-3.5 text-sm text-muted-foreground">
                   {project ? (
                     <>
                       {people.isSuccess && `${whoCanSee(members)} `}
@@ -357,10 +385,17 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
   );
 }
 
-function Question({ title, children }: { title: string; children: ReactNode }) {
+const countOf = (selected: string[], all: string) =>
+  selected.length ? `${selected.length} selected` : all;
+
+/** One of the four parts of the panel, with a line below it. */
+function Section({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
   return (
-    <section className="space-y-5">
-      <h3 className="text-base font-semibold">{title}</h3>
+    <section className="space-y-2.5 border-b py-3.5 first:pt-0">
+      <div>
+        <h3 className="text-[0.9375rem] font-semibold">{title}</h3>
+        {help && <p className="mt-1 text-sm text-muted-foreground">{help}</p>}
+      </div>
       {children}
     </section>
   );
