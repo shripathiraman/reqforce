@@ -168,10 +168,15 @@ async def test_the_work_on_test_cases_is_recorded(
 
 
 async def test_exports_templates_and_projects_are_recorded(
-    migrated_client: AsyncClient, boss: Headers, logs: Logs, test_case: Callable[[], UUID]
+    migrated_client: AsyncClient,
+    boss: Headers,
+    logs: Logs,
+    test_case: Callable[[], UUID],
+    sign_in: SignIn,
 ) -> None:
     test_case()
-    member = (await migrated_client.get(f"{API}/profile/me", headers=boss)).json()["id"]
+    await sign_in("tess", "qa_tester")
+    [member] = (await migrated_client.get(f"{API}/jira/people", headers=boss)).json()
     export = await migrated_client.post(f"{API}/export", json={"format": "csv"}, headers=boss)
     await migrated_client.delete(f"{API}/export/{export.json()['id']}", headers=boss)
     rule_sets = f"{API}/quality-rules/rule-sets"
@@ -182,8 +187,8 @@ async def test_exports_templates_and_projects_are_recorded(
     await migrated_client.delete(path, headers=boss)
     projects = f"{API}/jira/projects"
     await migrated_client.post(projects, json={"projectKey": "DM"}, headers=boss)
-    await migrated_client.post(f"{projects}/DM/members", json={"userId": member}, headers=boss)
-    await migrated_client.delete(f"{projects}/DM/members/{member}", headers=boss)
+    for members in ([member["id"]], []):
+        await migrated_client.patch(f"{projects}/DM", json={"memberIds": members}, headers=boss)
 
     rows = await logs()
 
@@ -198,7 +203,7 @@ async def test_exports_templates_and_projects_are_recorded(
         ("configuration", "config_change"),
     ]
     assert rows[5]["entityId"] == "jira_project:DM"
-    assert rows[6]["afterSnapshot"]["user_id"] == member
+    assert rows[6]["afterSnapshot"]["user_id"] == member["id"]
 
 
 async def test_a_project_that_changes_its_rule_set_is_recorded(

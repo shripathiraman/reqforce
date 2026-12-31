@@ -13,13 +13,3 @@ export const useUsers = (page = 1, limit = 20): UseQueryResult<PaginatedResponse
     gcTime: 5 * 60 * 1000,
   });
 };
-
-export const useAllUsers = (enabled = true): UseQueryResult<User[]> => {
-  return useQuery({
-    queryKey: queryKeys.users.everyone(),
-    queryFn: () => usersService.listAll(),
-    enabled,
-    staleTime: 60 * 1000,
-    gcTime: 5 * 60 * 1000,
-  });
-};

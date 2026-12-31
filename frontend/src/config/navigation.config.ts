@@ -42,7 +42,6 @@ export interface NavSection {
   items: NavItem[];
   roles?: UserRole[];
   collapsible?: boolean;
-  adminOnly?: boolean;
 }
 
 /** Grouped navigation sections for the sidebar */
@@ -78,7 +77,7 @@ export const navSections: NavSection[] = [
   {
     id: 'audit',
     label: 'Audit Logs',
-    adminOnly: true,
+    roles: ['admin'],
     items: [
       { path: '/audit', label: 'All Logs', icon: ShieldCheck },
       { path: '/audit/user-activity', label: 'User Activity', icon: Users },
@@ -91,17 +90,25 @@ export const navSections: NavSection[] = [
   {
     id: 'admin',
     label: 'Admin',
-    adminOnly: true,
+    roles: ['admin', 'qa_lead'],
     items: [
-      { path: '/admin/users', label: 'User Management', icon: Users },
+      { path: '/admin/users', label: 'User Management', icon: Users, roles: ['admin'] },
       { path: '/admin/jira', label: 'Connector Settings', icon: Link2 },
-      { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain },
-      { path: '/admin/budget', label: 'Budget', icon: Wallet },
-      { path: '/admin/flags', label: 'Feature Flags', icon: Flag },
-      { path: '/admin/branding', label: 'Branding', icon: Paintbrush },
+      { path: '/admin/llm', label: 'LLM Orchestration', icon: Brain, roles: ['admin'] },
+      { path: '/admin/budget', label: 'Budget', icon: Wallet, roles: ['admin'] },
+      { path: '/admin/flags', label: 'Feature Flags', icon: Flag, roles: ['admin'] },
+      { path: '/admin/branding', label: 'Branding', icon: Paintbrush, roles: ['admin'] },
     ],
   },
 ];
+
+/** The sections and pages that a role may open */
+export function getVisibleSections(role: UserRole | undefined): NavSection[] {
+  const isVisible = ({ roles }: { roles?: UserRole[] }) => !roles || (!!role && roles.includes(role));
+  return navSections
+    .filter(isVisible)
+    .map((section) => ({ ...section, items: section.items.filter(isVisible) }));
+}
 
 /** Flat list of all main nav items (for backward compat & command palette) */
 export const mainNavItems: NavItem[] = navSections.flatMap((s) => s.items);

@@ -10,15 +10,10 @@ import { jiraService } from '@/services';
 import { queryKeys } from '@/config/query-keys.config';
 import { getErrorMessage } from '@/utils/http';
 import type {
+  CreateProjectPayload,
   JiraProject,
-  JiraWebhookRegistration,
-  RegisterWebhookPayload,
-  UpdateWebhookPayload,
-  JiraProjectConfig,
-  SaveProjectConfigPayload,
-  UpdateProjectPayload,
   JiraWorkspaceConfig,
-  JiraPolling,
+  UpdateProjectPayload,
 } from '@/types/jira.types';
 import type { ResyncResult } from '@/services/jira.service';
 
@@ -95,160 +90,58 @@ export const useResyncSelectedTickets = (): UseMutationResult<ResyncResult, Erro
   });
 };
 
-/**
- * Hook for registering a Jira webhook
- */
-export const useRegisterWebhook = (): UseMutationResult<JiraWebhookRegistration, Error, RegisterWebhookPayload> => {
+/** Any change to a project can show or hide tickets. */
+function useProjectMutation<Result, Input>(
+  mutationFn: (input: Input) => Promise<Result>,
+): UseMutationResult<Result, Error, Input> {
   const queryClient = useQueryClient();
-
   return useMutation({
-    mutationFn: (payload: RegisterWebhookPayload) => jiraService.registerWebhook(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.webhooks() });
-    },
+    mutationFn,
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all }),
+        // Quality Rules lists the projects too
+        queryClient.invalidateQueries({ queryKey: queryKeys.qualityRules.all }),
+      ]),
   });
-};
+}
 
-/**
- * Hook for updating a Jira webhook
- */
-export const useUpdateWebhook = (): UseMutationResult<JiraWebhookRegistration, Error, { id: string; payload: UpdateWebhookPayload }> => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({ id, payload }) => jiraService.updateWebhook(id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.webhooks() });
-    },
-  });
-};
-
-/**
- * Hook for deleting a Jira webhook
- */
-export const useDeleteWebhook = (): UseMutationResult<void, Error, string> => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (id: string) => jiraService.deleteWebhook(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.webhooks() });
-    },
-  });
-};
-
-export const useSaveProjectConfig = (): UseMutationResult<
-  JiraProjectConfig,
-  Error,
-  { key: string; payload: SaveProjectConfigPayload }
-> => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({ key, payload }) => jiraService.saveProjectConfig(key, payload),
-    onSuccess: (_, { key }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projectConfig(key) });
-    },
-  });
-};
-
-export const useSyncProject = (): UseMutationResult<{ synced: number; errors: { projectKey: string; error: string }[] }, Error, string> => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (key: string) => jiraService.syncProject(key),
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
-      if (data.errors.length > 0) {
-        toast.error(`Sync failed: ${data.errors[0].error}`);
-      } else {
-        toast.success(`Project sync complete — ${data.synced} ticket(s) synced`);
-      }
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error, 'Project sync failed'));
-    },
-  });
-};
-
-export const useUpdateJiraPolling = (): UseMutationResult<JiraPolling, Error, number> => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (intervalMinutes: number) => jiraService.updatePolling(intervalMinutes),
-    onSuccess: (polling) => {
-      queryClient.setQueryData(queryKeys.jiraTickets.polling(), polling);
-      toast.success('Polling frequency saved');
-    },
-    onError: (error) => toast.error(getErrorMessage(error, 'Failed to save the polling frequency')),
-  });
-};
-
-export const useRemoveProject = (): UseMutationResult<void, Error, string> => {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (id: string) => jiraService.removeProject(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all });
-    },
-  });
-};
+export const useAddProject = (): UseMutationResult<JiraProject, Error, CreateProjectPayload> =>
+  useProjectMutation((payload) => jiraService.addProject(payload));
 
 export const useUpdateProject = (): UseMutationResult<
   JiraProject,
   Error,
-  { id: string; payload: UpdateProjectPayload }
-> => {
-  const queryClient = useQueryClient();
+  { key: string; payload: UpdateProjectPayload }
+> => useProjectMutation(({ key, payload }) => jiraService.updateProject(key, payload));
 
+export const useRemoveProject = (): UseMutationResult<void, Error, string> =>
+  useProjectMutation((key) => jiraService.removeProject(key));
+
+export interface ConnectionChange {
+  account: Partial<JiraWorkspaceConfig>;
+  /** Left out when it did not change */
+  intervalMinutes?: number;
+}
+
+export const useSaveConnection = (): UseMutationResult<void, Error, ConnectionChange> => {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }) => jiraService.updateProject(id, payload),
-    onSuccess: (updatedProject) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projects() });
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projectDetail(updatedProject.id) });
-      toast.success('Project details updated successfully');
+    mutationFn: async ({ account, intervalMinutes }) => {
+      await jiraService.updateWorkspaceConfig(account);
+      if (intervalMinutes !== undefined) await jiraService.updatePolling(intervalMinutes);
     },
-    onError: (error) => {
-      toast.error(error.message || 'Failed to update project');
-    },
+    // Also after an error, because the first of the two may be saved
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.settings.jiraConfig() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.all }),
+      ]),
   });
 };
 
-export const useAddProjectMember = (projectKey: string): UseMutationResult<void, Error, string> => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (userId: string) => jiraService.addProjectMember(projectKey, userId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projectMembers(projectKey) });
-    },
-    onError: (error) => toast.error(error.message || 'Failed to add member'),
-  });
-};
-
-export const useRemoveProjectMember = (projectKey: string): UseMutationResult<void, Error, string> => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (userId: string) => jiraService.removeProjectMember(projectKey, userId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.jiraTickets.projectMembers(projectKey) });
-    },
-    onError: (error) => toast.error(error.message || 'Failed to remove member'),
-  });
-};
-
-export const useUpdateJiraWorkspaceConfig = (): UseMutationResult<
-  JiraWorkspaceConfig,
+export const useTestConnection = (): UseMutationResult<
+  { success: boolean; message: string },
   Error,
   Partial<JiraWorkspaceConfig>
-> => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (payload) => jiraService.updateWorkspaceConfig(payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.settings.jiraConfig() });
-      toast.success('Jira workspace settings saved');
-    },
-    onError: (error) => toast.error(error.message || 'Failed to save Jira settings'),
-  });
-};
+> => useMutation({ mutationFn: (account) => jiraService.testWorkspaceConnection(account) });

@@ -61,3 +61,6 @@ async def visible_ticket(ticket_id: UUID, visible: TicketFilter, db: Db) -> Jira
 async def get_jira_client() -> AsyncGenerator[httpx.AsyncClient, None]:
     async with jira_connection() as client:
         yield client
+
+
+JiraClient = Annotated[httpx.AsyncClient, Depends(get_jira_client)]

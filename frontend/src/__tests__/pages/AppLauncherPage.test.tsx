@@ -1,3 +1,5 @@
+import { APPS, getAppEntryPath, getVisibleNavItems } from '@/config/apps.config';
+import { getVisibleSections } from '@/config/navigation.config';
 import { http, HttpResponse } from 'msw';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -92,9 +94,14 @@ describe('AppLauncherPage', () => {
     expect(modules().getByRole('link', { name: /^AI Assistant/ })).toHaveTextContent('1 page');
   });
 
-  it('does not offer a QA lead the admin module, which sends them away', () => {
-    renderPage('qa_lead');
+  it('takes a QA lead to Connector Settings, and does not offer a tester the admin module', () => {
+    const { unmount } = renderPage('qa_lead');
 
+    const admin = modules().getByRole('link', { name: /^Admin Console/ });
+    expect(admin).toHaveAttribute('href', '/admin/jira');
+    expect(admin).toHaveTextContent('1 page');
+    unmount();
+    renderPage('qa_tester');
     expect(modules().queryByRole('link', { name: /^Admin Console/ })).not.toBeInTheDocument();
   });
 
@@ -141,6 +148,20 @@ describe('Pick up where you left off', () => {
     open('/apps');
 
     expect(recent()).toEqual(['Workspace / Review Queue']);
+  });
+});
+
+describe('Connector Settings for a QA lead', () => {
+  it('is the only page of the Admin Console', () => {
+    const admin = APPS.find((app) => app.id === 'admin')!;
+
+    expect(getVisibleNavItems(admin, 'qa_lead').map(({ path }) => path)).toEqual(['/admin/jira']);
+    expect(getAppEntryPath(admin, 'qa_lead')).toBe('/admin/jira');
+    const paths = (role: UserRole) =>
+      getVisibleSections(role).flatMap(({ items }) => items.map(({ path }) => path));
+    expect(paths('qa_lead').filter((path) => path.startsWith('/admin'))).toEqual(['/admin/jira']);
+    expect(paths('qa_tester').filter((path) => path.startsWith('/admin'))).toEqual([]);
+    expect(paths('admin')).toContain('/admin/users');
   });
 });
 

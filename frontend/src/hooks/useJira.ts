@@ -8,17 +8,17 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { jiraService } from '@/services';
 import { queryKeys } from '@/config/query-keys.config';
 import type {
-  JiraTicket,
+  AvailableProject,
+  JiraConnection,
   JiraProject,
-  TicketFilters,
-  TicketDetail,
-  JiraWebhookRegistration,
+  JiraTicket,
   JiraTicketStats,
-  JiraProjectConfig,
-  JiraProjectMeta,
-  ProjectMember,
   JiraWorkspaceConfig,
-  JiraPolling,
+  ProjectChoices,
+  ProjectPerson,
+  PromptPreview,
+  TicketDetail,
+  TicketFilters,
 } from '@/types/jira.types';
 import type { PaginatedResponse } from '@/types/api.types';
 import { getPaginatedItems } from '@/utils/http';
@@ -101,91 +101,53 @@ export const useJiraProjects = (): UseQueryResult<JiraProject[]> => {
   });
 };
 
-/**
- * Hook to fetch specific Jira project
- */
-export const useJiraProject = (projectId: string): UseQueryResult<JiraProject> => {
+export const useJiraConnection = (): UseQueryResult<JiraConnection> => {
   return useQuery({
-    queryKey: queryKeys.jiraTickets.projectDetail(projectId),
-    queryFn: () => jiraService.getProjectDetail(projectId),
-    staleTime: 15 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-  });
-};
-
-/**
- * Hook to fetch Jira webhook registrations
- */
-export const useJiraWebhooks = (): UseQueryResult<JiraWebhookRegistration[]> => {
-  return useQuery({
-    queryKey: queryKeys.jiraTickets.webhooks(),
-    queryFn: () => jiraService.getWebhooks(),
-    staleTime: 5 * 60 * 1000,
-    gcTime: 15 * 60 * 1000,
-  });
-};
-
-export const useJiraPolling = (): UseQueryResult<JiraPolling> => {
-  return useQuery({
-    queryKey: queryKeys.jiraTickets.polling(),
-    queryFn: () => jiraService.getPolling(),
+    queryKey: queryKeys.jiraTickets.connection(),
+    queryFn: () => jiraService.getConnection(),
     refetchInterval: 60 * 1000,
   });
 };
 
-export const useJiraProjectConfig = (projectKey: string): UseQueryResult<JiraProjectConfig> => {
+/** The projects in Jira that are not added yet. */
+export const useAvailableProjects = (enabled: boolean): UseQueryResult<AvailableProject[]> => {
   return useQuery({
-    queryKey: queryKeys.jiraTickets.projectConfig(projectKey),
-    queryFn: () => jiraService.getProjectConfig(projectKey),
+    queryKey: queryKeys.jiraTickets.availableProjects(),
+    queryFn: () => jiraService.getAvailableProjects(),
+    enabled,
+    retry: false,
+  });
+};
+
+/** The ticket types, statuses and fields that Jira has for a project. */
+export const useProjectChoices = (projectKey: string): UseQueryResult<ProjectChoices> => {
+  return useQuery({
+    queryKey: queryKeys.jiraTickets.projectChoices(projectKey),
+    queryFn: () => jiraService.getProjectChoices(projectKey),
     enabled: !!projectKey,
-    staleTime: 5 * 60 * 1000,
-    gcTime: 15 * 60 * 1000,
-  });
-};
-
-export const useJiraProjectMeta = (projectKey: string, enabled = false): UseQueryResult<JiraProjectMeta> => {
-  return useQuery({
-    queryKey: queryKeys.jiraTickets.projectMeta(projectKey),
-    queryFn: () => jiraService.getProjectMeta(projectKey),
-    enabled: enabled && !!projectKey,
     staleTime: 10 * 60 * 1000,
-    gcTime: 30 * 60 * 1000,
-    retry: 1,
+    retry: false,
   });
 };
 
-export const useProjectMembers = (projectKey: string, enabled = true): UseQueryResult<ProjectMember[]> => {
+export const useProjectPeople = (): UseQueryResult<ProjectPerson[]> => {
   return useQuery({
-    queryKey: queryKeys.jiraTickets.projectMembers(projectKey),
-    queryFn: () => jiraService.getProjectMembers(projectKey),
-    enabled: enabled && !!projectKey,
-    staleTime: 30 * 1000,
-    gcTime: 15 * 60 * 1000,
+    queryKey: queryKeys.jiraTickets.people(),
+    queryFn: () => jiraService.getPeople(),
   });
 };
 
-export const useJiraPromptPreview = (
-  projectKey: string,
-  fieldsToExtract: Array<{ id: string; role: string }>,
-  enabled = false,
-): UseQueryResult<{
-  xml: string;
-  systemPrompt: string;
-  sampleTicketKey: string | null;
-  fieldBreakdown: { primary: string[]; context: string[]; excluded: string[] };
-  emptyFields: string[];
-}> => {
+export const useJiraPromptPreview = (projectKey: string): UseQueryResult<PromptPreview> => {
   return useQuery({
-    // Include serialized assignments in key so the query refreshes when the user changes them
-    queryKey: [...queryKeys.jiraTickets.projectPromptPreview(projectKey), JSON.stringify(fieldsToExtract)],
-    queryFn: () => jiraService.getPromptPreview(projectKey, fieldsToExtract),
-    enabled: enabled && !!projectKey,
-    staleTime: 0, // always reflect current assignments
-    gcTime: 5 * 60 * 1000,
-    retry: 1,
+    queryKey: queryKeys.jiraTickets.projectPromptPreview(projectKey),
+    queryFn: () => jiraService.getPromptPreview(projectKey),
+    enabled: !!projectKey,
+    staleTime: 0,
+    retry: false,
   });
 };
 
+/** The account of ReqForce in Jira. Admins only. */
 export const useJiraWorkspaceConfig = (): UseQueryResult<JiraWorkspaceConfig> => {
   return useQuery({
     queryKey: queryKeys.settings.jiraConfig(),

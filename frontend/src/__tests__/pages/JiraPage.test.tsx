@@ -4,227 +4,444 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { JiraPage } from '@/pages/admin/jira/JiraPage';
+import { AuthProvider } from '@/providers/AuthProvider';
+import type { UserRole } from '@/providers/AuthProvider';
 import { findWcagViolations } from '../a11y/wcag';
 import { server } from '../mocks/server';
 import { createWrapper } from '../utils/testQueryWrapper';
 
 const API = 'http://localhost:3000/api/v1';
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-const project = {
+const demo = {
   id: 'p-1',
-  projectKey: 'TES',
-  projectName: 'Test Project',
+  projectKey: 'DM',
+  projectName: 'Demo',
   pollingEnabled: true,
-  createdAt: '2026-12-01T00:00:00',
-};
-
-const config = {
-  ...project,
-  allowedIssueTypes: [],
+  allowedIssueTypes: ['Story'],
   triggerStatuses: [],
+  syncMode: 'auto',
+  fieldsToExtract: [],
+  conditions: [{ field: 'labels', operator: 'hasLabel', value: 'wip' }],
+  ticketCount: 55,
+  lastSyncedAt: minutesAgo(5),
+  createdAt: '2026-12-01T00:00:00Z',
+};
+const cards = {
+  ...demo,
+  id: 'p-2',
+  projectKey: 'PAY',
+  projectName: 'Cards',
   syncMode: 'manual',
-  fieldsToExtract: [{ id: 'description', role: 'primary' }],
-  conditions: [],
+  ticketCount: 1,
+  lastSyncedAt: null,
+};
+const connection = {
+  address: 'https://jira.example.com',
+  isConfigured: true,
+  intervalMinutes: 15,
+  lastRunAt: minutesAgo(5),
+  errors: [] as { projectKey: string; error: string }[],
+};
+const choices = {
+  issueTypes: ['Bug', 'Story'],
+  statuses: ['To Do', 'Ready for QA'],
+  fields: [
+    { id: 'summary', name: 'Summary', custom: false },
+    { id: 'description', name: 'Description', custom: false },
+    { id: 'comments', name: 'Comments', custom: false },
+    { id: 'priority', name: 'Priority', custom: false },
+    { id: 'labels', name: 'Labels', custom: false },
+    { id: 'customfield_1', name: 'Criteria', custom: true },
+    { id: 'customfield_2', name: 'Risk', custom: true },
+  ],
+};
+const people = [
+  { id: 'u-1', name: 'Tess', email: 'tess@example.com', role: 'qa_tester', projects: ['DM'] },
+  { id: 'u-2', name: 'Vic', email: 'vic@example.com', role: 'viewer', projects: [] },
+];
+const account = {
+  jiraBaseUrl: 'https://jira.example.com',
+  serviceAccountEmail: 'svc@example.com',
+  serviceAccountToken: '********abcd',
+  isConfigured: true,
 };
 
-const preview = {
-  xml: '<ticket><key>TES-7</key></ticket>',
-  systemPrompt: 'You are a requirement parser.',
-  sampleTicketKey: 'TES-7',
-  fieldBreakdown: { primary: ['description'], context: [], excluded: [] },
-  emptyFields: [],
-};
+let sent: { method: string; path: string; body: Record<string, unknown> | null }[];
 
-const polling = { intervalMinutes: 15, lastRunAt: null, errors: [] };
+const answer = (method: 'post' | 'put' | 'patch' | 'delete', path: string, body: object = {}, status = 200) =>
+  server.use(
+    http[method](`${API}${path}`, async ({ request }) => {
+      const text = await request.text();
+      sent.push({ method, path, body: text ? JSON.parse(text) : null });
+      return status === 204
+        ? new HttpResponse(null, { status })
+        : HttpResponse.json(body, { status });
+    }),
+  );
+const show = (path: string, body: unknown, status = 200) =>
+  server.use(http.get(`${API}${path}`, () => HttpResponse.json(body as object, { status })));
 
 beforeEach(() => {
-  server.use(
-    http.get(`${API}/jira/projects`, () => HttpResponse.json([project])),
-    http.get(`${API}/jira/polling`, () => HttpResponse.json(polling)),
-    http.get(`${API}/jira/webhooks`, () => HttpResponse.json([])),
-    http.get(`${API}/jira/projects/TES/config`, () => HttpResponse.json(config)),
-    http.get(`${API}/jira/projects/TES/members`, () => HttpResponse.json([])),
-    http.get(`${API}/jira/projects/TES/meta`, () =>
-      HttpResponse.json({ projectKey: 'TES', issueTypes: [], statuses: [], fields: [] }),
-    ),
-    http.post(`${API}/jira/projects/TES/prompt-preview`, () => HttpResponse.json(preview)),
-    http.get(`${API}/settings/jira`, () => HttpResponse.json({ isConfigured: false })),
-    http.get(`${API}/settings/llm`, () =>
-      HttpResponse.json({ primary: { provider: 'openai' }, fallback: { provider: 'groq' } }),
-    ),
-    http.get(`${API}/users`, () => HttpResponse.json({ data: [], pagination: { total: 0 } })),
-  );
+  sent = [];
+  show('/jira/projects', [demo, cards]);
+  show('/jira/connection', connection);
+  show('/jira/projects/available', [{ key: 'WEB', name: 'Web shop' }]);
+  show('/jira/projects/:key/choices', choices);
+  show('/jira/people', people);
+  show('/settings/jira', account);
 });
+afterEach(() => localStorage.clear());
 
-function renderPage() {
+function open(role: UserRole = 'qa_lead') {
+  localStorage.setItem('access_token', 'token');
+  localStorage.setItem('user', JSON.stringify({ id: '1', email: 'a@example.com', role }));
   render(
     <MemoryRouter>
-      <JiraPage />
-      <Toaster />
+      <AuthProvider>
+        <JiraPage />
+        <Toaster />
+      </AuthProvider>
     </MemoryRouter>,
     { wrapper: createWrapper() },
   );
   return userEvent.setup();
 }
 
-async function openDrawer() {
-  const user = renderPage();
-  await user.click(await screen.findByRole('button', { name: 'RULES' }));
-  return { user, drawer: within(await screen.findByRole('dialog')) };
+const panel = async () => within(await screen.findByRole('dialog'));
+
+async function openProject(name = 'Demo') {
+  const user = open();
+  await user.click(await screen.findByRole('button', { name: `Set up ${name}` }));
+  const sheet = await panel();
+  await sheet.findByRole('checkbox', { name: 'Bug' });
+  return { user, sheet };
 }
 
-describe('Jira admin page', () => {
-  it('claims no protection that does not exist', async () => {
-    render(
-      <MemoryRouter>
-        <JiraPage />
-      </MemoryRouter>,
-      { wrapper: createWrapper() },
-    );
-    expect(await screen.findByText('Test Project')).toBeInTheDocument();
-    expect(screen.queryByText(/PII scrubbing|read-only API key/i)).not.toBeInTheDocument();
+describe('Connector Settings', () => {
+  it('describes each project in words', async () => {
+    open();
+
+    const projects = within(await screen.findByRole('region', { name: 'Projects' }));
+    await projects.findByText('Demo (DM)');
+    const lines = projects.getAllByRole('listitem').map((item) => item.textContent);
+    expect(lines[0]).toContain('55 tickets, checked 5 minutes ago, processed automatically');
+    expect(lines[1]).toContain('1 ticket, not checked yet, waits for someone to click Process');
   });
 
-  it('changes how often Jira is polled', async () => {
-    let saved = polling;
-    server.use(
-      http.get(`${API}/jira/polling`, () => HttpResponse.json(saved)),
-      http.put(`${API}/jira/polling`, async ({ request }) => {
-        saved = { ...polling, ...((await request.json()) as { intervalMinutes: number }) };
-        return HttpResponse.json(saved);
-      }),
-    );
-    const user = renderPage();
-    expect(await screen.findByText('Every 15 minutes')).toBeInTheDocument();
+  describe('the connection', () => {
+    it('says where Jira is, how often it is checked and what failed', async () => {
+      show('/jira/connection', {
+        ...connection,
+        errors: [{ projectKey: 'DM', error: 'Jira refused the ticket search (HTTP 401)' }],
+      });
+      open();
 
-    await user.click(screen.getByRole('button', { name: 'Edit polling frequency' }));
-    const select = screen.getByRole('combobox', { name: 'Polling frequency' });
-    expect(select).toHaveFocus();
-    await user.selectOptions(select, 'Every 5 minutes');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+      const jira = within(await screen.findByRole('region', { name: 'Jira connection' }));
+      expect(await jira.findByText('https://jira.example.com')).toBeInTheDocument();
+      expect(jira.getByText('Connected')).toBeInTheDocument();
+      expect(jira.getByText(/Checked every 15 minutes, last time 5 minutes ago/)).toBeInTheDocument();
+      expect(jira.getByText('DM: Jira refused the ticket search (HTTP 401)')).toBeInTheDocument();
+    });
 
-    expect(await screen.findByText('Every 5 minutes')).toBeInTheDocument();
-    expect(saved.intervalMinutes).toBe(5);
-    expect(screen.getByRole('button', { name: 'Edit polling frequency' })).toHaveFocus();
+    it('tells a QA lead to ask an admin, and does not ask for the account', async () => {
+      show('/jira/connection', { ...connection, address: '', isConfigured: false });
+      open('qa_lead');
+
+      expect(await screen.findByText(/Ask an admin to connect Jira/)).toBeInTheDocument();
+      expect(screen.queryByText(/personal tokens/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit Jira connection' })).not.toBeInTheDocument();
+    });
+
+    it('lets an admin change the address and how often Jira is checked in one save', async () => {
+      answer('patch', '/settings/jira', account);
+      answer('put', '/jira/polling', connection);
+      const user = open('admin');
+
+      await user.click(await screen.findByRole('button', { name: 'Edit Jira connection' }));
+      const sheet = await panel();
+      const address = await sheet.findByLabelText('Jira address');
+      await waitFor(() => expect(address).toHaveValue('https://jira.example.com'));
+      expect(sheet.getByLabelText('API token')).toHaveValue('');
+      await user.clear(address);
+      await user.type(address, 'https://new.example.com/');
+      await user.click(sheet.getByRole('combobox', { name: 'Check Jira' }));
+      await user.click(await screen.findByRole('option', { name: 'Every 5 minutes' }));
+      await user.click(sheet.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      // The token was not touched, so it is not sent
+      expect(sent).toEqual([
+        {
+          method: 'patch',
+          path: '/settings/jira',
+          body: { jiraBaseUrl: 'https://new.example.com', serviceAccountEmail: 'svc@example.com' },
+        },
+        { method: 'put', path: '/jira/polling', body: { intervalMinutes: 5 } },
+      ]);
+    });
+
+    it('refuses an address that is not a web address', async () => {
+      const user = open('admin');
+      await user.click(await screen.findByRole('button', { name: 'Edit Jira connection' }));
+      const sheet = await panel();
+      const address = await sheet.findByLabelText('Jira address');
+      await waitFor(() => expect(address).toHaveValue('https://jira.example.com'));
+
+      await user.clear(address);
+      await user.type(address, 'jira');
+      await user.click(sheet.getByRole('button', { name: 'Save' }));
+
+      expect(await sheet.findByRole('alert')).toHaveTextContent('Start with https://');
+      expect(sent).toEqual([]);
+    });
+
+    it('says why a check of Jira was refused', async () => {
+      answer('post', '/jira/projects/sync', { message: 'Jira is not connected.' }, 400);
+      const user = open();
+
+      await user.click(await screen.findByRole('button', { name: 'Check Jira now' }));
+
+      expect(await screen.findByText('Jira is not connected.')).toBeInTheDocument();
+    });
   });
 
-  it('shows what failed in the last automatic check', async () => {
-    server.use(
-      http.get(`${API}/jira/polling`, () =>
-        HttpResponse.json({
-          intervalMinutes: 0,
-          lastRunAt: '2026-12-29T10:00:00+00:00',
-          errors: [{ projectKey: 'DM', error: 'Jira refused the ticket search (HTTP 401)' }],
-        }),
-      ),
-    );
-    renderPage();
+  describe('one project', () => {
+    it('answers three questions on one panel and saves them together', async () => {
+      answer('patch', '/jira/projects/DM', demo);
+      const { user, sheet } = await openProject();
 
-    expect(await screen.findByText('Off')).toBeInTheDocument();
-    expect(screen.getByText('DM: Jira refused the ticket search (HTTP 401)')).toBeInTheDocument();
+      expect(sheet.queryByRole('tab')).not.toBeInTheDocument();
+      const headings = sheet.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+      expect(headings).toEqual(['Which tickets?', 'What happens to them?', 'Who can see them?']);
+      expect(sheet.getByRole('checkbox', { name: 'Story' })).toBeChecked();
+      expect(sheet.getByRole('radio', { name: /Process them automatically/ })).toBeChecked();
+      expect(sheet.getByRole('checkbox', { name: /Tess/ })).toBeChecked();
+
+      await user.click(sheet.getByRole('checkbox', { name: 'Ready for QA' }));
+      await user.click(sheet.getByRole('radio', { name: /Wait/ }));
+      await user.click(sheet.getByRole('checkbox', { name: /Vic/ }));
+      await user.click(sheet.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(sent).toEqual([
+        {
+          method: 'patch',
+          path: '/jira/projects/DM',
+          body: {
+            allowedIssueTypes: ['Story'],
+            triggerStatuses: ['Ready for QA'],
+            syncMode: 'manual',
+            fieldsToExtract: [],
+            conditions: demo.conditions,
+            memberIds: ['u-1', 'u-2'],
+          },
+        },
+      ]);
+      expect(screen.getByRole('button', { name: 'Set up Demo' })).toHaveFocus();
+    });
+
+    it('starts at the top, also when the choices of the first question are still loading', async () => {
+      server.use(http.get(`${API}/jira/projects/:key/choices`, () => new Promise(() => {})));
+      show('/jira/projects', [{ ...demo, allowedIssueTypes: [] }]);
+      const user = open();
+
+      await user.click(await screen.findByRole('button', { name: 'Set up Demo' }));
+
+      expect(await screen.findByRole('dialog', { name: 'Demo' })).toHaveFocus();
+    });
+
+    it('asks which field holds the acceptance criteria, and keeps sending the usual fields', async () => {
+      answer('patch', '/jira/projects/DM', demo);
+      const { user, sheet } = await openProject();
+
+      await user.click(
+        sheet.getByRole('combobox', { name: 'Which Jira field holds the acceptance criteria?' }),
+      );
+      await user.click(await screen.findByRole('option', { name: 'Criteria' }));
+      await user.click(sheet.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]?.body?.fieldsToExtract).toEqual([
+        { id: 'description', role: 'primary' },
+        { id: 'comments', role: 'primary' },
+        { id: 'priority', role: 'primary' },
+        { id: 'labels', role: 'primary' },
+        { id: 'customfield_1', role: 'primary', mapTo: 'acceptanceCriteria' },
+      ]);
+    });
+
+    it('keeps field settings from before, under More fields', async () => {
+      const fieldsToExtract = [
+        { id: 'description', role: 'primary' },
+        { id: 'customfield_1', role: 'context', mapTo: 'module' },
+        { id: 'priority', role: 'excluded' },
+      ];
+      show('/jira/projects', [{ ...demo, fieldsToExtract }]);
+      answer('patch', '/jira/projects/DM', demo);
+      const { user, sheet } = await openProject();
+
+      await user.click(sheet.getByRole('button', { name: 'More fields' }));
+      expect(sheet.getByRole('combobox', { name: 'How AI uses Criteria' })).toHaveTextContent('Background');
+      expect(sheet.getByRole('combobox', { name: 'What Criteria fills in' })).toHaveTextContent('Module');
+      await user.click(sheet.getByRole('combobox', { name: 'Add a field' }));
+      await user.click(await screen.findByRole('option', { name: 'Risk' }));
+      await user.click(sheet.getByRole('button', { name: 'Remove Priority' }));
+      await user.click(sheet.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]?.body?.fieldsToExtract).toEqual([
+        fieldsToExtract[0],
+        fieldsToExtract[1],
+        { id: 'customfield_2', role: 'primary' },
+      ]);
+    });
+
+    it('shows the rules to skip tickets as sentences', async () => {
+      answer('patch', '/jira/projects/DM', demo);
+      const { user, sheet } = await openProject();
+
+      const skip = within(sheet.getByRole('group', { name: 'Skip some tickets' }));
+      expect(skip.getByRole('listitem')).toHaveTextContent('Skip a ticket that has the label “wip”');
+      await user.click(skip.getByRole('button', { name: /^Remove: Skip a ticket/ }));
+      expect(skip.queryByRole('listitem')).not.toBeInTheDocument();
+      await user.click(skip.getByRole('button', { name: 'Add a rule' }));
+      await user.click(skip.getByRole('combobox', { name: 'Skip a ticket when its' }));
+      await user.click(await screen.findByRole('option', { name: 'description' }));
+      await user.click(skip.getByRole('combobox', { name: 'Test' }));
+      await user.click(await screen.findByRole('option', { name: 'contains' }));
+      await user.click(skip.getByRole('button', { name: 'Add' }));
+      expect(skip.getByRole('alert')).toHaveTextContent('Enter the text to look for.');
+      await user.type(skip.getByLabelText('Text'), 'draft');
+      await user.click(skip.getByRole('button', { name: 'Add' }));
+
+      expect(skip.getByRole('listitem')).toHaveTextContent(
+        'Skip a ticket when its description contains “draft”',
+      );
+      await user.click(sheet.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]?.body?.conditions).toEqual([
+        { field: 'description', operator: 'contains', value: 'draft' },
+      ]);
+    });
+
+    it('keeps the saved choices when Jira cannot be reached', async () => {
+      show('/jira/projects/:key/choices', { message: 'Unable to reach Jira' }, 502);
+      const user = open();
+      await user.click(await screen.findByRole('button', { name: 'Set up Demo' }));
+      const sheet = await panel();
+
+      expect(await sheet.findByRole('alert')).toHaveTextContent('Unable to reach Jira');
+      expect(sheet.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(sheet.getByRole('checkbox', { name: 'Story' })).toBeChecked();
+    });
+
+    it('does not save the people when they could not be loaded', async () => {
+      show('/jira/people', {}, 500);
+      answer('patch', '/jira/projects/DM', demo);
+      const { user, sheet } = await openProject();
+
+      expect(await sheet.findByText(/could not be loaded/)).toBeInTheDocument();
+      await user.click(sheet.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(sent[0]?.body).not.toHaveProperty('memberIds');
+    });
+
+    it('asks before it throws away changes, and shows why a save failed', async () => {
+      answer('patch', '/jira/projects/DM', { message: 'Not allowed.' }, 403);
+      const { user, sheet } = await openProject();
+      await user.click(sheet.getByRole('checkbox', { name: 'Bug' }));
+
+      await user.click(sheet.getByRole('button', { name: 'Save' }));
+      expect(await sheet.findByText('Not allowed.')).toBeInTheDocument();
+      await user.click(sheet.getByRole('button', { name: 'Cancel' }));
+
+      expect(await screen.findByRole('dialog', { name: 'Discard your changes?' })).toBeInTheDocument();
+    });
+
+    it('says what is lost and what stays before it removes a project', async () => {
+      answer('delete', '/jira/projects/DM', {}, 204);
+      const { user, sheet } = await openProject();
+
+      await user.click(sheet.getByRole('button', { name: 'Remove project' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Remove Demo?' }));
+      expect(dialog.getByText(/settings.*are deleted/i)).toHaveTextContent(
+        /55 tickets.*hidden.*add the project again/i,
+      );
+      expect(sent).toEqual([]);
+      show('/jira/projects', [cards]);
+      await user.click(dialog.getByRole('button', { name: 'Remove project' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(sent[0]).toMatchObject({ method: 'delete', path: '/jira/projects/DM' });
+      expect(screen.getByRole('button', { name: 'Add a project' })).toHaveFocus();
+    });
   });
 
-  it('says why a sync was refused', async () => {
-    const message = 'No Jira workspace credentials configured.';
-    server.use(
-      http.post(`${API}/jira/projects/sync`, () => HttpResponse.json({ message }, { status: 400 })),
-    );
-    const user = renderPage();
+  describe('a new project', () => {
+    it('is picked from the list of Jira, and makes the choice about processing visible', async () => {
+      answer('post', '/jira/projects', demo, 201);
+      const user = open();
 
-    await user.click(screen.getByRole('button', { name: 'Sync All' }));
+      await user.click(await screen.findByRole('button', { name: 'Add a project' }));
+      const sheet = await panel();
+      expect(sheet.queryByText('Which tickets?')).not.toBeInTheDocument();
+      await user.click(await sheet.findByRole('combobox', { name: 'Jira project' }));
+      await user.click(await screen.findByRole('option', { name: 'Web shop (WEB)' }));
+      await sheet.findByRole('checkbox', { name: 'Bug' });
+      await user.click(sheet.getByRole('button', { name: 'Add project' }));
+      expect(await sheet.findByText('Choose one of the two.')).toBeInTheDocument();
+      expect(sent).toEqual([]);
+      await user.click(sheet.getByRole('radio', { name: /Process them automatically/ }));
+      await user.click(sheet.getByRole('button', { name: 'Add project' }));
 
-    expect(await screen.findByText(message)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(sent[0]?.body).toMatchObject({
+        projectKey: 'WEB',
+        projectName: 'Web shop',
+        syncMode: 'auto',
+        allowedIssueTypes: [],
+        memberIds: [],
+      });
+    });
+
+    it('can be typed when Jira does not list it', async () => {
+      show('/jira/projects/available', { message: 'Jira refused the request (HTTP 403)' }, 502);
+      const user = open();
+      await user.click(await screen.findByRole('button', { name: 'Add a project' }));
+      const sheet = await panel();
+
+      expect(await sheet.findByRole('alert')).toHaveTextContent('Jira refused the request (HTTP 403)');
+      await user.type(sheet.getByLabelText('Project key'), 'ops{Enter}');
+
+      expect(await sheet.findByText('Which tickets?')).toBeInTheDocument();
+      expect(sheet.getByRole('heading', { level: 2 })).toHaveTextContent('Add OPS');
+    });
   });
 
-  it('has no WCAG 2.2 AA violations, also while adding a project and editing the frequency', async () => {
-    const user = renderPage();
-    await user.click(await screen.findByRole('button', { name: 'Edit polling frequency' }));
-    await user.click(screen.getByRole('button', { name: 'Add Project' }));
-    await screen.findByRole('button', { name: 'Stop monitoring Test Project' });
+  it.each(['page', 'project', 'connection', 'new project'])(
+    'has no WCAG 2.2 AA violations: %s',
+    async (part) => {
+      const user = open('admin');
+      await screen.findByText('Demo (DM)');
+      const button = {
+        project: 'Set up Demo',
+        connection: 'Edit Jira connection',
+        'new project': 'Add a project',
+      }[part];
+      if (button) {
+        await user.click(await screen.findByRole('button', { name: button }));
+        const sheet = await panel();
+        if (part === 'project') {
+          await sheet.findByRole('checkbox', { name: 'Bug' });
+          await user.click(sheet.getByRole('button', { name: 'More fields' }));
+          await user.click(sheet.getByRole('button', { name: 'Add a rule' }));
+        }
+      }
 
-    expect(await findWcagViolations(document.body)).toEqual([]);
-  });
-
-  it('lists every tester that can be added, beyond the first page of users', async () => {
-    // The API allows at most 100 users in a page and refuses more.
-    const testers = Array.from({ length: 101 }, (_, i) => ({
-      id: `u-${i + 1}`,
-      name: `Tester ${i + 1}`,
-      email: `tester${i + 1}@example.com`,
-      role: 'qa_tester',
-    }));
-    server.use(
-      http.get(`${API}/users`, ({ request }) => {
-        const query = new URL(request.url).searchParams;
-        const page = Number(query.get('page'));
-        const pageSize = Number(query.get('pageSize'));
-        if (pageSize > 100) return HttpResponse.json({ statusCode: 422 }, { status: 422 });
-        return HttpResponse.json({
-          data: testers.slice((page - 1) * pageSize, page * pageSize),
-          pagination: { page, pageSize, total: testers.length },
-        });
-      }),
-    );
-    const { user, drawer } = await openDrawer();
-
-    await user.click(drawer.getByRole('tab', { name: 'Team Access' }));
-
-    expect(await drawer.findByText('Tester 1')).toBeInTheDocument();
-    expect(drawer.getByText('Tester 101')).toBeInTheDocument();
-  });
-
-  it('does not claim that there are no testers when users cannot be loaded', async () => {
-    server.use(http.get(`${API}/users`, () => HttpResponse.json({}, { status: 500 })));
-    const { user, drawer } = await openDrawer();
-
-    await user.click(drawer.getByRole('tab', { name: 'Team Access' }));
-
-    expect(await drawer.findByRole('alert')).toHaveTextContent('Could not load users');
-    expect(drawer.queryByText(/accounts exist yet/)).not.toBeInTheDocument();
-  });
-
-  it('shows the prompt preview for the sample ticket', async () => {
-    const { user, drawer } = await openDrawer();
-
-    await user.click(drawer.getByRole('tab', { name: 'Preview Prompt' }));
-
-    expect(await drawer.findByText(preview.xml)).toBeInTheDocument();
-    expect(drawer.getByText('TES-7')).toBeInTheDocument();
-  });
-
-  it('keeps the drawer open when the preview cannot be shown', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    server.use(
-      http.post(`${API}/jira/projects/TES/prompt-preview`, () =>
-        HttpResponse.json({ projectKey: 'TES', prompt: '', preview: true }),
-      ),
-    );
-    const { user, drawer } = await openDrawer();
-
-    await user.click(drawer.getByRole('tab', { name: 'Preview Prompt' }));
-
-    expect(await drawer.findByText('Something went wrong')).toBeInTheDocument();
-    await user.click(drawer.getByRole('tab', { name: 'Sync Rules' }));
-    expect(await drawer.findByText('1. Monitored Issue Types')).toBeInTheDocument();
-  });
-
-  it('has no scoring settings of its own', async () => {
-    renderPage();
-
-    expect(await screen.findByRole('button', { name: 'RULES' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'SCORING' })).not.toBeInTheDocument();
-  });
-
-  it.each([
-    'Sync Rules',
-    'Team Access',
-    'Preview Prompt',
-  ] as const)('RULES drawer, %s: no WCAG 2.2 AA violations', async (tab) => {
-    const { user, drawer } = await openDrawer();
-
-    await user.click(await drawer.findByRole('tab', { name: tab }));
-    await waitFor(() => expect(drawer.queryByText(/^(Loading|Fetching)/)).not.toBeInTheDocument());
-
-    expect(await findWcagViolations(screen.getByRole('dialog'))).toEqual([]);
-  });
+      const root = button ? screen.getByRole('dialog') : document.body;
+      expect(await findWcagViolations(root)).toEqual([]);
+    },
+  );
 });

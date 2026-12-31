@@ -97,12 +97,10 @@ export const queryKeys = {
     stats: () => [...queryKeys.jiraTickets.all, 'stats'] as const,
     detail: (id: string) => [...queryKeys.jiraTickets.all, 'detail', id] as const,
     projects: () => [...queryKeys.jiraTickets.all, 'projects'] as const,
-    projectDetail: (id: string) => [...queryKeys.jiraTickets.all, 'project', id] as const,
-    webhooks: () => [...queryKeys.jiraTickets.all, 'webhooks'] as const,
-    polling: () => [...queryKeys.jiraTickets.all, 'polling'] as const,
-    projectConfig: (key: string) => [...queryKeys.jiraTickets.all, 'config', key] as const,
-    projectMeta: (key: string) => [...queryKeys.jiraTickets.all, 'meta', key] as const,
-    projectMembers: (key: string) => [...queryKeys.jiraTickets.all, 'members', key] as const,
+    availableProjects: () => [...queryKeys.jiraTickets.all, 'available-projects'] as const,
+    projectChoices: (key: string) => [...queryKeys.jiraTickets.all, 'choices', key] as const,
+    people: () => [...queryKeys.jiraTickets.all, 'people'] as const,
+    connection: () => [...queryKeys.jiraTickets.all, 'connection'] as const,
     projectPromptPreview: (key: string) => [...queryKeys.jiraTickets.all, 'prompt-preview', key] as const,
   },
 
@@ -140,7 +138,6 @@ export const queryKeys = {
   users: {
     all: ['users'] as const,
     list: () => [...queryKeys.users.all, 'list'] as const,
-    everyone: () => [...queryKeys.users.all, 'everyone'] as const,
     detail: (id: string) => [...queryKeys.users.all, 'detail', id] as const,
   },
 

@@ -25,9 +25,9 @@ After a sync, projects with automatic processing go on to [ticket processing](ti
 
 ## Polling
 
-- Every 5, 15, 30 or 60 minutes, or off. The default is 15 minutes. Admins change it on `/admin/jira`.
+- Every 5, 15, 30 or 60 minutes, or off. The default is 15 minutes. Admins change it in [Connector Settings](connector-settings.md).
 - The scheduler ticks every minute and the task checks whether a poll is due, so a change needs no restart. A poll does not start while another one runs.
-- The page shows when the last poll ran and what failed.
+- Connector Settings shows when the last poll ran and what failed. "Check Jira now" on that page is Sync All.
 
 ## Webhooks
 
@@ -46,5 +46,5 @@ Differences from NestJS: it accepted requests without a signature, showed the se
 ## Not included
 
 - Tickets deleted in Jira, or moved out of the filters, stay in ReqForce.
-- After the filters or field mappings change, polling picks up older tickets only when they change. Sync All fetches them.
+- After the filters or fields in [Connector Settings](connector-settings.md) change, polling picks up older tickets only when they change. Sync All fetches them.
 - A page for webhooks.

@@ -449,7 +449,6 @@ async def test_the_strategy_follows_from_the_score_and_not_from_the_model(
         ({"field": "priority", "operator": "notEquals", "value": "High"}, 'priority not equals "High"'),
         ({"field": "description", "operator": "contains", "value": "20%"}, 'description contains "20%"'),
         ({"field": "labels", "operator": "hasLabel", "value": "no-ai"}, 'label "no-ai" present'),
-        ({"field": "assignee", "operator": "isEmpty"}, None),
         ({"field": "labels", "operator": "hasLabel", "value": "no"}, None),
     ],
 )

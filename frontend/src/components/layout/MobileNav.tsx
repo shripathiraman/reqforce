@@ -1,4 +1,4 @@
-import { navSections } from '@/config/navigation.config';
+import { getVisibleSections } from '@/config/navigation.config';
 import { BrandMark } from '@/components/shared/BrandMark';
 import { useBranding } from '@/providers/BrandingProvider';
 import { SidebarItem } from './SidebarItem';
@@ -36,11 +36,9 @@ export function MobileNav() {
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Mobile navigation">
-          {navSections
-            .filter((section) => !section.adminOnly || user?.role === 'admin')
-            .map((section, idx) => (
+          {getVisibleSections(user?.role).map((section, idx) => (
             <div key={section.id}>
-              {section.adminOnly ? (
+              {section.roles ? (
                 <div className="mx-3 my-2 border-t border-slate-100 dark:border-slate-800" />
               ) : (
                 idx > 0 && <Separator className="my-2" />

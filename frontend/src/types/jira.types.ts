@@ -21,27 +21,13 @@ export type JiraTicketStatus =
   | 'ready_for_generation'
   | 'skipped';
 
-export interface JiraProject {
-  id: string;
-  projectKey: string;
-  projectName: string;
-  pollingEnabled: boolean;
-  createdAt: string;
-  updatedAt?: string;
-  ticketCount?: number;
-  lastSyncedAt?: string | null;
-}
-
-export interface JiraPolling {
+export interface JiraConnection {
+  address: string;
+  isConfigured: boolean;
   /** 0 is off */
   intervalMinutes: number;
   lastRunAt: string | null;
   errors: { projectKey: string; error: string }[];
-}
-
-export interface ProjectMember {
-  userId: string;
-  addedAt: string;
 }
 
 export interface JiraWorkspaceConfig {
@@ -205,18 +191,6 @@ export interface JiraWebhookPayload {
   };
 }
 
-export interface AddProjectPayload {
-  projectKey: string;
-  projectName: string;
-  pollingEnabled?: boolean;
-}
-
-export interface UpdateProjectPayload {
-  projectKey?: string;
-  projectName?: string;
-  pollingEnabled?: boolean;
-}
-
 export type ConditionOperator =
   | 'isEmpty'
   | 'isNotEmpty'
@@ -226,7 +200,6 @@ export type ConditionOperator =
   | 'hasLabel';
 
 export interface SkipCondition {
-  id?: string; // For React keys
   field: string;
   operator: ConditionOperator;
   value?: string;
@@ -248,83 +221,66 @@ export interface FieldAssignment {
   mapTo?: SystemColumn;
 }
 
-
-export interface JiraProjectConfig {
-  id: string;
-  projectKey: string;
+export interface ProjectSettings {
+  /** An empty list lets every type or status through */
   allowedIssueTypes: string[];
   triggerStatuses: string[];
   syncMode: 'auto' | 'manual';
+  /** An empty list sends the usual fields to AI */
   fieldsToExtract: FieldAssignment[];
   conditions: SkipCondition[];
+}
+
+export interface JiraProject extends ProjectSettings {
+  id: string;
+  projectKey: string;
+  projectName: string;
+  pollingEnabled: boolean;
+  ticketCount: number;
+  lastSyncedAt: string | null;
   createdAt: string;
-  updatedAt: string;
 }
 
-export interface SaveProjectConfigPayload {
-  issueTypes?: string[];
-  statusTriggers?: string[];
-  syncMode?: 'auto' | 'manual';
-  fieldsToExtract?: FieldAssignment[];
-  conditions?: SkipCondition[];
-}
+export type UpdateProjectPayload = ProjectSettings & {
+  /** Left out, the people stay as they are */
+  memberIds?: string[];
+};
 
-export interface JiraProjectMetaIssueType {
+export type CreateProjectPayload = UpdateProjectPayload & {
+  projectKey: string;
+  projectName: string;
+};
+
+export interface AvailableProject {
+  key: string;
   name: string;
-  iconUrl?: string;
 }
 
-export interface JiraProjectMetaStatus {
-  name: string;
-  statusCategory?: string;
-}
-
-export interface JiraProjectMetaField {
+export interface JiraField {
   id: string;
   name: string;
   custom: boolean;
 }
 
-export interface JiraProjectMeta {
-  projectKey: string;
-  issueTypes: JiraProjectMetaIssueType[];
-  statuses: JiraProjectMetaStatus[];
-  fields: JiraProjectMetaField[];
+export interface ProjectChoices {
+  issueTypes: string[];
+  statuses: string[];
+  fields: JiraField[];
 }
 
-// ─── Webhook Types ───────────────────────────────────────
-
-export type JiraWebhookEvent =
-  | 'jira:issue_created'
-  | 'jira:issue_updated'
-  | 'jira:issue_deleted'
-  | 'jira:sprint_started'
-  | 'jira:sprint_closed';
-
-export interface JiraWebhookRegistration {
+/** A tester or viewer. Admins and QA leads see every project. */
+export interface ProjectPerson {
   id: string;
   name: string;
-  callbackUrl: string;
-  events: JiraWebhookEvent[];
-  projectKey: string | null;
-  active: boolean;
-  secret: string;
-  triggerCount: number;
-  lastTriggeredAt: string | null;
-  createdBy: string;
-  createdAt: string;
-  updatedAt: string;
+  email: string;
+  role: 'qa_tester' | 'viewer';
+  projects: string[];
 }
 
-export interface RegisterWebhookPayload {
-  name: string;
-  events: JiraWebhookEvent[];
-  projectKey?: string;
-}
-
-export interface UpdateWebhookPayload {
-  name?: string;
-  events?: JiraWebhookEvent[];
-  active?: boolean;
-  projectKey?: string;
+export interface PromptPreview {
+  xml: string;
+  systemPrompt: string;
+  sampleTicketKey: string | null;
+  fieldBreakdown: { primary: string[]; context: string[]; excluded: string[] };
+  emptyFields: string[];
 }
