@@ -28,34 +28,32 @@ from src.identity.security import (
     hash_password,
     verify_password,
 )
+from src.identity.sessions.models import UserSession
+from src.identity.sessions.service import (
+    delete_expired_sessions,
+    end_session,
+    limits,
+    start_session,
+)
 from src.identity.users.models import User, UserRole, UserStatus
 
 logger = structlog.get_logger(__name__)
 
 
-def _issue_tokens(user: User) -> tuple[str, str, int]:
-    role_val = user.role.value if hasattr(user.role, "value") else str(user.role)
-    payload = {
-        "sub": str(user.id),
-        "email": user.email,
-        "name": user.name,
-        "role": role_val,
-        "tenantId": str(user.tenant_id) if user.tenant_id else settings.default_tenant_id,
-    }
-    access_token = create_jwt_token(payload, settings.jwt_access_expiry)
-    refresh_token = create_jwt_token(payload, settings.jwt_refresh_expiry)
-    return access_token, refresh_token, settings.jwt_access_expiry
+async def _start_session(db: AsyncSession, user: User) -> TokenSessionResponse:
+    """Sign `user` in, and commit."""
+    await delete_expired_sessions(db, user.id)
+    session = start_session(db, user.id)
+    await db.commit()
 
-
-def _to_session_response(
-    user: User, access_token: str, refresh_token: str, expires_in: int
-) -> TokenSessionResponse:
-    role_val = user.role.value if hasattr(user.role, "value") else str(user.role)
+    left = limits(session)
+    token = create_jwt_token({"sub": str(user.id), "sid": str(session.id)}, left.secondsLeft)
     return TokenSessionResponse(
-        accessToken=access_token,
-        refreshToken=refresh_token,
-        expiresIn=expires_in,
-        user=AuthUserSummary(id=user.id, email=user.email, name=user.name, role=role_val),
+        accessToken=token,
+        session=left,
+        user=AuthUserSummary(
+            id=user.id, email=user.email, name=user.name, role=user.role.value
+        ),
     )
 
 
@@ -84,13 +82,10 @@ async def register_user(
     db.add(user)
     await db.flush()
 
-    access_token, refresh_token, expires_in = _issue_tokens(user)
-    user.refresh_token = refresh_token
-    await db.commit()
-    await db.refresh(user)
+    response = await _start_session(db, user)
 
     logger.info("user_registered", email=user.email)
-    return _to_session_response(user, access_token, refresh_token, expires_in)
+    return response
 
 
 async def login_user(
@@ -146,10 +141,7 @@ async def login_user(
             email=user.email,
         )
 
-    access_token, refresh_token, expires_in = _issue_tokens(user)
-    user.refresh_token = refresh_token
-    await db.commit()
-    await db.refresh(user)
+    response = await _start_session(db, user)
 
     try:
         await log_audit_event(
@@ -168,34 +160,7 @@ async def login_user(
         logger.error("login_audit_failed", user_id=str(user.id), error=str(exc))
 
     logger.info("user_logged_in", email=user.email)
-    return _to_session_response(user, access_token, refresh_token, expires_in)
-
-
-async def refresh_session_tokens(
-    db: AsyncSession, refresh_token: str
-) -> TokenSessionResponse:
-    payload = decode_jwt_token(refresh_token)
-    email = payload.get("email")
-    if not email:
-        raise UnauthorizedError("Invalid refresh token")
-
-    user = await _find_user_by_email(db, email)
-    if user is None or user.status != UserStatus.ACTIVE:
-        raise UnauthorizedError("Invalid refresh token")
-
-    if user.refresh_token != refresh_token:
-        # Possible token reuse detected — revoke active session
-        user.refresh_token = None
-        await db.commit()
-        logger.warning("refresh_token_reuse_detected", user_id=str(user.id))
-        raise UnauthorizedError("Refresh token has been revoked")
-
-    new_access, new_refresh, expires_in = _issue_tokens(user)
-    user.refresh_token = new_refresh
-    await db.commit()
-    await db.refresh(user)
-
-    return _to_session_response(user, new_access, new_refresh, expires_in)
+    return response
 
 
 async def forgot_password(db: AsyncSession, email: str) -> MessageResponse:
@@ -209,12 +174,10 @@ async def forgot_password(db: AsyncSession, email: str) -> MessageResponse:
     )
 
 
-async def logout_user(db: AsyncSession, user_id: UUID) -> None:
-    user = await db.get(User, user_id)
-    if user is not None:
-        user.refresh_token = None
-        await db.commit()
-    logger.info("user_logged_out", user_id=str(user_id))
+async def logout_user(db: AsyncSession, session: UserSession) -> None:
+    await end_session(db, session.id)
+    await db.commit()
+    logger.info("user_logged_out", user_id=str(session.user_id))
 
 
 async def get_user_profile(db: AsyncSession, user_id: UUID) -> UserProfileResponse:
@@ -259,10 +222,7 @@ async def complete_forced_password_change(
     user.password_hash = hash_password(new_password)
     user.must_change_password = False
 
-    access_token, refresh_token, expires_in = _issue_tokens(user)
-    user.refresh_token = refresh_token
-    await db.commit()
-    await db.refresh(user)
+    response = await _start_session(db, user)
 
     logger.info("password_changed", user_id=str(user.id))
-    return _to_session_response(user, access_token, refresh_token, expires_in)
+    return response

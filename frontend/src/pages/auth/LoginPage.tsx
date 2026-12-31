@@ -11,6 +11,13 @@ import { authService } from '@/services/auth.service';
 import type { AuthResponse, User as AppUser } from '@/types/user.types';
 import { getErrorMessage } from '@/utils/http';
 import { cn } from '@/utils/cn';
+import { readSignedOutReason } from '@/utils/session';
+
+const SIGNED_OUT = {
+  idle: 'You were signed out because there was no activity.',
+  maximum: 'You were signed out because your session reached its maximum length.',
+  ended: 'Your session has ended.',
+};
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -18,6 +25,7 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [signedOutReason] = useState(readSignedOutReason);
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string; general?: string }>({});
@@ -70,7 +78,7 @@ export function LoginPage() {
         firstName: parsedName.firstName,
         lastName: parsedName.lastName,
         role: response.user.role,
-      } as AppUser, response.refreshToken);
+      } as AppUser, response.session);
 
       if (rememberMe) {
         localStorage.setItem('remember_me', 'true');
@@ -97,6 +105,12 @@ export function LoginPage() {
             Sign in to your account to continue
           </p>
         </div>
+
+        {signedOutReason && (
+          <p role="status" className="rounded-lg border bg-muted px-3 py-2.5 text-sm text-foreground">
+            {SIGNED_OUT[signedOutReason]} Sign in to continue.
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* General error */}

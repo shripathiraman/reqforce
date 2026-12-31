@@ -1,5 +1,6 @@
 import axios from 'axios';
-import { apiConfig } from '@/config/api.config';
+import { apiConfig, endpoints } from '@/config/api.config';
+import { clearSession, reasonForEnd } from '@/utils/session';
 
 export const apiClient = axios.create({
   baseURL: apiConfig.baseURL,
@@ -18,15 +19,18 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Response interceptor to handle 401s
+// The API refuses a session that has ended
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
-    // Stage 1: Basic redirect on 401. 
-    // Future: implement JWT refresh rotation here
     if (error.response?.status === 401) {
-      localStorage.removeItem('access_token');
-      localStorage.removeItem('user');
+      const token = localStorage.getItem('access_token');
+      const isCurrent = error.config?.headers?.Authorization === `Bearer ${token}`;
+      // A late answer to an earlier session says nothing about this one
+      if (token && !isCurrent) return Promise.reject(error);
+      if (token && error.config?.url !== endpoints.auth.login) {
+        clearSession(reasonForEnd() ?? 'ended');
+      }
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }

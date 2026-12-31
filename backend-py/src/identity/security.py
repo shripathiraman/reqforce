@@ -15,6 +15,8 @@ from src.audit.tracking import Actor, track
 from src.config import settings
 from src.database import get_db, set_tenant_context
 from src.exceptions import ForbiddenError, UnauthorizedError
+from src.identity.sessions.models import UserSession
+from src.identity.sessions.service import find_open_session
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -26,6 +28,7 @@ class CurrentUser:
     name: str
     role: str
     tenant_id: str
+    session: UserSession
 
     @property
     def user_id(self) -> UUID:
@@ -68,21 +71,27 @@ async def get_current_user(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise UnauthorizedError("Missing or invalid authorization header")
 
-    payload = decode_jwt_token(credentials.credentials)
-    sub = payload.get("sub")
-    if not sub or payload.get("purpose") == "change-password":
+    # A token from before 2026-12-31 has no session, and a change-password token never has one
+    session_id = decode_jwt_token(credentials.credentials).get("sid")
+    if not session_id:
         raise UnauthorizedError("Invalid access token")
+    found = await find_open_session(db, UUID(session_id))
+    if found is None:
+        raise UnauthorizedError("Your session has ended")
+    # From the database and not from the token, so that a new role counts at once
+    session, account = found
 
-    tenant_id = payload.get("tenantId") or settings.default_tenant_id
+    tenant_id = str(account.tenant_id or settings.default_tenant_id)
     # Enforce PostgreSQL RLS for this authenticated user's tenant
     await set_tenant_context(db, tenant_id)
 
     user = CurrentUser(
-        sub=str(sub),
-        email=str(payload.get("email", "")),
-        name=str(payload.get("name", "")),
-        role=str(payload.get("role", "viewer")),
-        tenant_id=str(tenant_id),
+        sub=str(account.id),
+        email=account.email,
+        name=account.name,
+        role=account.role.value,
+        tenant_id=tenant_id,
+        session=session,
     )
     ip_address = request.client.host if request.client else None
     actor = Actor(

@@ -47,8 +47,6 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(
         default="abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
     )
-    jwt_access_expiry: int = 900
-    jwt_refresh_expiry: int = 604800
 
     # Encryption (AES-256)
     aes_encryption_key: str = ""

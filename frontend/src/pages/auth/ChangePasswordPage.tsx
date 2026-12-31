@@ -83,7 +83,7 @@ export function ChangePasswordPage() {
           firstName: parsedName.firstName,
           lastName: parsedName.lastName,
           role: response.user.role,
-        } as AppUser, response.refreshToken);
+        } as AppUser, response.session);
         navigate('/apps', { replace: true });
       }
     } catch (error: unknown) {

@@ -23,9 +23,6 @@ export const useLogin = (): UseMutationResult<AuthResponse, Error, LoginCredenti
       // Store token in local storage
       if (typeof window !== 'undefined') {
         localStorage.setItem('access_token', data.accessToken);
-        if (data.refreshToken) {
-          localStorage.setItem('refresh_token', data.refreshToken);
-        }
       }
     },
     onError: (error) => {
@@ -47,9 +44,6 @@ export const useSignup = (): UseMutationResult<unknown, Error, RegisterCredentia
       queryClient.setQueryData(['auth', 'me'], data.user || data);
       if (typeof window !== 'undefined') {
         localStorage.setItem('access_token', data.accessToken);
-        if (data.refreshToken) {
-          localStorage.setItem('refresh_token', data.refreshToken);
-        }
       }
     },
   });
@@ -67,7 +61,6 @@ export const useLogout = (): UseMutationResult<void, Error> => {
       queryClient.invalidateQueries({ queryKey: ['auth'] });
       if (typeof window !== 'undefined') {
         localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
       }
     },
   });

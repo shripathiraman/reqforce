@@ -1,11 +1,11 @@
 /**
  * Authentication Service
- * Handles login, register, token refresh, and logout
+ * Handles login, register, session activity, and logout
  */
 
 import { apiClient } from './api.client';
 import { endpoints } from '@/config/api.config';
-import type { LoginCredentials, RegisterCredentials, ForgotPasswordCredentials, AuthResponse, User } from '@/types/user.types';
+import type { LoginCredentials, RegisterCredentials, ForgotPasswordCredentials, AuthResponse, SessionLimits, User } from '@/types/user.types';
 
 export const authService = {
   /**
@@ -25,13 +25,10 @@ export const authService = {
   },
 
   /**
-   * Refresh access token using refresh token
+   * Tell the API that the person did something, which extends the session
    */
-  refreshToken: async (): Promise<AuthResponse> => {
-    const refreshToken = localStorage.getItem('refresh_token');
-    const response = await apiClient.post<AuthResponse>(endpoints.auth.refresh, {
-      refreshToken,
-    });
+  reportActivity: async (): Promise<SessionLimits> => {
+    const response = await apiClient.post<SessionLimits>(endpoints.auth.activity);
     return response.data;
   },
 
@@ -52,10 +49,14 @@ export const authService = {
   },
 
   /**
-   * Logout (clear tokens on backend, optional)
+   * End the session on the server
    */
   logout: async (): Promise<void> => {
-    await apiClient.post(endpoints.auth.logout);
+    // Read now, because the caller clears it before the request leaves
+    const token = localStorage.getItem('access_token');
+    await apiClient.post(endpoints.auth.logout, undefined, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
   },
 
   /**

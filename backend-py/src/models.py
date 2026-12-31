@@ -1,7 +1,8 @@
-"""Central registry importing all 25 SQLAlchemy 2.0 models for Alembic metadata discovery."""
+"""Central registry importing all 26 SQLAlchemy 2.0 models for Alembic metadata discovery."""
 
 from src.assistant.chatbot.models import ChatMessage, ChatSession
 from src.audit.models import AuditLog
+from src.identity.sessions.models import UserSession
 from src.identity.tenants.models import Tenant
 from src.identity.users.models import User
 from src.pipeline.evaluation.models import EvaluationResult, EvaluationRun
@@ -44,4 +45,5 @@ __all__ = [
     "TicketCoverage",
     "TokenUsage",
     "User",
+    "UserSession",
 ]

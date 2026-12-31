@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from src.identity.sessions.schemas import SessionLimits
+
 
 class RegisterRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
@@ -15,10 +17,6 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     password: str = Field(min_length=1, max_length=128)
-
-
-class RefreshTokenRequest(BaseModel):
-    refreshToken: str = Field(min_length=1)
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -40,8 +38,7 @@ class AuthUserSummary(BaseModel):
 
 class TokenSessionResponse(BaseModel):
     accessToken: str
-    refreshToken: str
-    expiresIn: int
+    session: SessionLimits
     user: AuthUserSummary
 
 

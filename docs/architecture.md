@@ -23,7 +23,7 @@ What exists and what works, checked against the code on 2026-12-30. When you tur
 
 | Package | Contents |
 |---|---|
-| `identity/` | Login, users, profile, tenants, roles, encryption |
+| `identity/` | Login, sessions, users, profile, tenants, roles, encryption |
 | `pipeline/` | Jira, parsing, scoring, generation, evaluation |
 | `workspace/` | Test cases, templates, coverage, human review (HITL), exports |
 | `platform/` | Settings, LLM calls, project scoring config, dashboard, notifications, token usage |
@@ -55,7 +55,7 @@ This table covers `backend-py/`. "Stub" means that the endpoint answers but the 
 
 | Area | State | Detail |
 |---|---|---|
-| Login, users, roles | Works | "Forgot password" replies that an email was sent, but none is. |
+| Login, users, roles | Works | A session ends after 30 minutes without activity or after 8 hours, see the [spec](specs/sessions.md). "Forgot password" replies that an email was sent, but none is. "Remember me" on the sign-in page does nothing. |
 | Test cases | Partial | List, edit (steps included), approve, reject and regenerate work. |
 | Exports | Works | CSV and Excel with one row for each test step, and JSON for the import into Zephyr Scale or Xray (the import itself was not tried). People choose the filters and fields. PDF is out of scope. People see only their own exports. |
 | Settings, budgets, templates, project scoring config | Partial | Saved. The AI settings and the budget apply to every AI call. Scoring reads the templates and the project's scoring config. AI keys are encrypted. Settings that the legacy backend saved are read until an admin saves new ones. Everyone who is signed in can read the feature flags. An admin sets the name, icon and main colour for everyone, see the [spec](specs/branding.md). |
