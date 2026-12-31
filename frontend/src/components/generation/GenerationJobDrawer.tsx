@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useGenerationJobDetail } from '@/hooks/useGenerationQueue';
 import type { GenerationJob } from '@/types/generation.types';
+import { AcceptanceCriteria } from '@/components/shared/AcceptanceCriteria';
 
 interface GenerationJobDrawerProps {
   jobId: string | null;
@@ -163,11 +164,9 @@ export function GenerationJobDrawer({
                     <p className="text-sm text-muted-foreground">
                       No test case covers these acceptance criteria:
                     </p>
-                    <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
-                      {displayJob.uncoveredCriteria.map((criterion) => (
-                        <li key={criterion}>{criterion}</li>
-                      ))}
-                    </ul>
+                    <div className="mt-1">
+                      <AcceptanceCriteria items={displayJob.uncoveredCriteria} marker="bullet" />
+                    </div>
                   </>
                 )}
 

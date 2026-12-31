@@ -196,3 +196,48 @@ describe('the review queue', () => {
     expect(screen.getByText('As text')).toBeInTheDocument();
   });
 });
+
+describe('acceptance criteria in Gherkin', () => {
+  const scenario = 'AC1. It works\nGiven a user\nWhen they sign in';
+  const keywords = () => Array.from(document.querySelectorAll('strong')).map((k) => k.textContent);
+
+  it('are formatted in the ticket drawer, without a number for a single one', async () => {
+    show(drawer({ acceptanceCriteria: [scenario] }));
+
+    expect(await screen.findByRole('heading', { name: 'AC1. It works' })).toBeInTheDocument();
+    expect(keywords()).toEqual(['Given', 'When']);
+    expect(await findWcagViolations(document.body)).toEqual([]);
+  });
+
+  it('are formatted in the proposal of the AI', async () => {
+    show(
+      drawer({
+        requirementEvaluation: {
+          improvements: [],
+          breakdown: {},
+          revisedStoryProposal: 'Acceptance Criteria:\n1. Given a user When they sign in Then it works',
+        },
+      } as unknown as Partial<JiraTicket>),
+    );
+    await userEvent.click(await screen.findByRole('tab', { name: /^Requirement/ }));
+    await userEvent.click(screen.getByRole('button', { name: /AI-Revised Story Proposal/ }));
+
+    expect(keywords()).toEqual(['Given', 'When', 'Then']);
+  });
+
+  it('are formatted in the review queue', async () => {
+    server.use(
+      http.get(`${API}/hitl/tasks`, () =>
+        HttpResponse.json([
+          { ...review, requirementSnapshot: { title: 'Log in', acceptanceCriteria: [scenario] } },
+        ]),
+      ),
+    );
+    show(<HITLWorkbenchPage />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /Log in/ }));
+
+    expect(screen.getByRole('heading', { name: 'AC1. It works' })).toBeInTheDocument();
+    expect(keywords()).toEqual(['Given', 'When']);
+  });
+});

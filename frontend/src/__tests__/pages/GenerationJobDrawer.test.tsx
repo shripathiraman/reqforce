@@ -54,6 +54,18 @@ describe('the details of a generation job', () => {
     expect(await findWcagViolations(screen.getByRole('dialog'))).toEqual([]);
   });
 
+  it('formats an uncovered criterion written in Gherkin', async () => {
+    await openDrawer({
+      progress: {
+        ...job.progress,
+        coverageSummary: { uncovered: ['AC2. Locked\nGiven five tries'] },
+      },
+    });
+
+    expect(screen.getByRole('heading', { name: 'AC2. Locked' })).toBeInTheDocument();
+    expect(screen.getByText('Given').tagName).toBe('STRONG');
+  });
+
   it('says why a queued job waits', async () => {
     await openDrawer({
       status: 'queued',
