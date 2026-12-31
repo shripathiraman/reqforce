@@ -1,6 +1,6 @@
 # ReqForce
 
-Before writing code, read [ADR 0001](docs/adr/0001-development-standards.md) sections 1, 2, 7 and 8, plus those for your area: 3 and 5 (UI), 4 (backend), 6 (agents and LLM calls). It wins over any skill or other document. Do not weaken a rule or a check to make a change pass.
+Before writing code, read [ADR 0001](docs/adr/0001-development-standards.md) sections 1, 2, 7 and 8 and "How this is enforced", plus those for your area: 3 and 5 (UI), 4 (backend), 6 (agents and LLM calls). It wins over any skill or other document. Do not weaken a rule or a check to make a change pass.
 
 ## Always
 
