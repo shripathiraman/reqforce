@@ -7,12 +7,11 @@ import { FloatingChatbot } from '@/components/shared/FloatingChatbot';
 import { useChatbot } from '@/providers/ChatbotProvider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useRecordRecentPage } from '@/hooks/useRecentPages';
-import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 
 export function AppShell() {
   useRecordRecentPage();
   const { isOpen, sessionId, close } = useChatbot();
-  const isChatbotEnabled = useFeatureFlag('floating_chatbot');
   const isMobileNavEnabled = useFeatureFlag('mobile_navigation');
 
   return (
@@ -35,7 +34,7 @@ export function AppShell() {
 
         <BottomNav />
 
-        {isChatbotEnabled && isOpen && sessionId && (
+        {isOpen && sessionId && (
           <FloatingChatbot sessionId={sessionId} onClose={close} />
         )}
       </div>

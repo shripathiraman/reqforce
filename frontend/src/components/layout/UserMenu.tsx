@@ -1,7 +1,7 @@
 import { CircleUser, LogOut, Monitor, Moon, Sun } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider';
-import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 import { useTheme } from '@/providers/ThemeProvider';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {

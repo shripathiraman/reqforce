@@ -8,14 +8,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useFeatureFlags } from '@/providers/FeatureFlagsProvider';
+import { useFeatureFlags } from '@/hooks/useFeatureFlags';
 import { cn } from '@/utils/cn';
 
 const CATEGORY_COLORS: Record<string, string> = {
   core: 'bg-blue-100 text-blue-900 dark:bg-blue-900 dark:text-blue-100',
   optimization: 'bg-purple-100 text-purple-900 dark:bg-purple-900 dark:text-purple-100',
-  beta: 'bg-yellow-100 text-yellow-900 dark:bg-yellow-900 dark:text-yellow-100',
-  experimental: 'bg-red-100 text-red-900 dark:bg-red-900 dark:text-red-100',
 };
 
 export function FeatureFlagsManagement() {
@@ -24,12 +22,10 @@ export function FeatureFlagsManagement() {
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
     core: true,
     optimization: true,
-    beta: true,
-    experimental: true,
   });
 
   const flagsArray = Object.values(flags).sort((a, b) => {
-    const categoryOrder = { core: 0, optimization: 1, beta: 2, experimental: 3 };
+    const categoryOrder = { core: 0, optimization: 1 };
     return categoryOrder[a.category] - categoryOrder[b.category];
   });
 
@@ -53,18 +49,11 @@ export function FeatureFlagsManagement() {
     return acc;
   }, {});
 
-  const categoryOrder: Array<'core' | 'optimization' | 'beta' | 'experimental'> = [
-    'core',
-    'optimization',
-    'beta',
-    'experimental',
-  ];
+  const categoryOrder = ['core', 'optimization'] as const;
 
   const categoryTitles: Record<string, string> = {
     core: 'Core',
     optimization: 'Optimization',
-    beta: 'Beta',
-    experimental: 'Experimental',
   };
 
   const toggleCategory = (category: string) => {
@@ -84,13 +73,15 @@ export function FeatureFlagsManagement() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="h-9 pl-9 pr-9"
+            aria-label="Search feature flags"
             placeholder="Search feature flags..."
           />
           {search && (
             <button
               type="button"
+              aria-label="Clear search"
               onClick={() => setSearch('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="absolute right-2 top-1/2 -translate-y-1/2 flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -161,8 +152,11 @@ export function FeatureFlagsManagement() {
                             <CardDescription className="mt-1">{flag.description}</CardDescription>
                           </div>
                           <button
+                            type="button"
+                            role="switch"
+                            aria-checked={flag.enabled}
                             onClick={() => setFlag(flag.key, !flag.enabled)}
-                            aria-label={`${flag.enabled ? 'Disable' : 'Enable'} ${flag.name}`}
+                            aria-label={flag.name}
                             className={cn(
                               'group relative inline-flex h-8 w-14 flex-shrink-0 items-center rounded-full border p-1 transition-all focus:outline-none focus:ring-2 focus:ring-offset-2',
                               flag.enabled
@@ -171,11 +165,12 @@ export function FeatureFlagsManagement() {
                             )}
                           >
                             <span
+                              aria-hidden="true"
                               className={cn(
-                                'pointer-events-none absolute left-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[10px] font-bold shadow-lg ring-1 ring-black/5 transition-transform duration-200 ease-out',
+                                'pointer-events-none absolute left-1 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[10px] font-bold shadow-lg ring-1 ring-black/5 transition-transform duration-200 ease-out motion-reduce:transition-none',
                                 flag.enabled
-                                  ? 'translate-x-6 text-emerald-600'
-                                  : 'translate-x-0 text-slate-500',
+                                  ? 'translate-x-6 text-emerald-800'
+                                  : 'translate-x-0 text-slate-700',
                               )}
                             >
                               {flag.enabled ? 'ON' : 'OFF'}
@@ -183,20 +178,6 @@ export function FeatureFlagsManagement() {
                           </button>
                         </div>
                       </CardHeader>
-
-                      {flag.rollout !== undefined && flag.rollout < 100 && (
-                        <CardContent className="pt-0">
-                          <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-                            <div className="h-2 w-12 rounded-full bg-muted overflow-hidden">
-                              <div
-                                className="h-full bg-primary transition-all"
-                                style={{ width: `${flag.rollout}%` }}
-                              />
-                            </div>
-                            <span>{flag.rollout}% rollout</span>
-                          </div>
-                        </CardContent>
-                      )}
                     </Card>
                   ))}
                 </CardContent>

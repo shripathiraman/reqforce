@@ -26,7 +26,7 @@ import { toast } from 'sonner';
 import { ClipboardList, CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import type { TestCase, TestCaseFilters, TestCasePriority, TestCaseStatus, TestCaseType } from '@/types/test-case.types';
 import { getErrorMessage, getPaginatedItems } from '@/utils/http';
-import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 import { cn } from '@/utils/cn';
 
 function QualityScoreBadge({ testCaseId }: { testCaseId: string }) {

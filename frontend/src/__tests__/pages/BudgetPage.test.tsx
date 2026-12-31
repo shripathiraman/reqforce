@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
+import { AuthProvider } from '@/providers/AuthProvider';
 import { FeatureFlagsProvider } from '@/providers/FeatureFlagsProvider';
 import { BudgetPage } from '@/pages/admin/budget/BudgetPage';
 import { findWcagViolations } from '../a11y/wcag';
@@ -44,9 +45,11 @@ beforeEach(() => {
 function renderPage() {
   const view = render(
     <MemoryRouter>
-      <FeatureFlagsProvider>
-        <BudgetPage />
-      </FeatureFlagsProvider>
+      <AuthProvider>
+        <FeatureFlagsProvider>
+          <BudgetPage />
+        </FeatureFlagsProvider>
+      </AuthProvider>
     </MemoryRouter>,
     { wrapper: createWrapper() },
   );

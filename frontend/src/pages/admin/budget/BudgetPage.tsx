@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';

@@ -13,6 +13,8 @@ export const queryKeys = {
   // Not under settings: saving the budget reloads all of those
   branding: ['branding'] as const,
 
+  featureFlags: (userId?: string) => ['feature-flags', userId ?? 'signed-out'] as const,
+
   // Auth
   auth: {
     all: ['auth'] as const,

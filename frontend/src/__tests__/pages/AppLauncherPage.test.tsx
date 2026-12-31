@@ -13,6 +13,7 @@ import { FeatureFlagsProvider } from '@/providers/FeatureFlagsProvider';
 import { ThemeProvider } from '@/providers/ThemeProvider';
 import { findWcagViolations } from '../a11y/wcag';
 import { server } from '../mocks/server';
+import { createWrapper } from '../utils/testQueryWrapper';
 
 const FLAGS = 'http://localhost:3000/api/v1/settings/feature-flags';
 
@@ -45,6 +46,7 @@ function open(path: string) {
         </ThemeProvider>
       </AuthProvider>
     </MemoryRouter>,
+    { wrapper: createWrapper() },
   );
 }
 

@@ -11,7 +11,7 @@ import { TopbarBreadcrumbs } from './Breadcrumbs';
 import { UserMenu } from './UserMenu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/utils/cn';
-import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 
 export function TopBar() {
   const { theme, setTheme } = useTheme();

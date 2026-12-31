@@ -28,7 +28,7 @@ import { cn } from '@/utils/cn';
 import { toast } from 'sonner';
 import type { ExportFormat, ExportFilters, ExportJob } from '@/types/export.types';
 import { getErrorMessage } from '@/utils/http';
-import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 
 const formats: { value: ExportFormat; label: string; icon: typeof FileText; desc: string }[] = [
   { value: 'csv', label: 'CSV', icon: FileText, desc: 'Comma-separated values' },

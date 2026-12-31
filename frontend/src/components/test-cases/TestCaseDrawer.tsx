@@ -20,7 +20,7 @@ import {
   useEditTestCase,
 } from '@/hooks/useTestCaseMutations';
 import { useAuth } from '@/providers/AuthProvider';
-import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 import { EvalScoreCard } from './EvalScoreCard';
 import { IconButton } from '@/components/shared/IconButton';
 import { toast } from 'sonner';
