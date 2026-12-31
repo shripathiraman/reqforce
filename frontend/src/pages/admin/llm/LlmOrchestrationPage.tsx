@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import {
   Loader2, Save, RotateCcw, Network, RotateCw, Shield, DollarSign,
-  Eye, EyeOff, Zap, Settings2, LayoutTemplate
+  Eye, EyeOff, Zap, Settings2, LayoutTemplate, ScrollText
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLlmConfig } from '@/hooks/useSettings';
@@ -27,6 +27,7 @@ import { CredentialStatusBanner } from './CredentialStatusBanner';
 import { WorkflowConfigTable } from './WorkflowConfigTable';
 import { MODEL_MAP, PROVIDERS, WORKFLOW_DEFAULTS, WORKFLOW_KEYS, getModels, type WorkflowKey } from './workflows';
 import { GuardrailSidebar } from './GuardrailSidebar';
+import { ScoringInstructionsTab } from './ScoringInstructionsTab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 // ─── Types ───────────────────────────────────────────────────
@@ -551,6 +552,10 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="instructions" className="px-6">
+            <ScrollText className="mr-2 h-4 w-4" aria-hidden />
+            Scoring Instructions
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="global" className="space-y-6 mt-0 animate-in fade-in slide-in-from-left-2 duration-300 focus-visible:outline-none">
@@ -578,6 +583,10 @@ function LlmOrchestrationForm({ config }: { config?: LlmConfig }) {
               <GuardrailSidebar workflows={workflows} />
             </aside>
           </div>
+        </TabsContent>
+
+        <TabsContent value="instructions" className="mt-0">
+          <ScoringInstructionsTab />
         </TabsContent>
       </Tabs>
 

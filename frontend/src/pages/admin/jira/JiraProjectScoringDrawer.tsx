@@ -172,7 +172,7 @@ function RuleRow({
   rule: ScoringRule;
   onToggle: () => void;
 }) {
-  // The Rule Engine page saves `conditions`. The built-in templates still have one `condition`.
+  // The Quality Rules page saves `conditions`. The built-in templates still have one `condition`.
   const conditions = rule.conditions ?? (rule.condition ? [rule.condition] : []);
 
   return (
@@ -218,18 +218,7 @@ function RuleRow({
           ))}
         </p>
       </div>
-      <div className="flex-shrink-0">
-        <span
-          className={cn(
-            'text-xs font-bold px-2 py-1 rounded-full',
-            rule.points > 0
-              ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-400'
-              : 'bg-red-500/10 text-red-800 dark:text-red-400',
-          )}
-        >
-          {rule.points > 0 ? '+' : ''}{rule.points} pts
-        </span>
-      </div>
+      {rule.mustHave && <Badge variant="secondary">Must have</Badge>}
     </div>
   );
 }

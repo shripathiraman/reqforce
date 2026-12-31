@@ -30,7 +30,8 @@ import {
   TemplateAuditPage,
   ScoringConfigAuditPage,
 } from './apps/audit/routes';
-import { UsersPage, JiraPage, LLMPage, BudgetPage, TokenUsagePage, FlagsPage, RuleEnginePage, BrandingPage } from './apps/admin/routes';
+import { UsersPage, JiraPage, LLMPage, BudgetPage, TokenUsagePage, FlagsPage, BrandingPage } from './apps/admin/routes';
+import { QualityRulesPage } from './pages/quality-rules/QualityRulesPage';
 import { MonitoringPage } from './apps/monitoring/routes';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -65,6 +66,8 @@ export default function App() {
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/jira-tickets" element={<JiraTicketsPage />} />
+                <Route path="/quality-rules" element={<QualityRulesPage />} />
+                <Route path="/admin/rule-engine" element={<Navigate to="/quality-rules" replace />} />
                 <Route path="/coverage" element={<CoverageIntelligencePage />} />
                 <Route path="/generation-queue" element={<GenerationQueuePage />} />
                 <Route path="/test-cases" element={<TestCasesPage />} />
@@ -94,7 +97,6 @@ export default function App() {
                     <Route path="/admin/budget" element={<BudgetPage />} />
                     <Route path="/admin/flags" element={<FlagsPage />} />
                     <Route path="/admin/branding" element={<BrandingPage />} />
-                    <Route path="/admin/rule-engine" element={<RuleEnginePage />} />
                     <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
                   </Route>
                 </Route>

@@ -17,8 +17,8 @@ The API sends one job per ticket to the Celery worker. If the queue cannot be re
 ## One job
 
 1. **Skip** the ticket if its Jira status is not a trigger status, or a skip condition of the project matches. It becomes `skipped`, with the reason.
-2. **Parse.** The model gets the fields that the project's field mapping allows, and returns title, description, acceptance criteria, preconditions, constraints, module and priority. It only copies what the ticket states: a ticket without acceptance criteria gets none, and loses those points. A new start reads the criteria from Jira again, but keeps what a person wrote or removed. Status `parsing`.
-3. **Score.** Rules give 0 to 9 points. The model may change that by one point. Status `scoring`.
+2. **Parse.** The model gets the fields that the project's field mapping allows, and returns title, description, acceptance criteria, preconditions, constraints, module and priority. It only copies what the ticket states: a ticket without acceptance criteria gets none, and misses those checks. A new start reads the criteria from Jira again, but keeps what a person wrote or removed. Status `parsing`.
+3. **Score.** The [quality rules](quality-rules.md) give 0 to 9. The model may correct that, see [Score](#score). Status `scoring`.
 4. **Route** to `generation_queued`, `review_required` or `rejected`.
 
 - Two jobs never work on the same ticket at once. A job that arrives twice does nothing the second time.
@@ -59,19 +59,19 @@ When Jira sends a ticket again:
 
 ## Score
 
-The project's scoring config decides the rules, the prompt, the weights and the limits. Without an active config, the built-in rules and the default prompt apply.
+The [quality rules](quality-rules.md) decide the checks. The project's scoring config decides the prompt, the weights and the limits. Without an active config, the company standard, the default prompt and the default limits (3 and 7) apply.
 
-- Rules: those of the template and its parents, where a child replaces a parent's rule with the same ID. The project's own rules replace all of them.
-- Prompt: the project's own prompt replaces everything. Otherwise the scoring prompt applies, followed by the template's Langfuse prompt, or else by the template's text plus the instruction tags that the project chose.
-- The rules only count. The model judges the quality, such as whether a tester can say pass or fail for each criterion, and returns an adjustment from -3 to +1. It also proposes a better story.
+- Checks: those of the company standard and of the project's rule set. Checks that a project still has of its own replace all of them.
+- Each check counts the same: `rules = round(9 × checks met / checks)`. The result lists each check, with whether the ticket meets it.
+- Prompt: the project's own prompt replaces everything. Otherwise the scoring prompt applies, followed by the instructions of the rule set from Langfuse, or else by its stored text plus the instruction tags that the project chose. An admin edits those instructions under LLM Orchestration.
+- The checks only count. The model judges the quality, such as whether a tester can say pass or fail for each criterion, and returns an adjustment from -3 to +1. It also proposes a better story.
 - `score = round(rules × ruleWeight + (rules + adjustment) × llmWeight)`, kept within 0 to 9. Half rounds in the direction of the adjustment, so that -1 counts at equal weights. The improvement strategy follows from this score.
 - If the model's confidence is below the limit (70 by default), its adjustment is ignored and a person must decide. The same happens if no provider answers in the expected format.
 
 | First that applies | Status |
 |---|---|
-| Low confidence | `review_required` |
-| With a config: score above `thresholdRefinement`, above `thresholdBlocker`, the rest | `generation_queued`, `review_required`, `rejected` |
-| Without: 80% or more, 60% or more, the rest | `generation_queued`, `review_required`, `rejected` |
+| A must-have is missed, or low confidence | `review_required` |
+| Score above `thresholdRefinement`, above `thresholdBlocker`, the rest | `generation_queued`, `review_required`, `rejected` |
 
 Scoring many tickets at once uses the worker, with the same 3 tries. If all fail, the old score stays and the ticket shows the reason.
 
@@ -79,7 +79,7 @@ Scoring by a click uses the same steps and answers directly. It moves the ticket
 
 ### Try out rules
 
-`POST /projects/{id}/scoring-config/test`, on the scoring form of a project and in the Rule Engine's test console. It applies the given rules to the tickets that were scored last (10 by default, at most 50) and saves nothing. The AI is not asked, so both scores are those of the rules alone.
+`POST /projects/{id}/scoring-config/test`, on the scoring form of a project. The Quality Rules page has its own [preview](quality-rules.md#preview). It applies the given rules to the tickets that were scored last (10 by default, at most 50) and saves nothing. The AI is not asked, so both scores are those of the rules alone.
 
 ## Agents
 
@@ -98,9 +98,10 @@ Each result is stored with its Jira key and version, the rules and prompt used, 
 
 ## Differences from NestJS
 
-- NestJS always scored with no constraints, so a ticket without a config could not reach 80%. Here the parsed constraints count.
+- NestJS gave each rule a number of points. Here every check counts the same.
+- NestJS always scored with no constraints. Here the parsed constraints count.
 - NestJS scored the description as raw JSON when it came from Jira. Here the rules see its text.
-- NestJS let the model derive missing acceptance criteria, which then earned points. Here they stay missing.
+- NestJS let the model derive missing acceptance criteria, which then counted. Here they stay missing.
 - NestJS limited the adjustment to one point, and rounded -1 away at equal weights.
 - NestJS replaced the scoring prompt with the template's, even with an empty one. Here the template adds to it.
 - NestJS kept the failed step's error only for the last try, and could process one ticket twice at the same time.

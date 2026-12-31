@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Toaster } from 'sonner';
 import { MemoryRouter } from 'react-router-dom';
 import { LlmOrchestrationPage } from '@/pages/admin/llm/LlmOrchestrationPage';
 import { findWcagViolations } from '../a11y/wcag';
@@ -66,6 +67,7 @@ beforeEach(() => {
 function renderPage() {
   const view = render(
     <MemoryRouter>
+      <Toaster />
       <LlmOrchestrationPage />
     </MemoryRouter>,
     { wrapper: createWrapper() },
@@ -125,5 +127,78 @@ describe('LlmOrchestrationPage', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
     expect(await findWcagViolations(await screen.findByRole('dialog'))).toEqual([]);
+  });
+
+  describe('scoring instructions', () => {
+    const templates = [
+      { id: 'standard', name: 'Company standard', isStandard: true, rules: [] },
+      { id: 'payments', name: 'Payments', isStandard: false, rules: [] },
+    ];
+    let prompt: unknown;
+
+    beforeEach(() => {
+      prompt = undefined;
+      server.use(
+        http.get(`${API}/templates`, () => HttpResponse.json(templates)),
+        http.get(`${API}/templates/:id/prompt`, ({ params }) =>
+          HttpResponse.json({ templateId: params.id, prompt: `About ${params.id}`, synced: true }),
+        ),
+      );
+    });
+
+    const saves = (synced: boolean) =>
+      server.use(
+        http.put(`${API}/templates/payments/prompt`, async ({ request }) => {
+          prompt = await request.json();
+          return HttpResponse.json({ templateId: 'payments', prompt: 'Think of refunds', synced });
+        }),
+      );
+
+    const editPayments = async () => {
+      const view = renderPage();
+      await view.user.click(await screen.findByRole('tab', { name: 'Scoring Instructions' }));
+      expect(await screen.findByDisplayValue('About standard')).toBeInTheDocument();
+      screen.getByRole('combobox', { name: 'Rules' }).focus();
+      await view.user.keyboard('{Enter}');
+      await view.user.click(await screen.findByRole('option', { name: 'Payments' }));
+      const field = await screen.findByDisplayValue('About payments');
+      await view.user.clear(field);
+      await view.user.type(field, 'Think of refunds');
+      return view;
+    };
+
+    it('saves the instructions of a rule set', async () => {
+      saves(true);
+      const { container, user } = await editPayments();
+      expect(await findWcagViolations(container)).toEqual([]);
+
+      await user.click(screen.getByRole('button', { name: 'Save instructions' }));
+
+      expect(await screen.findByText('Instructions saved')).toBeInTheDocument();
+      expect(prompt).toEqual({ prompt: 'Think of refunds' });
+    });
+
+    it('warns when Langfuse still has the old text', async () => {
+      saves(false);
+      const { user } = await editPayments();
+
+      await user.click(screen.getByRole('button', { name: 'Save instructions' }));
+
+      expect(await screen.findByText(/Langfuse still has the old text/)).toBeInTheDocument();
+    });
+
+    it('keeps the text when saving fails', async () => {
+      server.use(
+        http.put(`${API}/templates/payments/prompt`, () =>
+          HttpResponse.json({ message: 'The database is away' }, { status: 500 }),
+        ),
+      );
+      const { user } = await editPayments();
+
+      await user.click(screen.getByRole('button', { name: 'Save instructions' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('The database is away');
+      expect(screen.getByDisplayValue('Think of refunds')).toBeInTheDocument();
+    });
   });
 });

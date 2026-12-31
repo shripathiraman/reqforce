@@ -124,10 +124,9 @@ async def test_a_good_ticket_reaches_the_generation_queue_without_a_click(
     assert saved["module"] == "Authentication"
     assert saved["acceptanceCriteria"] == CRITERIA
     assert saved["parsedFields"]["storyId"] == "DM-1"
-    # Title 1, measurable value 2, five criteria 3, one technical constraint 2
     evaluation = saved["requirementEvaluation"]
-    assert (evaluation["rulesScore"], evaluation["llmAdjustment"]) == (8, 1)
-    # 8 × 0.5 + 9 × 0.5 is 8.5, and half rounds up
+    assert (evaluation["rulesScore"], evaluation["llmAdjustment"]) == (9, 1)
+    # All 7 checks are met, and 9 is the highest score
     assert (saved["requirementScore"], saved["requirementScorePct"]) == (9, 100)
     assert evaluation["improvements"] == ["Name the roles"]
     assert evaluation["revisedStoryProposal"] == (
@@ -159,7 +158,7 @@ async def test_each_result_records_where_it_came_from(
         assert (source["provider"], source["model"]) == ("groq", "openai/gpt-oss-20b")
         assert source["jobId"]
         assert source["finishedAt"]
-    assert scored["rules"] == "built-in 1"
+    assert scored["rules"] == "Company standard 1"
 
 
 @pytest.mark.usefixtures("keys")
@@ -208,15 +207,15 @@ async def test_the_parser_reads_the_text_of_the_mapped_fields_and_nothing_else(
 @pytest.mark.parametrize(
     ("summary", "description", "review", "status", "notice"),
     [
-        # 1 + 1 + 3 + 2 is 7 of 9, 78%
-        (STORY, "They need it", reviewed(), "review_required", "review_required"),
-        # 0 + 1 + 3 + 2 is 6, and half of -1 counts as a whole point: 5 of 9, 56%
-        ("Log in", "They need it", reviewed(-1), "rejected", "ticket_rejected"),
-        # 8 of 9 by counting, but nobody could test it. Half of -3 counts as 2 points: 67%
+        # 5 of 7 checks is 6
+        ("Log in", "20% faster", reviewed(), "review_required", "review_required"),
+        # 4 of 7 checks is 5, and half of -3 counts as 2 points: 3
+        ("Log in", "They need it", reviewed(-3), "rejected", "ticket_rejected"),
+        # 9 by counting, but nobody could test it. Half of -3 counts as 2 points: 7
         (STORY, "20% faster, max 5 clicks", reviewed(-3), "review_required", "review_required"),
-        # 0 + 0 + 3 + 2 is 5: 56%
-        ("Log in", None, reviewed(), "rejected", "ticket_rejected"),
-        # 8 of 9, but the model is not sure
+        # 4 of 7 checks is 5
+        ("Log in", None, reviewed(), "review_required", "review_required"),
+        # 9, but the model is not sure
         (STORY, "20% faster", reviewed(1, 69), "review_required", "hitl_review_required"),
     ],
 )
@@ -242,6 +241,57 @@ async def test_the_score_decides_the_next_step(
 
 
 @pytest.mark.usefixtures("keys")
+@pytest.mark.parametrize(
+    ("needed", "confidence", "reason"),
+    [
+        ("payment", 90, "Must have, but not met: Payment"),
+        (
+            "payment",
+            60,
+            "Must have, but not met: Payment. The AI's confidence is 60%, below the limit of "
+            "70%, so this is the score of the rules alone",
+        ),
+        ("log in", 90, None),
+    ],
+)
+async def test_a_missed_must_have_goes_to_a_person_whatever_the_score(
+    migrated_client: AsyncClient,
+    jira_admin: Headers,
+    download: Any,
+    ticket: Any,
+    provider: Provider,
+    run_jobs: RunJobs,
+    needed: str,
+    confidence: int,
+    reason: str | None,
+) -> None:
+    rules = "/api/v1/quality-rules"
+    standard = (await migrated_client.get(rules, headers=jira_admin)).json()["standard"]
+    payment = {
+        "id": "payment",
+        "name": "Payment",
+        "mustHave": True,
+        "conditions": [{"field": "title", "operator": "contains", "value": needed}],
+    }
+    saved = await migrated_client.put(
+        f"{rules}/standard",
+        headers=jira_admin,
+        json={"version": standard["version"], "checks": [*standard["checks"], payment]},
+    )
+    assert saved.status_code == 200, saved.text
+    provider.answers[GROQ] = [parsed(), reviewed(confidence=confidence)]
+
+    await download()
+    await run_jobs()
+
+    scored = await ticket()
+    # At least 7 of 8 checks, which is enough to generate test cases
+    assert scored["requirementScore"] >= 8
+    assert scored["status"] == ("review_required" if reason else "generation_queued")
+    assert scored["requirementEvaluation"].get("hitlReason") == reason
+
+
+@pytest.mark.usefixtures("keys")
 async def test_low_confidence_drops_the_adjustment(
     download: Any, ticket: Any, provider: Provider, run_jobs: RunJobs
 ) -> None:
@@ -252,7 +302,7 @@ async def test_low_confidence_drops_the_adjustment(
 
     saved = await ticket()
     evaluation = saved["requirementEvaluation"]
-    assert (saved["requirementScore"], evaluation["llmAdjustment"]) == (8, 0)
+    assert (saved["requirementScore"], evaluation["llmAdjustment"]) == (9, 0)
     assert saved["hitlRequired"] is True
     assert "69%" in evaluation["hitlReason"]
 
@@ -267,7 +317,7 @@ async def test_a_score_without_a_usable_ai_answer_goes_to_a_person(
     await run_jobs()
 
     saved = await ticket()
-    assert (saved["status"], saved["requirementScore"]) == ("review_required", 8)
+    assert (saved["status"], saved["requirementScore"]) == ("review_required", 9)
 
 
 @pytest.mark.usefixtures("keys")
@@ -280,10 +330,10 @@ async def test_a_ticket_without_criteria_gets_none_from_the_parser(
     await run_jobs()
 
     saved = await ticket()
-    # Title 1, measurable value 2, no criteria 0, one technical constraint 2: 56%
+    # Title 2, benefit 1 and limit 1, but none of the 3 checks of the criteria: 4 of 7
     assert saved["requirementEvaluation"]["rulesScore"] == 5
     # Not []: that means that a person removed them
-    assert (saved["status"], saved["acceptanceCriteria"]) == ("rejected", None)
+    assert (saved["status"], saved["acceptanceCriteria"]) == ("review_required", None)
 
 
 @pytest.mark.usefixtures("keys")

@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
 import { getErrorMessage } from '@/utils/http';
 import { requirementScoringService } from '@/services/requirement-scoring.service';
+import { CheckResults } from './CheckResults';
 import { parseADFToText } from '@/utils/parse-adf';
 import type { JiraTicket, RequirementEvaluation, RequirementScoreLabel } from '@/types/jira.types';
 
@@ -242,7 +243,9 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
   };
 
   const isBusy = isScoring || isSimulating;
-  const isAutoReady = (scorePct ?? 0) >= 80;
+  // A missed must-have goes to a person, whatever the score
+  const needsPerson = evaluation?.hitlRequired ?? false;
+  const isAutoReady = (scorePct ?? 0) >= 80 && !needsPerson;
 
   const labelColorClass =
     scoreLabel === 'Auto-Generate Ready'
@@ -282,10 +285,10 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
             {evaluation?.hitlRequired && (
               <span
                 className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-300 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-950 dark:border-amber-700 dark:text-amber-400 cursor-help"
-                title={evaluation.hitlReason ?? 'LLM confidence below threshold — human review required'}
+                title={evaluation.hitlReason ?? 'The AI was not sure enough about this score'}
               >
                 <AlertTriangle className="h-2.5 w-2.5" />
-                HITL Required
+                Needs a person
               </span>
             )}
           </div>
@@ -394,13 +397,16 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
           <span>
             {isAutoReady && !isSimulated
               ? 'Auto-Generate: ON — test cases are queued automatically on score'
+              : needsPerson
+              ? 'A person reviews this ticket first. No test cases are written until then.'
               : 'Auto-Generate: OFF — reach 80% to enable automatic generation'}
           </span>
         </div>
       </div>
 
-      {/* ── Section 2: Score Breakdown ── */}
-      {evaluation && (
+      {/* ── Section 2: Checks, or the breakdown of an older score ── */}
+      {evaluation?.checks && <CheckResults checks={evaluation.checks} />}
+      {evaluation && !evaluation.checks && (
         <div className="space-y-1.5">
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70 mb-2">Score Breakdown</p>
           <div className="rounded-lg border overflow-hidden">
@@ -424,16 +430,16 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
       {evaluation && evaluation.rulesScore !== undefined && (
         <div className="rounded-lg border overflow-hidden">
           <div className="px-3 py-2 bg-muted/30 border-b">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">Scoring Engine Detail</p>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">How the score was made</p>
           </div>
           <div className="divide-y">
             <div className="flex items-center justify-between px-3 py-2">
-              <span className="text-xs text-muted-foreground">Rule Engine Score</span>
+              <span className="text-xs text-muted-foreground">Score from the checks</span>
               <span className="text-xs font-semibold tabular-nums">{evaluation.rulesScore}/9</span>
             </div>
             {evaluation.llmAdjustment !== undefined && (
               <div className="flex items-center justify-between px-3 py-2">
-                <span className="text-xs text-muted-foreground">LLM Adjustment</span>
+                <span className="text-xs text-muted-foreground">Adjustment by the AI</span>
                 <span className={cn(
                   'text-xs font-semibold tabular-nums',
                   evaluation.llmAdjustment > 0 ? 'text-emerald-600 dark:text-emerald-400'
@@ -446,7 +452,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
             )}
             {evaluation.confidence !== undefined && (
               <div className="flex items-center justify-between px-3 py-2">
-                <span className="text-xs text-muted-foreground">LLM Confidence</span>
+                <span className="text-xs text-muted-foreground">Confidence of the AI</span>
                 <div className="flex items-center gap-2">
                   <div className="h-1.5 w-16 rounded-full bg-muted overflow-hidden">
                     <div

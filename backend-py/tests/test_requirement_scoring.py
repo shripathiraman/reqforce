@@ -1,4 +1,4 @@
-"""Expected values come from the legacy requirement-scoring-rule-engine.ts."""
+"""Expected values come from docs/specs/quality-rules.md, for the 7 checks of a new installation."""
 
 from __future__ import annotations
 
@@ -71,21 +71,22 @@ async def test_scoring_rates_each_part_of_the_requirement(
     assert (body["requirementScore"], body["requirementScorePct"]) == (6, 67)
     assert body["requirementScoreLabel"] == "Needs Improvement"
     assert body["requirementEvaluation"]["breakdown"] == {
-        "title": {"score": 1, "max": 1, "notes": 'Follows "As a…I want…so that" format'},
-        "businessValue": {
-            "score": 2,
-            "max": 2,
-            "notes": "Business value is explicit and quantified",
-        },
+        "title": {"score": 2, "max": 2, "notes": "All checks are met"},
+        "businessValue": {"score": 1, "max": 1, "notes": "All checks are met"},
         "acceptanceCriteria": {
-            "score": 3,
+            "score": 2,
             "max": 3,
-            "notes": "5 ACs — comprehensive coverage",
+            "notes": "Not met: Covers what happens when something goes wrong",
         },
-        "clarityConstraints": {"score": 0, "max": 3, "notes": "No constraints provided"},
+        "clarityConstraints": {
+            "score": 0,
+            "max": 1,
+            "notes": "Not met: Names a limit, such as speed or security",
+        },
     }
     assert body["requirementEvaluation"]["improvements"] == [
-        "Define technical constraints: performance targets, security scope, data limits"
+        "Not met: Covers what happens when something goes wrong",
+        "Not met: Names a limit, such as speed or security",
     ]
     # The page shows an "LLM Confidence" row for any value it receives, null included.
     assert not {"llmAdjustment", "confidence"} & body["requirementEvaluation"].keys()
@@ -100,8 +101,8 @@ async def test_a_trivial_ticket_scores_low(
 
     body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
 
-    assert (body["requirementScore"], body["requirementScoreLabel"]) == (2, "Poor")
-    assert len(body["requirementEvaluation"]["improvements"]) == 4
+    assert (body["requirementScore"], body["requirementScoreLabel"]) == (1, "Poor")
+    assert len(body["requirementEvaluation"]["improvements"]) == 6
 
 
 async def test_a_simulation_scores_the_draft_and_saves_nothing(
@@ -115,7 +116,8 @@ async def test_a_simulation_scores_the_draft_and_saves_nothing(
         headers=lead,
     )
 
-    assert simulated.json()["requirementScore"] == 3
+    # 3 of 7 checks
+    assert simulated.json()["requirementScore"] == 4
     stored = (await migrated_client.get(f"{URL}/{ticket}", headers=lead)).json()
     assert (stored["requirementScoreLabel"], stored.get("requirementScoredAt")) == (
         "Unscored",
@@ -135,7 +137,7 @@ async def test_a_score_in_the_old_format_does_not_break_the_ticket_page(
     assert page["requirementEvaluation"] is None
     assert stored["requirementEvaluation"]["breakdown"]["title"] == {
         "score": 0,
-        "max": 1,
+        "max": 0,
         "notes": "Could not evaluate",
     }
 
@@ -170,15 +172,15 @@ async def test_a_batch_is_scored_by_the_worker(
 
     assert batch.json() == {"accepted": True, "count": 1}
     stored = (await migrated_client.get(f"{URL}/{ticket}", headers=lead)).json()
-    # 1 x 0.5 + 2 x 0.5 is 1.5, and half rounds up
-    assert stored["requirementScore"] == 2
+    # 2 of 7 checks is 3. 3 x 0.5 + 4 x 0.5 is 3.5, and half rounds up
+    assert stored["requirementScore"] == 4
     assert execute("SELECT status::text FROM jira_tickets") == [("new",)]
 
 
 @pytest.mark.parametrize(
     ("failures", "score", "reason"),
     [
-        (1, 2, None),
+        (1, 4, None),
         # The old score stays
         (3, 7, "The AI call failed. Groq refused the API key. OpenAI refused the API key."),
     ],
@@ -231,7 +233,7 @@ async def test_a_very_long_number_does_not_block_the_api(
         f"{URL}/{ticket}/simulate", json={"descriptionOverride": "9" * 20_000}, headers=lead
     )
 
-    assert response.json()["requirementEvaluation"]["breakdown"]["businessValue"]["score"] == 1
+    assert response.json()["requirementEvaluation"]["breakdown"]["businessValue"]["max"] == 1
     assert time.monotonic() - started < 2
 
 
@@ -278,8 +280,8 @@ async def test_a_click_scores_with_ai_and_moves_only_a_parsed_ticket_without_tes
 
     body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
 
-    # 1 x 0.5 + 0 x 0.5 is 0.5, and half rounds the way that the AI wants
-    assert body["requirementScore"] == 0
+    # 3 x 0.5 + 2 x 0.5 is 2.5, and half rounds the way that the AI wants
+    assert body["requirementScore"] == 2
     assert body["requirementEvaluation"]["llmAdjustment"] == -1
     assert execute("SELECT status::text FROM jira_tickets") == [(after,)]
 
@@ -340,9 +342,9 @@ async def test_the_rules_of_the_template_and_its_parent_apply(
 
     body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
 
-    # Generic Base: "As a" 1, "so that" 1, one criterion 2, three criteria 1. Gaming: "edge" 1.
+    # Standard: who, why, criteria, 3 criteria. Gaming: "edge". That is 5 of 11 checks.
     evaluation = body["requirementEvaluation"]
-    assert (evaluation["rulesScore"], body["requirementScore"]) == (6, 6)
+    assert (evaluation["rulesScore"], body["requirementScore"]) == (4, 4)
     assert evaluation["breakdown"]["title"]["score"] == 2
     assert evaluation["breakdown"]["title"]["max"] == 2
     assert evaluation["hitlRequired"] is True
@@ -367,20 +369,24 @@ async def test_the_projects_own_rules_prompt_weights_and_limits_win(
 ) -> None:
     ticket = add_ticket(empty_database, STORY)
     execute("UPDATE jira_tickets SET status = 'rejected', parsed_fields = '{\"title\": \"t\"}'")
-    rule = {"field": "title", "operator": "contains", "value": "log in"}
+    met = {"field": "title", "operator": "contains", "value": "log in"}
+    missed = {"field": "title", "operator": "contains", "value": "pay"}
     await save_config(
-        ruleOverrides=[{"id": "a", "name": "A", "points": 4, "enabled": True, "condition": rule}],
+        ruleOverrides=[
+            {"id": "a", "name": "A", "points": 4, "enabled": True, "condition": met},
+            {"id": "b", "name": "B", "points": 1, "enabled": True, "condition": missed},
+        ],
         customPrompt="Judge it like a pirate",
         ruleEngineWeight=0,
         llmAdjustmentWeight=1,
         thresholdBlocker=2,
-        thresholdRefinement=4,
+        thresholdRefinement=5,
     )
     ai.answers[GROQ] = [review()]
 
     body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
 
-    assert (body["requirementEvaluation"]["rulesScore"], body["requirementScore"]) == (4, 5)
+    assert (body["requirementEvaluation"]["rulesScore"], body["requirementScore"]) == (5, 6)
     assert ai.body()["messages"][0]["content"].startswith("Judge it like a pirate")
     assert execute("SELECT status::text FROM jira_tickets") == [("generation_queued",)]
 
@@ -393,14 +399,15 @@ async def test_an_inactive_config_does_not_apply(
 
     body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
 
-    assert body["requirementScore"] == 1
+    # The company standard: 2 of 7 checks
+    assert body["requirementScore"] == 3
 
 
 async def test_rules_that_cannot_be_read_are_reported(
     migrated_client: AsyncClient, empty_database: str, lead: dict[str, str], save_config: Any
 ) -> None:
     ticket = add_ticket(empty_database, STORY)
-    await save_config(ruleOverrides=[{"name": "no points"}])
+    await save_config(ruleOverrides=[{"name": "no id"}])
 
     response = await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
 
@@ -434,10 +441,10 @@ def test_a_rule_fires_when_its_conditions_match(
 ) -> None:
     conditions = [{"field": f, "operator": o, "value": v} for f, o, v in tests]
     rules = RULES.validate_python(
-        [{"id": "r", "name": "R", "points": 3, "conditions": conditions, "logicJoin": join}]
+        [{"id": "r", "name": "R", "conditions": conditions, "logicJoin": join}]
     )
 
     result = evaluate_rules(rules, "Log in", "5", ["It works", " ", "It fails"], [])
 
-    assert result.total_score == (3 if fires else 0)
-    assert result.improvements == ([] if fires else ['Rule "R" not satisfied'])
+    assert result.total_score == (9 if fires else 0)
+    assert result.improvements == ([] if fires else ["Not met: R"])

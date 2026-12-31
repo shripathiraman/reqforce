@@ -174,9 +174,11 @@ async def test_exports_templates_and_projects_are_recorded(
     member = (await migrated_client.get(f"{API}/profile/me", headers=boss)).json()["id"]
     export = await migrated_client.post(f"{API}/export", json={"format": "csv"}, headers=boss)
     await migrated_client.delete(f"{API}/export/{export.json()['id']}", headers=boss)
-    template = await migrated_client.post(f"{API}/templates", json={"name": "Mine"}, headers=boss)
-    path = f"{API}/templates/{template.json()['id']}"
-    await migrated_client.put(path, json={"name": "Ours"}, headers=boss)
+    rule_sets = f"{API}/quality-rules/rule-sets"
+    mine = {"name": "Mine", "checks": [], "projectIds": []}
+    template = await migrated_client.post(rule_sets, json=mine, headers=boss)
+    path = f"{rule_sets}/{template.json()['id']}"
+    await migrated_client.put(path, json={**mine, "name": "Ours", "version": 1}, headers=boss)
     await migrated_client.delete(path, headers=boss)
     projects = f"{API}/jira/projects"
     await migrated_client.post(projects, json={"projectKey": "DM"}, headers=boss)

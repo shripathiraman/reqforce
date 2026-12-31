@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { render, renderHook, screen, waitFor } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Toaster } from 'sonner';
 import { MemoryRouter } from 'react-router-dom';
@@ -9,7 +9,7 @@ import { JiraTicketsPage } from '@/pages/workspace/jira-tickets/JiraTicketsPage'
 import { TicketDetailDrawer } from '@/pages/workspace/jira-tickets/TicketDetailDrawer';
 import { AuthProvider } from '@/providers/AuthProvider';
 import { FeatureFlagsProvider } from '@/providers/FeatureFlagsProvider';
-import type { JiraTicket } from '@/types/jira.types';
+import type { JiraTicket, RequirementEvaluation } from '@/types/jira.types';
 import { findWcagViolations } from '../a11y/wcag';
 import { server } from '../mocks/server';
 import { createWrapper } from '../utils/testQueryWrapper';
@@ -160,5 +160,65 @@ describe('a ticket that was processed', () => {
     result.current.mutate(['t1']);
 
     expect(await screen.findByText(message)).toBeInTheDocument();
+  });
+});
+
+describe('the checks of a scored ticket', () => {
+  const dimension = { score: 0, max: 0, notes: '' };
+  const evaluation: RequirementEvaluation = {
+    totalScore: 8,
+    totalPct: 89,
+    breakdown: {
+      title: dimension,
+      businessValue: dimension,
+      acceptanceCriteria: dimension,
+      clarityConstraints: dimension,
+    },
+    checks: [
+      { name: 'The title is clear', met: true, mustHave: false },
+      { name: 'Names the refund limit', met: false, mustHave: true },
+    ],
+    improvements: [],
+    revisedStoryProposal: '',
+    autoGenerateTriggered: false,
+    hitlRequired: true,
+    hitlReason: 'Must have, but not met: Names the refund limit',
+  };
+
+  const open = async (changes: Partial<RequirementEvaluation> = {}) => {
+    openDrawer({
+      lastError: null,
+      requirementScore: 8,
+      requirementScorePct: 89,
+      requirementScoreLabel: 'Auto-Generate Ready',
+      requirementEvaluation: { ...evaluation, ...changes },
+    });
+    await userEvent.click(await screen.findByRole('tab', { name: /Requirement/ }));
+  };
+
+  it('shows which checks the ticket meets and misses', async () => {
+    await open();
+
+    const checks = await screen.findByRole('region', { name: '1 of 2 checks met' });
+    const [missed, met] = within(checks).getAllByRole('listitem');
+    expect(missed).toHaveTextContent('Not met: Names the refund limit');
+    expect(missed).toHaveTextContent('Must have');
+    expect(met).toHaveTextContent('Met: The title is clear');
+    expect(met).not.toHaveTextContent('Must have');
+    expect(await findWcagViolations(checks)).toEqual([]);
+  });
+
+  it('does not promise test cases for a ticket that a person must review', async () => {
+    await open();
+
+    expect(await screen.findByText(/A person reviews this ticket first/)).toBeInTheDocument();
+    expect(screen.queryByText(/Auto-Generate: ON/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the breakdown of a score from before there were checks', async () => {
+    await open({ checks: undefined, hitlRequired: false, autoGenerateTriggered: true });
+
+    expect(await screen.findByText('Score Breakdown')).toBeInTheDocument();
+    expect(screen.getByText(/Auto-Generate: ON/)).toBeInTheDocument();
   });
 });

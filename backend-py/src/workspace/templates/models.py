@@ -22,6 +22,8 @@ class ScoringTemplate(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_builtin: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    # The one that every other template builds on. At most one, by a unique index.
+    is_standard: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     rules: Mapped[list[Any] | dict[str, Any]] = mapped_column(JSONB, nullable=False)
     llm_prompt_base: Mapped[str] = mapped_column(Text, nullable=False)
     llm_instruction_tags: Mapped[list[Any] | dict[str, Any]] = mapped_column(JSONB, nullable=False)

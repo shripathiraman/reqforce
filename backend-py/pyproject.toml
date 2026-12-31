@@ -78,7 +78,6 @@ ignore = ["E501"]
 "src/platform/token_usage/models.py" = ["UP042"]
 "src/platform/token_usage/router.py" = ["B008", "FAST002"]
 "src/workspace/export/models.py" = ["UP042"]
-"src/workspace/templates/router.py" = ["B008", "FAST002"]
 "src/workspace/test_cases/models.py" = ["UP042"]
 
 [tool.mypy]
