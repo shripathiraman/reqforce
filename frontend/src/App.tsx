@@ -41,10 +41,10 @@ import { queryClient } from './config/query-client';
 export default function App() {
   return (
     <AuthProvider>
-      <ThemeProvider defaultTheme="system" storageKey="reqforge-theme">
         <QueryClientProvider client={queryClient}>
           <BrandingProvider>
           <FeatureFlagsProvider>
+          <ThemeProvider storageKey="reqforge-theme">
             <SocketProvider>
               <NotificationProvider>
                 <ChatbotProvider>
@@ -119,11 +119,11 @@ export default function App() {
                 </ChatbotProvider>
               </NotificationProvider>
             </SocketProvider>
+          </ThemeProvider>
           </FeatureFlagsProvider>
           </BrandingProvider>
           <ReactQueryDevtools initialIsOpen={false} />
         </QueryClientProvider>
-      </ThemeProvider>
     </AuthProvider>
   );
 }

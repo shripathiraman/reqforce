@@ -11,8 +11,10 @@ The first page after signing in, registering or changing a password (`/apps`) li
 
 ## Profile icon
 
-- Shows the person's initials. The menu has name, email, theme (light, dark or system), "Profile and settings" and "Sign out".
-- The theme is hidden when the `dark_mode` feature flag is off.
+- Shows the person's initials. The menu has name, email, "Theme" (shows the current choice and opens Light, Dark and System), "Profile and settings" and "Sign out".
+- The header has no theme button. Search (Ctrl+K) keeps a light/dark command.
+- With the `dark_mode` feature flag off, the app is light, offers no theme control and keeps the saved choice. An open page follows the flag when its window regains focus, or at once in the window where an admin changes it.
+- With nothing saved, the theme is light. The choice is saved in the browser.
 
 ## Name
 

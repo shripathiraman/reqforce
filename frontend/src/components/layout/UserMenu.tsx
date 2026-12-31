@@ -1,7 +1,7 @@
 import { CircleUser, LogOut, Monitor, Moon, Sun } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/providers/AuthProvider';
-import { useFeatureFlag } from '@/hooks/useFeatureFlags';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTheme } from '@/providers/ThemeProvider';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
@@ -12,6 +12,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
@@ -25,8 +28,10 @@ const ITEM = 'gap-2.5 py-2';
 
 export function UserMenu() {
   const { user, logout } = useAuth();
-  const { theme, setTheme } = useTheme();
-  const isDarkModeEnabled = useFeatureFlag('dark_mode');
+  const { theme, setTheme, canChooseTheme } = useTheme();
+  const isPhone = useMediaQuery('(max-width: 639px)');
+  const current = THEMES.find(({ value }) => value === theme) ?? THEMES[0];
+  const CurrentIcon = current.icon;
   const navigate = useNavigate();
 
   const initials =
@@ -59,27 +64,35 @@ export function UserMenu() {
             <p className="truncate text-[13px] text-muted-foreground">{user?.email}</p>
           </div>
         </DropdownMenuLabel>
-        {isDarkModeEnabled && (
+        {canChooseTheme && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel
-              id="account-menu-theme"
-              className="text-xs font-normal text-muted-foreground"
-            >
-              Theme
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              aria-labelledby="account-menu-theme"
-              value={theme}
-              onValueChange={(value) => setTheme(value as typeof theme)}
-            >
-              {THEMES.map(({ value, label, icon: Icon }) => (
-                <DropdownMenuRadioItem key={value} value={value} className={ITEM}>
-                  <Icon aria-hidden="true" />
-                  {label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className={`group ${ITEM}`}>
+                <CurrentIcon aria-hidden="true" />
+                Theme{' '}
+                <span className="ml-auto text-[13px] text-muted-foreground group-focus:text-accent-foreground group-data-[state=open]:text-accent-foreground">{current.label}</span>
+              </DropdownMenuSubTrigger>
+              {/* A phone has no room beside the menu, so there the choices open below "Theme". */}
+              <DropdownMenuSubContent
+                className="w-40"
+                sideOffset={isPhone ? -200 : 4}
+                alignOffset={isPhone ? 40 : -4}
+              >
+                <DropdownMenuRadioGroup
+                  aria-label="Theme"
+                  value={theme}
+                  onValueChange={(value) => setTheme(value as typeof theme)}
+                >
+                  {THEMES.map(({ value, label, icon: Icon }) => (
+                    <DropdownMenuRadioItem key={value} value={value} className={ITEM}>
+                      <Icon aria-hidden="true" />
+                      {label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
           </>
         )}
         <DropdownMenuSeparator />

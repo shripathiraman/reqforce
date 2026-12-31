@@ -1,6 +1,4 @@
-import { useEffect } from 'react';
-import { Sun, Moon, Menu, Search, HelpCircle } from 'lucide-react';
-import { useTheme } from '@/providers/ThemeProvider';
+import { Menu, Search, HelpCircle } from 'lucide-react';
 import { useMobileNav } from '@/providers/MobileNavProvider';
 import { useIsMobile } from '@/hooks/useMediaQuery';
 import { useLocation } from 'react-router-dom';
@@ -14,18 +12,10 @@ import { cn } from '@/utils/cn';
 import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 
 export function TopBar() {
-  const { theme, setTheme } = useTheme();
   const { toggle: toggleMobileNav } = useMobileNav();
   const isMobile = useIsMobile();
   const location = useLocation();
-  const isDarkModeEnabled = useFeatureFlag('dark_mode');
   const isMobileNavEnabled = useFeatureFlag('mobile_navigation');
-
-  useEffect(() => {
-    if (!isDarkModeEnabled && theme === 'dark') {
-      setTheme('light');
-    }
-  }, [isDarkModeEnabled, theme, setTheme]);
 
   // Find page title for mobile
   const pageTitle = routeLabels[location.pathname] ?? '';
@@ -85,28 +75,6 @@ export function TopBar() {
 
         {/* RIGHT: Actions */}
         <div className="flex items-center gap-0.5">
-          {/* Dark mode toggle */}
-          {isDarkModeEnabled && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
-                  aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                >
-                  {theme === 'dark' ? (
-                    <Sun className="h-4 w-4" strokeWidth={1.75} />
-                  ) : (
-                    <Moon className="h-4 w-4" strokeWidth={1.75} />
-                  )}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {theme === 'dark' ? 'Light mode' : 'Dark mode'}
-              </TooltipContent>
-            </Tooltip>
-          )}
-
           {/* Notifications popover */}
           <NotificationsPopover />
 
