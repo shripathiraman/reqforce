@@ -145,11 +145,6 @@
       "count": 1
     }
   },
-  "src/providers/FeatureFlagsProvider.tsx": {
-    "react-refresh/only-export-components": {
-      "count": 2
-    }
-  },
   "src/providers/MobileNavProvider.tsx": {
     "react-refresh/only-export-components": {
       "count": 1

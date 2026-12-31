@@ -4,7 +4,7 @@ import { FeatureFlagsManagement } from '@/components/admin/FeatureFlagsManagemen
 
 export function FlagsPage() {
   return (
-    <PageContainer title="Feature Flags" description="Manage feature toggles and experimental features.">
+    <PageContainer title="Feature Flags" description="Show or hide parts of the app for everyone.">
       <ErrorBoundary>
         <FeatureFlagsManagement />
       </ErrorBoundary>

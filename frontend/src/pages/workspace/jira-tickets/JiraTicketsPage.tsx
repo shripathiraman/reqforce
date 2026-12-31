@@ -42,7 +42,7 @@ import { getErrorMessage, getPaginatedItems } from '@/utils/http';
 import { TicketDetailDrawer } from './TicketDetailDrawer';
 import { JiraBulkActionBar } from './JiraBulkActionBar';
 import { AiInsightCard } from './AiInsightCard';
-import { useFeatureFlag } from '@/providers/FeatureFlagsProvider';
+import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 import { RequirementScoreBadge } from '@/components/jira/RequirementScoreBadge';
 import type { RequirementScoreLabel } from '@/types/jira.types';
 
