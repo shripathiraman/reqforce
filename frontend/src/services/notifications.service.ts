@@ -38,7 +38,7 @@ export const notificationsService = {
    * Mark a notification as read
    */
   markAsRead: async (id: string): Promise<Notification> => {
-    const response = await apiClient.post<Notification>(endpoints.notifications.markAsRead(id));
+    const response = await apiClient.patch<Notification>(endpoints.notifications.markAsRead(id));
     return response.data;
   },
 
