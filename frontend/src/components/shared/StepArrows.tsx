@@ -12,7 +12,7 @@ export interface Steps<Item> {
 interface Props {
   /** What the arrows go through, such as "project" */
   noun: string;
-  name: string;
+  name?: string;
   position: number;
   total: number;
   onStep: (direction: 1 | -1) => void;
@@ -25,20 +25,21 @@ export function StepArrows({ noun, name, position, total, onStep }: Props) {
     type: 'button' as const,
     variant: 'ghost' as const,
     size: 'icon' as const,
+    title: `${direction === 1 ? 'Next' : 'Previous'} ${noun}`,
     'aria-disabled': isEnd,
-    className: 'aria-disabled:cursor-default aria-disabled:opacity-40',
+    className: 'h-8 w-8 aria-disabled:cursor-default aria-disabled:opacity-40',
     onClick: () => !isEnd && onStep(direction),
   });
   return (
-    <div className="-ml-2 mb-2 flex items-center gap-1">
+    <div className="-ml-2 flex items-center gap-1">
       <Button aria-label={`Previous ${noun}`} {...arrow(-1, position <= 1)}>
         <ChevronUp aria-hidden />
       </Button>
       <Button aria-label={`Next ${noun}`} {...arrow(1, position >= total)}>
         <ChevronDown aria-hidden />
       </Button>
-      <p role="status" aria-label="Position" className="ml-1 text-sm text-muted-foreground">
-        <span className="sr-only">{name}, </span>
+      <p role="status" aria-label="Position" className="sr-only whitespace-nowrap text-xs text-muted-foreground sm:not-sr-only">
+        {name && <span className="sr-only">{name}, </span>}
         {`${position} of ${total}`}
       </p>
     </div>

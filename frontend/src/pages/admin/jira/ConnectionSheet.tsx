@@ -1,3 +1,4 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -8,7 +9,7 @@ import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useJiraWorkspaceConfig } from '@/hooks/useJira';
 import { useSaveConnection, useTestConnection } from '@/hooks/useJiraMutations';
 import { useReturnFocus } from '@/hooks/useReturnFocus';
@@ -48,13 +49,11 @@ export function ConnectionSheet({ connection, onClose }: Props) {
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md" {...returnFocus}>
-        <header className="border-b px-6 py-5 pr-12">
-          <SheetTitle>Jira connection</SheetTitle>
-          <SheetDescription className="mt-1">
-            One Jira account serves every project. An account that can only read is enough.
-          </SheetDescription>
-        </header>
+      <SheetContent hideCloseButton className="flex w-full flex-col gap-0 p-0 sm:max-w-md" {...returnFocus}>
+        <DrawerHeader
+          title="Jira connection"
+          description="One Jira account serves every project. An account that can only read is enough."
+        />
         {account.isPending && (
           <p role="status" className="p-6 text-sm text-muted-foreground">
             Loading…

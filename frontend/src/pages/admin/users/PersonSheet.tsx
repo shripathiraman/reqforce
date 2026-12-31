@@ -1,3 +1,4 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -7,12 +8,11 @@ import { z } from 'zod';
 import { CheckList } from '@/components/shared/CheckList';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { DiscardDialog } from '@/components/shared/DiscardDialog';
-import { StepArrows } from '@/components/shared/StepArrows';
 import type { Steps } from '@/components/shared/StepArrows';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { ROLE_LABELS, USER_ROLES } from '@/config/constants';
 import { useJiraProjects } from '@/hooks/useJira';
 import { useReturnFocus } from '@/hooks/useReturnFocus';
@@ -145,6 +145,7 @@ export function PersonSheet({
     <>
       <Sheet open onOpenChange={(open) => !open && leave(onClose)}>
         <SheetContent
+          hideCloseButton
           ref={panel}
           className="flex w-full flex-col gap-0 p-0 focus:outline-none sm:max-w-lg"
           onOpenAutoFocus={(event) => {
@@ -156,21 +157,21 @@ export function PersonSheet({
           }}
           onCloseAutoFocus={returnFocus.onCloseAutoFocus}
         >
-          <header className="border-b px-6 py-5 pr-12">
-            {person && steps && (
-              <StepArrows
-                noun="person"
-                name={person.name}
-                position={steps.position}
-                total={steps.total}
-                onStep={(direction) => leave(() => void step(direction))}
-              />
-            )}
-            <SheetTitle className="break-words">{person ? person.name : 'Add a person'}</SheetTitle>
-            <SheetDescription className="mt-1 break-all">
-              {person ? person.email : 'They get a temporary password that you pass on.'}
-            </SheetDescription>
-          </header>
+          <DrawerHeader
+            title={person ? person.name : 'Add a person'}
+            description={person ? person.email : 'They get a temporary password that you pass on.'}
+            steps={
+              person && steps
+                ? {
+                    noun: 'person',
+                    name: person.name,
+                    position: steps.position,
+                    total: steps.total,
+                    onStep: (direction) => leave(() => void step(direction)),
+                  }
+                : undefined
+            }
+          />
 
           <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
             <form id={`${id}-form`} onSubmit={submit} noValidate className="space-y-8">

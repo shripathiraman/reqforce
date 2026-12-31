@@ -65,3 +65,19 @@ describe('the details of a generation job', () => {
     expect(screen.getByText(/tries again every 5 minutes/)).toBeInTheDocument();
   });
 });
+
+describe('the header while a job is loading', () => {
+  it('can already be closed', () => {
+    const Wrapper = createWrapper();
+    render(
+      <Wrapper>
+        <MemoryRouter>
+          <GenerationJobDrawer jobId="j1" onClose={() => {}} onRetry={() => {}} onCancel={() => {}} />
+        </MemoryRouter>
+      </Wrapper>,
+    );
+
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Generation Queue Detail' })).toBeInTheDocument();
+  });
+});

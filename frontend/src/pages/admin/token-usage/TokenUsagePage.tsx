@@ -160,8 +160,6 @@ export function TokenUsagePage() {
   };
 
   const currentIndex = records.findIndex((r) => r.id === selectedRecord?.id);
-  const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex >= 0 && currentIndex < records.length - 1;
 
   return (
     <PageContainer title="Token Usage Analytics" description="Monitor LLM API costs and usage." showHeader={false}>
@@ -235,8 +233,8 @@ export function TokenUsagePage() {
             isOpen={detailPanelOpen}
             onClose={() => setDetailPanelOpen(false)}
             onNavigate={handleNavigate}
-            hasPrev={hasPrev}
-            hasNext={hasNext}
+            position={currentIndex + 1}
+            total={records.length}
           />
         </TokenUsageLayout>
       </ErrorBoundary>

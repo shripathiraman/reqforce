@@ -1,10 +1,8 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { Button } from '@/components/ui/button';
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
 import type { GapAnalysis, TicketCoverage } from '@/types/coverage.types';
@@ -30,12 +28,10 @@ export function GapDetailPanel({ ticket, gaps }: GapDetailPanelProps) {
           View gaps
         </Button>
       </SheetTrigger>
-      <SheetContent className="w-full overflow-y-auto p-6 sm:max-w-md">
-        <SheetHeader className="pr-8">
-          <SheetTitle>{ticket.title}</SheetTitle>
-          <SheetDescription>Saved gap analysis for {ticket.ticketId}</SheetDescription>
-        </SheetHeader>
-        {gaps.riskLevel && <p className="mt-6 font-medium">{RISK_LABELS[gaps.riskLevel]}</p>}
+      <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md" hideCloseButton>
+        <DrawerHeader title={ticket.title} description={`Saved gap analysis for ${ticket.ticketId}`} />
+        <div className="flex-1 overflow-y-auto p-6">
+        {gaps.riskLevel && <p className="font-medium">{RISK_LABELS[gaps.riskLevel]}</p>}
         {sections.map((section) => (
           <section key={section.title} className="mt-6">
             <h3 className="text-sm font-semibold">{section.title}</h3>
@@ -47,6 +43,7 @@ export function GapDetailPanel({ ticket, gaps }: GapDetailPanelProps) {
           </section>
         ))}
         {sections.length === 0 && <p className="mt-6 text-sm">This analysis lists no gaps.</p>}
+        </div>
       </SheetContent>
     </Sheet>
   );

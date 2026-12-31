@@ -523,8 +523,6 @@ export function AuditPage() {
   };
 
   const currentIndex = logs.findIndex((l) => l.id === selectedLog?.id);
-  const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex >= 0 && currentIndex < logs.length - 1;
 
   return (
     <PageContainer
@@ -599,8 +597,8 @@ export function AuditPage() {
           log={selectedLog}
           onClose={() => setSelectedLog(null)}
           onNavigate={handleNavigate}
-          hasPrev={hasPrev}
-          hasNext={hasNext}
+          position={currentIndex + 1}
+          total={logs.length}
           getActionBadge={getActionBadge}
           getEntityBadge={getEntityBadge}
           getRoleBadge={getRoleBadge}

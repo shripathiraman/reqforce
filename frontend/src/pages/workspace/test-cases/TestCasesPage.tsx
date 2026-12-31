@@ -196,8 +196,6 @@ export function TestCasesPage() {
   };
 
   const currentIndex = testCases.findIndex((tc) => tc.id === selectedId);
-  const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex >= 0 && currentIndex < testCases.length - 1;
 
   const handleBulkApprove = () => {
     selectedRows.forEach((tc) => {
@@ -430,8 +428,8 @@ export function TestCasesPage() {
         testCaseId={selectedId}
         onClose={() => handleSelectRow(null)}
         onNavigate={handleNavigate}
-        hasPrev={hasPrev}
-        hasNext={hasNext}
+        position={currentIndex + 1}
+        total={testCases.length}
       />
 
       {/* Bulk Reject Dialog */}

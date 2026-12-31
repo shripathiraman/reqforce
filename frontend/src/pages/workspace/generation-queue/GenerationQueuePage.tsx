@@ -119,8 +119,6 @@ export function GenerationQueuePage() {
   };
 
   const currentIndex = jobs.findIndex((j) => j.id === selectedJobId);
-  const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex >= 0 && currentIndex < jobs.length - 1;
 
   const columns = useMemo<ColumnDef<GenerationJob, unknown>[]>(() => [
     {
@@ -380,8 +378,8 @@ export function GenerationQueuePage() {
           jobId={selectedJobId}
           onClose={() => setSelectedJobId(null)}
           onNavigate={handleNavigate}
-          hasPrev={hasPrev}
-          hasNext={hasNext}
+          position={currentIndex + 1}
+          total={jobs.length}
           onRetry={(id) => {
             retryJob.mutate(id, {
               onSuccess: () => { toast.success('Job re-queued'); setSelectedJobId(null); },

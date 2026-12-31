@@ -1,3 +1,4 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { useId, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus } from 'lucide-react';
@@ -9,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useReturnFocus } from '@/hooks/useReturnFocus';
 import { useCreateRuleSet, useSaveRuleSet, useSaveStandard } from '@/hooks/useQualityRules';
 import type { Check, QualityRules, RuleSet } from '@/types/quality-rules.types';
@@ -115,15 +116,15 @@ export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
   return (
     <>
       <Sheet open onOpenChange={(open) => !open && close()}>
-        <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-xl" {...returnFocus}>
-          <header className="border-b px-6 py-5 pr-12">
-            <SheetTitle>{title}</SheetTitle>
-            <SheetDescription className="mt-1">
-              {isStandard
+        <SheetContent hideCloseButton className="flex w-full flex-col gap-0 p-0 sm:max-w-xl" {...returnFocus}>
+          <DrawerHeader
+            title={title}
+            description={
+              isStandard
                 ? 'Every project gets these checks.'
-                : `These checks come on top of the ${countOf(rules.standard.checks.length, 'check')} of the company standard.`}
-            </SheetDescription>
-          </header>
+                : `These checks come on top of the ${countOf(rules.standard.checks.length, 'check')} of the company standard.`
+            }
+          />
 
           <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
             {!isStandard && canEdit && (
