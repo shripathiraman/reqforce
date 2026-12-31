@@ -1,12 +1,10 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { format } from 'date-fns';
-import { RotateCcw, Square, ExternalLink, X, ChevronUp, ChevronDown } from 'lucide-react';
+import { RotateCcw, Square, ExternalLink } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
   Sheet,
   SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -19,8 +17,9 @@ interface GenerationJobDrawerProps {
   onRetry: (jobId: string) => void;
   onCancel: (jobId: string) => void;
   onNavigate?: (direction: 'prev' | 'next') => void;
-  hasPrev?: boolean;
-  hasNext?: boolean;
+  /** Where the open item stands in the list, counted from 1 */
+  position?: number;
+  total?: number;
 }
 
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) {
@@ -57,8 +56,8 @@ export function GenerationJobDrawer({
   onRetry,
   onCancel,
   onNavigate,
-  hasPrev = false,
-  hasNext = false,
+  position = 0,
+  total = 0,
 }: GenerationJobDrawerProps) {
   const navigate = useNavigate();
   const { data: job, isLoading } = useGenerationJobDetail(jobId);
@@ -72,85 +71,23 @@ export function GenerationJobDrawer({
         className="w-full sm:max-w-lg flex flex-col p-0 gap-0"
         hideCloseButton
       >
-        <SheetHeader className="sr-only">
-          <SheetTitle>Generation Queue Detail</SheetTitle>
-          <SheetDescription>View generation job details and progress.</SheetDescription>
-        </SheetHeader>
-
-        {isLoading ? (
-          <div className="flex flex-col h-full">
-            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-              <div className="flex items-center gap-2 px-6 pt-5 pb-2">
-                <div className="flex items-center gap-0.5">
-                  <div className="h-8 w-8 rounded bg-muted animate-pulse" />
-                  <div className="h-8 w-8 rounded bg-muted animate-pulse" />
-                </div>
-                <div className="mx-auto h-5 w-32 rounded bg-muted animate-pulse" />
-                <div className="h-8 w-8 rounded bg-muted animate-pulse" />
-              </div>
-              <div className="flex items-center justify-between px-6 pb-3">
-                <div className="h-6 w-24 rounded bg-muted animate-pulse" />
-                <div className="h-6 w-16 rounded bg-muted animate-pulse" />
-              </div>
-            </div>
-            <div className="flex-1 px-6 py-4 space-y-4">
-              <div className="h-4 w-full rounded bg-muted animate-pulse" />
-              <div className="h-4 w-2/3 rounded bg-muted animate-pulse" />
-              <div className="h-32 w-full mt-4 rounded bg-muted animate-pulse" />
-            </div>
-          </div>
-        ) : !displayJob ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3 px-6 text-center">
-            <p className="text-muted-foreground text-sm">Failed to load generation job.</p>
-            <Button variant="outline" size="sm" onClick={onClose}>
-              Close
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-col h-full">
-            {/* Standard Header Row 1 */}
-            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-              <div className="flex items-center gap-2 px-6 pt-5 pb-2">
-                <div className="flex items-center gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={!hasPrev || !onNavigate}
-                    onClick={() => hasPrev && onNavigate && onNavigate('prev')}
-                    title="Previous record"
-                  >
-                    <ChevronUp className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={!hasNext || !onNavigate}
-                    onClick={() => hasNext && onNavigate && onNavigate('next')}
-                    title="Next record"
-                  >
-                    <ChevronDown className="h-4 w-4" />
-                  </Button>
-                </div>
-
-                <div className="mx-auto text-sm font-bold text-foreground">
-                  Generation Queue Detail
-                </div>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 w-8 p-0"
-                  onClick={onClose}
-                  aria-label="Close"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-
-              {/* Standard Header Row 2 */}
-              <div className="flex items-center justify-between px-6 pb-3">
+        <DrawerHeader
+          title="Generation Queue Detail"
+          description="View generation job details and progress."
+          hideDescription
+          steps={
+          onNavigate && {
+            noun: 'job',
+            name: displayJob?.ticketSummary ?? undefined,
+            position,
+            total,
+            onStep: (direction) => onNavigate(direction === 1 ? 'next' : 'prev'),
+          }
+        }
+        >
+          {displayJob && (
+            <>
+              <div className="flex items-center justify-between px-4 pb-3 sm:px-6">
                 <div className="flex items-center gap-2 overflow-hidden">
                   {displayJob.ticketKey && (
                     <code className="shrink-0 rounded bg-muted px-2 py-0.5 text-xs font-mono font-semibold">
@@ -165,15 +102,30 @@ export function GenerationJobDrawer({
                   <StatusBadge status={displayJob.status} />
                 </div>
               </div>
+              <p className="px-4 pb-4 text-center text-sm font-semibold leading-snug text-foreground sm:px-6">
+                {displayJob.ticketSummary || 'Generation Job'}
+              </p>
+            </>
+          )}
+        </DrawerHeader>
 
-              {/* Title display */}
-              <div className="px-6 pb-4">
-                <p className="text-sm font-semibold leading-snug text-center text-foreground">
-                  {displayJob.ticketSummary || 'Generation Job'}
-                </p>
-              </div>
+        {isLoading ? (
+          <div className="flex flex-col flex-1">
+            <div className="flex-1 px-6 py-4 space-y-4">
+              <div className="h-4 w-full rounded bg-muted animate-pulse" />
+              <div className="h-4 w-2/3 rounded bg-muted animate-pulse" />
+              <div className="h-32 w-full mt-4 rounded bg-muted animate-pulse" />
             </div>
-
+          </div>
+        ) : !displayJob ? (
+          <div className="flex flex-col items-center justify-center flex-1 gap-3 px-6 text-center">
+            <p className="text-muted-foreground text-sm">Failed to load generation job.</p>
+            <Button variant="outline" size="sm" onClick={onClose}>
+              Close
+            </Button>
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col">
             {/* Body */}
             <div className="flex-1 overflow-y-auto">
               <div className="px-6 py-4 space-y-1">

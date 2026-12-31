@@ -1,3 +1,4 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { Fragment, useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -8,10 +9,9 @@ import { z } from 'zod';
 import { CheckList } from '@/components/shared/CheckList';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { DiscardDialog } from '@/components/shared/DiscardDialog';
-import { StepArrows } from '@/components/shared/StepArrows';
 import type { Steps } from '@/components/shared/StepArrows';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { useProjectChoices, useProjectPeople } from '@/hooks/useJira';
 import { useAddProject, useRemoveProject, useUpdateProject } from '@/hooks/useJiraMutations';
 import { useReturnFocus } from '@/hooks/useReturnFocus';
@@ -164,6 +164,7 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
     <>
       <Sheet open onOpenChange={(open) => !open && leave(onClose)}>
         <SheetContent
+          hideCloseButton
           ref={panel}
           className="flex w-full flex-col gap-0 p-0 focus:outline-none sm:max-w-xl"
           onOpenAutoFocus={(event) => {
@@ -174,25 +175,25 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
           }}
           onCloseAutoFocus={returnFocus.onCloseAutoFocus}
         >
-          <header className="border-b px-6 py-5 pr-12">
-            {project && steps && (
-              <StepArrows
-                noun="project"
-                name={project.projectName}
-                position={steps.position}
-                total={steps.total}
-                onStep={(direction) => leave(() => void step(direction))}
-              />
-            )}
-            <SheetTitle>
-              {project ? project.projectName : `Add ${picked?.name ?? 'a project'}`}
-            </SheetTitle>
-            <SheetDescription className="mt-1">
-              {project
+          <DrawerHeader
+            title={project ? project.projectName : `Add ${picked?.name ?? 'a project'}`}
+            description={
+              project
                 ? `Tickets of ${project.projectKey} in Jira`
-                : 'Choose a Jira project, then answer two questions.'}
-            </SheetDescription>
-          </header>
+                : 'Choose a Jira project, then answer two questions.'
+            }
+            steps={
+              project && steps
+                ? {
+                    noun: 'project',
+                    name: project.projectName,
+                    position: steps.position,
+                    total: steps.total,
+                    onStep: (direction) => leave(() => void step(direction)),
+                  }
+                : undefined
+            }
+          />
 
           <form
             id={`${id}-form`}

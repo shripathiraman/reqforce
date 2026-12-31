@@ -2,6 +2,7 @@
  * Ticket Detail Drawer — Display Jira ticket details in a slide-over sheet
  */
 
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { useEffect, useState } from 'react';
 import {
   ExternalLink,
@@ -11,20 +12,17 @@ import {
   Tag,
   ChevronDown,
   ChevronRight,
-  ChevronUp,
   Paperclip,
   MessageSquare,
   Check,
   AlertCircle,
   Loader2,
   FileText,
-  X,
   AlertTriangle,
 } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
-  SheetTitle,
 } from '@/components/ui/sheet';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -137,23 +135,6 @@ function CollapsibleSection({
 function DrawerSkeleton() {
   return (
     <div className="flex h-full flex-col">
-      <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-        <div className="flex items-center gap-2 px-5 pt-4 pb-2">
-          <div className="flex items-center gap-0.5">
-            <Skeleton className="h-7 w-7" />
-            <Skeleton className="h-7 w-7" />
-          </div>
-          <Skeleton className="mx-auto h-5 w-32" />
-          <Skeleton className="h-7 w-7" />
-        </div>
-        <div className="flex items-center justify-between px-5 pb-3">
-          <Skeleton className="h-6 w-24" />
-          <div className="flex gap-2">
-            <Skeleton className="h-6 w-20" />
-            <Skeleton className="h-6 w-20" />
-          </div>
-        </div>
-      </div>
       <div className="flex-1 space-y-5 px-5 py-5">
         <div>
           <Skeleton className="mb-3 h-3 w-32" />
@@ -271,8 +252,6 @@ export function TicketDetailDrawer({
   const [refreshState, setRefreshState] = useActionState();
 
   const currentIndex = tickets.findIndex((t) => t.id === ticket?.id);
-  const hasPrev = currentIndex > 0;
-  const hasNext = currentIndex < tickets.length - 1;
 
   const handleCopyKey = () => {
     if (!ticket) return;
@@ -320,61 +299,40 @@ export function TicketDetailDrawer({
 
   const sheetSide = isMobile ? 'bottom' : 'right';
   const sheetClassName = isMobile
-    ? 'flex flex-col overflow-hidden p-0 h-[90vh] w-full rounded-t-xl'
-    : 'flex w-full flex-col overflow-hidden p-0 sm:max-w-[520px]';
+    ? 'flex flex-col gap-0 overflow-hidden p-0 h-[90vh] w-full rounded-t-xl'
+    : 'flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]';
 
   return (
     <Sheet open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
       <SheetContent side={sheetSide} className={sheetClassName} hideCloseButton>
-        <SheetTitle className="sr-only">
-          {ticket ? `${ticket.jiraKey} — ${ticket.summary}` : 'Ticket Details'}
-        </SheetTitle>
+        <DrawerHeader
+          title={
+            ticket ? (
+              <>
+                <span className="sr-only">{ticket.jiraKey} — </span>
+                {ticket.summary}
+              </>
+            ) : (
+              'Ticket Details'
+            )
+          }
+          steps={{
+            noun: 'ticket',
+            name: ticket?.jiraKey,
+            position: currentIndex + 1,
+            total: tickets.length,
+            onStep: (direction) => onNavigate(tickets[currentIndex + direction].id),
+          }}
+        />
         {!ticket ? (
           <DrawerSkeleton />
         ) : (
           <>
             <Tabs defaultValue="details" className="flex flex-1 flex-col overflow-hidden">
             {/* ── Sticky Header ── */}
-            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-              {/* Row 1: Navigation + Title + Close */}
-              <div className="flex items-center gap-2 px-5 pt-4 pb-2">
-                <div className="flex items-center gap-0.5">
-                  <IconButton
-                    label="Previous ticket"
-                    onClick={() => hasPrev && onNavigate(tickets[currentIndex - 1].id)}
-                    disabled={!hasPrev}
-                    showTooltip={hasPrev}
-                  >
-                    <ChevronUp className="h-4 w-4" />
-                  </IconButton>
-                  <IconButton
-                    label="Next ticket"
-                    onClick={() => hasNext && onNavigate(tickets[currentIndex + 1].id)}
-                    disabled={!hasNext}
-                    showTooltip={hasNext}
-                  >
-                    <ChevronDown className="h-4 w-4" />
-                  </IconButton>
-                </div>
-
-                {/* Ticket summary as the drawer title */}
-                <p className="mx-auto max-w-[240px] truncate text-sm font-semibold text-foreground text-center" title={ticket.summary}>
-                  {ticket.summary}
-                </p>
-
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0"
-                  onClick={onClose}
-                  aria-label="Close drawer"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-
+            <div className="shrink-0 border-b bg-background">
               {/* Row 2: Key + Status badges */}
-              <div className="flex items-center justify-between px-5 pb-3">
+              <div className="flex items-center justify-between px-5 py-3">
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-sm font-semibold bg-muted px-2 py-0.5 rounded">
                     {ticket.jiraKey}

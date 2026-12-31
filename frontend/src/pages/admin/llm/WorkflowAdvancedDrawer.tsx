@@ -1,5 +1,6 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { useId } from 'react';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Slider } from '@/components/ui/slider';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -48,13 +49,10 @@ export function WorkflowAdvancedDrawer({ open, onOpenChange, workflowKey, tuning
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto">
-        <SheetHeader className="px-6 pt-6 pb-4">
-          <SheetTitle className="text-lg">{meta.label} — Advanced Settings</SheetTitle>
-          <SheetDescription>{meta.description}</SheetDescription>
-        </SheetHeader>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg" hideCloseButton>
+        <DrawerHeader title={`${meta.label} — Advanced Settings`} description={meta.description} />
 
-        <div className="px-6 pb-6 space-y-6">
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-6">
           {workflowKey === 'requirementScoring' && (
             <div>
               <label htmlFor={`${id}-confidence`} className="text-sm font-medium">How sure the AI must be (%)</label>

@@ -1,3 +1,4 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { useId, useState } from 'react';
 import type { FormEvent, RefObject } from 'react';
 import { toast } from 'sonner';
@@ -6,7 +7,7 @@ import { DiscardDialog } from '@/components/shared/DiscardDialog';
 import { PlainSelect } from '@/components/shared/PlainSelect';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { ROLE_LABELS } from '@/config/constants';
 import { useJiraProjects, useProjectPeople } from '@/hooks/useJira';
 import { useUpdateProject } from '@/hooks/useJiraMutations';
@@ -64,13 +65,11 @@ export function AccessSheet({ initialProject, fallbackFocus, onClose }: Props) {
   return (
     <>
       <Sheet open onOpenChange={(open) => !open && leave(onClose)}>
-        <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-lg" {...returnFocus}>
-          <header className="border-b px-6 py-5 pr-12">
-            <SheetTitle>Give access to a project</SheetTitle>
-            <SheetDescription className="mt-1">
-              Admins and lead BAs see every project, so they are not in this list.
-            </SheetDescription>
-          </header>
+        <SheetContent hideCloseButton className="flex w-full flex-col gap-0 p-0 sm:max-w-lg" {...returnFocus}>
+          <DrawerHeader
+            title="Give access to a project"
+            description="Admins and lead BAs see every project, so they are not in this list."
+          />
           <form
             id={`${id}-form`}
             onSubmit={save}

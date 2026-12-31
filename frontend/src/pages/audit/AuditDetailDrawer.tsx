@@ -1,19 +1,13 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { format } from 'date-fns';
 import {
   Shield,
-  ChevronUp,
-  ChevronDown,
-  X,
 } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
 } from '@/components/ui/sheet';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { cn } from '@/utils/cn';
 import type { AuditLog } from '@/types/audit.types';
 import { ROLE_LABELS } from '@/config/constants';
@@ -23,8 +17,9 @@ interface AuditDetailDrawerProps {
   log: AuditLog | null;
   onClose: () => void;
   onNavigate?: (direction: 'prev' | 'next') => void;
-  hasPrev?: boolean;
-  hasNext?: boolean;
+  /** Where the open item stands in the list, counted from 1 */
+  position?: number;
+  total?: number;
   getActionBadge: (action: any) => { label: string; className: string };
   getEntityBadge: (entity: any) => { label: string; className: string };
   getRoleBadge: (role: string) => string;
@@ -35,8 +30,8 @@ export function AuditDetailDrawer({
   log,
   onClose,
   onNavigate,
-  hasPrev = false,
-  hasNext = false,
+  position = 0,
+  total = 0,
   getActionBadge,
   getEntityBadge,
   getRoleBadge,
@@ -52,55 +47,22 @@ export function AuditDetailDrawer({
         className="w-full sm:max-w-xl flex flex-col p-0 gap-0 overflow-hidden"
         hideCloseButton
       >
-        <SheetHeader className="sr-only">
-          <SheetTitle>Audit Log Detail</SheetTitle>
-          <SheetDescription>View detailed information for this audit event.</SheetDescription>
-        </SheetHeader>
-
-        {log ? (
-          <div className="flex flex-col h-full overflow-hidden">
-            {/* Standard Header Row 1 */}
-            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-              <div className="flex items-center gap-2 px-6 pt-5 pb-2">
-                <div className="flex items-center gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={!hasPrev || !onNavigate}
-                    onClick={() => hasPrev && onNavigate && onNavigate('prev')}
-                    title="Previous record"
-                  >
-                    <ChevronUp className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={!hasNext || !onNavigate}
-                    onClick={() => hasNext && onNavigate && onNavigate('next')}
-                    title="Next record"
-                  >
-                    <ChevronDown className="h-4 w-4" />
-                  </Button>
-                </div>
-
-                <div className="mx-auto text-sm font-bold text-foreground">
-                  Audit Log Detail
-                </div>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 w-8 p-0"
-                  onClick={onClose}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-
-              {/* Standard Header Row 2 */}
-              <div className="flex items-center justify-between px-6 pb-3">
+        <DrawerHeader
+          title="Audit Log Detail"
+          description="View detailed information for this audit event."
+          hideDescription
+          steps={
+          onNavigate && {
+            noun: 'record',
+            position,
+            total,
+            onStep: (direction) => onNavigate(direction === 1 ? 'next' : 'prev'),
+          }
+        }
+        >
+          {log && (
+            <>
+              <div className="flex items-center justify-between px-4 pb-3 sm:px-6">
                 <div className="flex items-center gap-3 overflow-hidden">
                   {actionBadge && (
                     <Badge variant="secondary" className={cn('shadow-none text-[11px] font-medium shrink-0', actionBadge.className)}>
@@ -126,8 +88,12 @@ export function AuditDetailDrawer({
                   ID: {log.id}
                 </p>
               </div>
-            </div>
+            </>
+          )}
+        </DrawerHeader>
 
+        {log ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               {/* Metadata Grid */}

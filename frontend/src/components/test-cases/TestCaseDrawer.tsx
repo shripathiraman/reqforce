@@ -1,10 +1,8 @@
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
 import { useState, useEffect } from 'react';
 import {
   Sheet,
   SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
 } from '@/components/ui/sheet';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -22,11 +20,9 @@ import {
 import { useAuth } from '@/providers/AuthProvider';
 import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 import { EvalScoreCard } from './EvalScoreCard';
-import { IconButton } from '@/components/shared/IconButton';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/utils/http';
 import {
-  X,
   Edit,
   Save,
   Plus,
@@ -35,8 +31,6 @@ import {
   XCircle,
   RotateCcw,
   Loader2,
-  ChevronUp,
-  ChevronDown,
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { TestCasePriority, TestStep } from '@/types/test-case.types';
@@ -45,8 +39,9 @@ interface TestCaseDrawerProps {
   testCaseId: string | null;
   onClose: () => void;
   onNavigate?: (direction: 'prev' | 'next') => void;
-  hasPrev?: boolean;
-  hasNext?: boolean;
+  /** Where the open item stands in the list, counted from 1 */
+  position?: number;
+  total?: number;
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
@@ -218,8 +213,8 @@ export function TestCaseDrawer({
   testCaseId,
   onClose,
   onNavigate,
-  hasPrev = false,
-  hasNext = false,
+  position = 0,
+  total = 0,
 }: TestCaseDrawerProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [showRejectPanel, setShowRejectPanel] = useState(false);
@@ -348,30 +343,52 @@ export function TestCaseDrawer({
         className="w-full sm:max-w-[640px] flex flex-col p-0 gap-0 overflow-hidden"
         hideCloseButton
       >
-        <SheetHeader className="sr-only">
-          <SheetTitle>Test Case Detail</SheetTitle>
-          <SheetDescription>View and manage test case details.</SheetDescription>
-        </SheetHeader>
+        <DrawerHeader
+          title="Test Case Detail"
+          description="View and manage test case details."
+          hideDescription
+          steps={
+          onNavigate && {
+            noun: 'test case',
+            name: testCase?.title,
+            position,
+            total,
+            onStep: (direction) => onNavigate(direction === 1 ? 'next' : 'prev'),
+          }
+        }
+        >
+          {testCase && (
+            <>
+              <div className="flex items-center justify-between gap-2 px-4 pb-3 sm:px-6">
+                <div>
+                  {testCase.testCaseId && (
+                    <code className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-600 border border-slate-200">
+                      TC-{testCase.testCaseId}
+                    </code>
+                  )}
+                </div>
+                <StatusBadge status={testCase.status} />
+              </div>
+              <div className="px-4 pb-3 text-center sm:px-6">
+                {!isEditing ? (
+                  <h3 className="text-base font-bold leading-tight text-slate-800 dark:text-slate-100">
+                    {testCase.title}
+                  </h3>
+                ) : (
+                  <Input
+                    aria-label="Title"
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="h-9 font-bold text-base"
+                  />
+                )}
+              </div>
+            </>
+          )}
+        </DrawerHeader>
 
         {isLoading ? (
           <div className="flex flex-col flex-1 min-h-0">
-            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-              <div className="flex items-center gap-2 px-6 pt-5 pb-2">
-                <div className="flex items-center gap-0.5">
-                  <div className="h-8 w-8 rounded bg-muted animate-pulse" />
-                  <div className="h-8 w-8 rounded bg-muted animate-pulse" />
-                </div>
-                <div className="mx-auto h-5 w-32 rounded bg-muted animate-pulse" />
-                <div className="h-8 w-8 rounded bg-muted animate-pulse" />
-              </div>
-              <div className="flex items-center justify-between px-6 pb-3">
-                <div className="h-6 w-24 rounded bg-muted animate-pulse" />
-                <div className="flex gap-2">
-                  <div className="h-6 w-16 rounded bg-muted animate-pulse" />
-                  <div className="h-6 w-16 rounded bg-muted animate-pulse" />
-                </div>
-              </div>
-            </div>
             <div className="flex-1 px-6 py-4 space-y-4">
               <div className="h-4 w-full rounded bg-muted animate-pulse" />
               <div className="h-4 w-2/3 rounded bg-muted animate-pulse" />
@@ -388,67 +405,6 @@ export function TestCaseDrawer({
           </div>
         ) : (
           <div className="flex flex-col flex-1 min-h-0">
-            {/* Standard Header Row 1 */}
-            <div className="sticky top-0 z-10 shrink-0 border-b bg-background shadow-sm">
-              <div className="flex items-center justify-between px-6 py-3">
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-0.5">
-                    <IconButton
-                      label="Previous test case"
-                      onClick={() => hasPrev && onNavigate && onNavigate('prev')}
-                      disabled={!hasPrev || !onNavigate}
-                      showTooltip={hasPrev}
-                    >
-                      <ChevronUp className="h-4 w-4" />
-                    </IconButton>
-                    <IconButton
-                      label="Next test case"
-                      onClick={() => hasNext && onNavigate && onNavigate('next')}
-                      disabled={!hasNext || !onNavigate}
-                      showTooltip={hasNext}
-                    >
-                      <ChevronDown className="h-4 w-4" />
-                    </IconButton>
-                  </div>
-                  {testCase.testCaseId && (
-                    <code className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-600 border border-slate-200">
-                      TC-{testCase.testCaseId}
-                    </code>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <StatusBadge status={testCase.status} />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 shrink-0"
-                    onClick={handleClose}
-                    aria-label="Close drawer"
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              </div>
-
-              {/* Title display */}
-              {!isEditing ? (
-                <div className="px-6 pb-3">
-                  <h2 className="text-base font-bold leading-tight text-slate-800">
-                    {testCase.title}
-                  </h2>
-                </div>
-              ) : (
-                <div className="px-6 pb-3">
-                  <Input
-                    value={editTitle}
-                    onChange={(e) => setEditTitle(e.target.value)}
-                    className="h-9 font-bold text-base"
-                  />
-                </div>
-              )}
-            </div>
-
             {/* Tabs body */}
             <div className="flex-1 overflow-hidden flex flex-col min-h-0">
               <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">

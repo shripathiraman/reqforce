@@ -1,7 +1,6 @@
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { DrawerHeader } from '@/components/shared/DrawerHeader';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { X, ChevronUp, ChevronDown } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import type { TokenUsageDto } from '@/types/token-usage.types';
 import { cn } from '@/utils/cn';
@@ -12,8 +11,9 @@ interface DetailPanelProps {
   isOpen: boolean;
   onClose: () => void;
   onNavigate?: (direction: 'prev' | 'next') => void;
-  hasPrev?: boolean;
-  hasNext?: boolean;
+  /** Where the open item stands in the list, counted from 1 */
+  position?: number;
+  total?: number;
 }
 
 export function DetailPanel({
@@ -21,8 +21,8 @@ export function DetailPanel({
   isOpen,
   onClose,
   onNavigate,
-  hasPrev = false,
-  hasNext = false,
+  position = 0,
+  total = 0,
 }: DetailPanelProps) {
   const statusColors: Record<string, string> = {
     success: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
@@ -62,55 +62,23 @@ export function DetailPanel({
         className="w-full sm:max-w-xl flex flex-col p-0 gap-0 overflow-hidden"
         hideCloseButton
       >
-        <SheetHeader className="sr-only">
-          <SheetTitle>Token Usage Detail</SheetTitle>
-          <SheetDescription>View detailed metrics for this LLM request.</SheetDescription>
-        </SheetHeader>
-
-        {record ? (
-          <div className="flex flex-col h-full overflow-hidden">
-            {/* Standard Header Row 1 */}
-            <div className="sticky top-0 z-10 shrink-0 border-b bg-background">
-              <div className="flex items-center gap-2 px-6 pt-5 pb-2">
-                <div className="flex items-center gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={!hasPrev || !onNavigate}
-                    onClick={() => hasPrev && onNavigate && onNavigate('prev')}
-                    title="Previous record"
-                  >
-                    <ChevronUp className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={!hasNext || !onNavigate}
-                    onClick={() => hasNext && onNavigate && onNavigate('next')}
-                    title="Next record"
-                  >
-                    <ChevronDown className="h-4 w-4" />
-                  </Button>
-                </div>
-
-                <div className="mx-auto text-sm font-bold text-foreground">
-                  Token Usage Detail
-                </div>
-
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 w-8 p-0"
-                  onClick={onClose}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-
-              {/* Standard Header Row 2 */}
-              <div className="flex items-center justify-between px-6 pb-3">
+        <DrawerHeader
+          title="Token Usage Detail"
+          description="View detailed metrics for this LLM request."
+          hideDescription
+          steps={
+          onNavigate && {
+            noun: 'record',
+            name: record?.model,
+            position,
+            total,
+            onStep: (direction) => onNavigate(direction === 1 ? 'next' : 'prev'),
+          }
+        }
+        >
+          {record && (
+            <>
+              <div className="flex items-center justify-between px-4 pb-3 sm:px-6">
                 <div className="flex items-center gap-3 overflow-hidden">
                   <h3 className="text-xs font-mono text-foreground truncate max-w-[200px]">
                     {record.model}
@@ -132,8 +100,12 @@ export function DetailPanel({
                   ID: {record.id}
                 </p>
               </div>
-            </div>
+            </>
+          )}
+        </DrawerHeader>
 
+        {record ? (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* Body */}
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               <div className="grid gap-6">
