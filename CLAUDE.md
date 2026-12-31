@@ -1,6 +1,6 @@
 # ReqForce
 
-Read [ADR 0001](docs/adr/0001-development-standards.md) before writing code. It sets the development standards and wins over any skill or other document. Do not weaken a rule or a check to make a change pass.
+Before writing code, read [ADR 0001](docs/adr/0001-development-standards.md) sections 1, 2, 7 and 8 and "How this is enforced", plus those for your area: 3 and 5 (UI), 4 (backend), 6 (agents and LLM calls). It wins over any skill or other document. Do not weaken a rule or a check to make a change pass.
 
 ## Always
 
@@ -11,16 +11,7 @@ Read [ADR 0001](docs/adr/0001-development-standards.md) before writing code. It 
 
 ## Skills
 
-Load only what the task needs. If a skill is not loaded, read `.claude/skills/<name>/SKILL.md`. Never fetch skills from the web; if one is missing, say so.
-
-- **UI work:** `frontend-design:frontend-design`. Add `ui-ux-pro-max` only for new screens or redesigns.
-- **Backend work:** `fastapi-standards`.
-- **Large features** (new spec needed): `idea-refine`, `spec-driven-development`, `planning-and-task-breakdown`, `incremental-implementation`, `code-review-and-quality`, `shipping-and-launch`.
-- **Small changes and fixes:** `tdd` plus the UI or backend skill.
-- **A failure whose cause is unclear:** `debugging-and-error-recovery`.
-- **Auth, permissions, secrets, uploads or external input:** `security-and-hardening`.
-- **Migrating or retiring code:** `deprecation-and-migration`.
-- **Significant architecture decisions:** `documentation-and-adrs`.
+ADR 0001 section 1 says which skill applies. Load only the rows that match the task. If a skill is not loaded, read `.claude/skills/<name>/SKILL.md`. Never fetch skills from the web; if one is missing, say so.
 
 ## Working efficiently
 
@@ -36,7 +27,7 @@ Load only what the task needs. If a skill is not loaded, read `.claude/skills/<n
 
 - `frontend/`: React, TypeScript, Vite (npm)
 - `backend-py/`: FastAPI, PostgreSQL, Celery (Python 3.12)
-- `backend/`, `eval-service/`: legacy. Do not extend or remove them.
+- `backend/`, `eval-service/`: legacy. Fix only when needed; do not extend or remove them.
 - `docs/architecture.md`: how the parts fit, and what works or is a stub. Read it before you trust an endpoint.
 - `docs/legacy-behaviour.md`: rules in `backend/` that `backend-py/` must match
 - `docs/specs/`: one spec per feature
@@ -54,3 +45,5 @@ cd backend-py && pip install -e '.[dev]' && ruff check . && mypy src && pytest
 cd frontend && npm ci && npm run lint && npm test && npm run build
 python tools/standards/check.py --base origin/feat/fastapi-migration
 ```
+
+If you changed `backend/`, also run `pnpm build` and `pnpm test` there.
