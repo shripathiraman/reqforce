@@ -25,6 +25,7 @@ import { useMyHitlTasks, useAllHitlTasks, useHitlStats } from '@/hooks/useHitl';
 import { ReviewDecisionForm } from '@/components/shared/ReviewDecisionForm';
 import { useAuth } from '@/providers/AuthProvider';
 import type { HitlReview, HitlDecision, HitlStatus } from '@/types/hitl.types';
+import { AcceptanceCriteria } from '@/components/shared/AcceptanceCriteria';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -139,7 +140,7 @@ function ReviewRow({ review }: { review: HitlReview }) {
         )}
         {criteria.length > 0 && (
           <SnapshotPart title="Acceptance criteria">
-            <List items={criteria} />
+            <AcceptanceCriteria items={criteria} marker="bullet" />
           </SnapshotPart>
         )}
         {!!snapshot.improvements?.length && (

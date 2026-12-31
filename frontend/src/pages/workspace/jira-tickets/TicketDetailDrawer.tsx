@@ -34,6 +34,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { JiraTicket } from '@/types/jira.types';
 import { useTestCases } from '@/hooks/useTestCases';
 import { parseADFToText } from '@/utils/parse-adf';
+import { AcceptanceCriteria } from '@/components/shared/AcceptanceCriteria';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from 'date-fns';
 import { useQueryClient } from '@tanstack/react-query';
@@ -497,16 +498,7 @@ export function TicketDetailDrawer({
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-muted-foreground">Acceptance Criteria</p>
                   {acceptanceCriteria && acceptanceCriteria.length > 0 ? (
-                    <ul className="space-y-2">
-                      {acceptanceCriteria.map((criteria, index) => (
-                        <li key={index} className="flex gap-2 text-sm">
-                          <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-medium text-primary">
-                            {index + 1}
-                          </span>
-                          <span className="text-muted-foreground whitespace-pre-wrap">{parseADFToText(criteria)}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    <AcceptanceCriteria items={acceptanceCriteria.map(parseADFToText)} />
                   ) : (
                     <p className="text-sm text-muted-foreground/60 italic">No acceptance criteria defined.</p>
                   )}

@@ -23,6 +23,7 @@ import { getErrorMessage } from '@/utils/http';
 import { useQualityRules } from '@/hooks/useQualityRules';
 import { requirementScoringService } from '@/services/requirement-scoring.service';
 import { CheckResults } from './CheckResults';
+import { GherkinText } from '@/components/shared/AcceptanceCriteria';
 import { parseADFToText } from '@/utils/parse-adf';
 import type { JiraTicket, RequirementEvaluation, RequirementScoreLabel } from '@/types/jira.types';
 
@@ -534,8 +535,8 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
           </button>
           {proposalOpen && (
             <div className="border-t">
-              <div className="max-h-48 overflow-y-auto px-3 py-3 bg-muted/20 text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed font-mono">
-                {parseADFToText(evaluation.revisedStoryProposal)}
+              <div className="max-h-48 overflow-y-auto px-3 py-3 bg-muted/20 text-xs leading-relaxed">
+                <GherkinText text={parseADFToText(evaluation.revisedStoryProposal)} />
               </div>
               <div className="flex items-center gap-2 px-3 py-2 border-t bg-background">
                 <Button
