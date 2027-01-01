@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { TicketDetailDrawer } from '@/pages/workspace/jira-tickets/TicketDetailDrawer';
 import { AuthProvider } from '@/providers/AuthProvider';
 import type { JiraTicket } from '@/types/jira.types';
+import { findWcagViolations } from '../a11y/wcag';
 import { createWrapper } from '../utils/testQueryWrapper';
 
 const URL = 'https://langfuse.example.com/project/p1/traces/t-1';
@@ -64,6 +65,7 @@ describe('View Trace', () => {
 
     expect(link()).toHaveAttribute('href', URL);
     expect(link()).toHaveAttribute('target', '_blank');
+    expect(await findWcagViolations(document.body)).toEqual([]);
   });
 
   it.each([
