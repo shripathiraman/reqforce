@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +12,6 @@ from src.audit.tracking import pause, record
 from src.dependencies import Db, Lead, Tester, User
 from src.exceptions import BadRequestError
 from src.identity.security import CurrentUser, require_roles
-from src.langfuse_client import get_system_prompt
 from src.pipeline import lifecycle
 from src.pipeline.generator.jobs import close_job, ensure_job, send_generation
 from src.pipeline.intake import resync_and_process, sync_and_process
@@ -174,8 +172,7 @@ async def project_prompt_preview(
         assignments = [FieldAssignment.model_validate(a) for a in proj.fields_to_extract if isinstance(a, dict)]
     credentials = await require_jira_credentials(db)
     issue = await fetch_sample_issue(jira, credentials, proj, jira_field_ids(assignments))
-    system_prompt = await run_in_threadpool(get_system_prompt, "requirement_parser_system")
-    return render_preview(proj.project_key, assignments, issue, system_prompt["prompt"])
+    return render_preview(proj.project_key, assignments, issue)
 
 
 @jira_router.put("/polling")

@@ -110,8 +110,8 @@ function open(role: UserRole = 'qa_lead') {
 
 const panel = async () => within(await screen.findByRole('dialog'));
 
-async function openProject(name = 'Demo') {
-  const user = open();
+async function openProject(name = 'Demo', role: UserRole = 'qa_lead') {
+  const user = open(role);
   await user.click(await screen.findByRole('button', { name: `Set up ${name}` }));
   const sheet = await panel();
   await sheet.findByRole('checkbox', { name: 'Bug' });
@@ -455,6 +455,66 @@ describe('Connector Settings', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(sent[0]).toMatchObject({ method: 'delete', path: '/jira/projects/DM' });
       expect(screen.getByRole('button', { name: 'Add a project' })).toHaveFocus();
+    });
+  });
+
+  describe('the preview of what AI reads', () => {
+    const preview = {
+      xml: '<ticket><key>DM-7</key></ticket>',
+      sampleTicketKey: 'DM-7',
+      fieldBreakdown: { primary: ['customfield_1', 'priority'], context: [], excluded: [] },
+      emptyFields: ['customfield_1'],
+    };
+    const show = 'Preview what AI reads';
+
+    it('shows an admin a ticket with the fields chosen on the panel, also unsaved ones', async () => {
+      answer('post', '/jira/projects/DM/prompt-preview', preview);
+      const { user, sheet } = await openProject('Demo', 'admin');
+      expect(sent).toEqual([]);
+      await user.click(
+        sheet.getByRole('combobox', { name: 'Which Jira field holds the acceptance criteria?' }),
+      );
+      await user.click(await screen.findByRole('option', { name: 'Criteria' }));
+
+      await user.click(sheet.getByRole('button', { name: show }));
+
+      expect(await sheet.findByText('<ticket><key>DM-7</key></ticket>')).toBeInTheDocument();
+      expect(sheet.getByText(/From ticket DM-7/)).toHaveTextContent('can be older');
+      expect(sheet.getByText('Empty in this ticket: Criteria')).toBeInTheDocument();
+      expect(sent[0].body?.fieldsToExtract).toContainEqual({
+        id: 'customfield_1',
+        role: 'primary',
+        mapTo: 'acceptanceCriteria',
+      });
+      expect(await findWcagViolations(document.body)).toEqual([]);
+    });
+
+    it('says when the ticket is an example', async () => {
+      answer('post', '/jira/projects/DM/prompt-preview', {
+        ...preview,
+        sampleTicketKey: null,
+        emptyFields: [],
+      });
+      const { user, sheet } = await openProject('Demo', 'admin');
+
+      await user.click(sheet.getByRole('button', { name: show }));
+
+      expect(await sheet.findByText(/this is an example/)).toBeInTheDocument();
+      expect(sheet.queryByText(/Empty in this ticket/)).not.toBeInTheDocument();
+    });
+
+    it('says why it could not be loaded', async () => {
+      answer('post', '/jira/projects/DM/prompt-preview', { message: 'Jira is away' }, 502);
+      const { user, sheet } = await openProject('Demo', 'admin');
+
+      await user.click(sheet.getByRole('button', { name: show }));
+
+      expect(await sheet.findByRole('alert')).toHaveTextContent('Jira is away');
+    });
+
+    it('is not offered to a lead BA', async () => {
+      const { sheet } = await openProject();
+      expect(sheet.queryByRole('button', { name: show })).not.toBeInTheDocument();
     });
   });
 

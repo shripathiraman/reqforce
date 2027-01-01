@@ -21,14 +21,14 @@ export function JiraPage() {
       <ErrorBoundary>
         <div className="space-y-6">
           <ConnectionSection isAdmin={user?.role === 'admin'} />
-          <ProjectsSection />
+          <ProjectsSection isAdmin={user?.role === 'admin'} />
         </div>
       </ErrorBoundary>
     </PageContainer>
   );
 }
 
-function ProjectsSection() {
+function ProjectsSection({ isAdmin }: { isAdmin: boolean }) {
   const { data: projects, isPending, isError, refetch } = useJiraProjects();
   const [search, setSearch] = useState('');
   // The key of the project whose panel is open
@@ -115,12 +115,19 @@ function ProjectsSection() {
       {open && (
         <ProjectSheet
           project={open}
+          canPreview={isAdmin}
           steps={{ position, total: shown?.length ?? 0, onStep: step }}
           fallbackFocus={addButton}
           onClose={() => setOpenKey(null)}
         />
       )}
-      {isAdding && <ProjectSheet fallbackFocus={addButton} onClose={() => setIsAdding(false)} />}
+      {isAdding && (
+        <ProjectSheet
+          canPreview={isAdmin}
+          fallbackFocus={addButton}
+          onClose={() => setIsAdding(false)}
+        />
+      )}
     </section>
   );
 }
