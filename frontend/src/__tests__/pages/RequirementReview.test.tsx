@@ -197,6 +197,20 @@ describe('the review queue', () => {
   });
 });
 
+describe('acceptance criteria after an edit', () => {
+  it('shows the criteria that are scored, not the parser copy', async () => {
+    show(
+      drawer({
+        acceptanceCriteria: ['The passkey opens the dashboard'],
+        parsedFields: { acceptanceCriteria: ['Login works'] },
+      } as Partial<JiraTicket>),
+    );
+
+    expect(await screen.findByText('The passkey opens the dashboard')).toBeInTheDocument();
+    expect(screen.queryByText('Login works')).not.toBeInTheDocument();
+  });
+});
+
 describe('acceptance criteria in Gherkin', () => {
   const scenario = 'AC1. It works\nGiven a user\nWhen they sign in';
   const keywords = () => Array.from(document.querySelectorAll('strong')).map((k) => k.textContent);

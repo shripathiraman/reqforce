@@ -62,6 +62,7 @@ When Jira sends a ticket again:
 The [quality rules](quality-rules.md) decide the checks and the score limits. The AI settings decide the rest.
 
 - Checks: those of the company standard and of the project's rule set.
+- The requirement is the ticket's title, description and acceptance criteria as they are now, with edits. The parser adds the constraints and preconditions. Review and test generation use the same text.
 - Each check counts the same: `rules = round(9 × checks met / checks)`. The result lists each check, with whether the ticket meets it.
 - Prompt: the scoring prompt, followed by the instructions of the project's rule set, from Langfuse or else as stored. An admin edits those under LLM Orchestration. The company standard adds none.
 - The checks only count. The model judges the quality, such as whether a tester can say pass or fail for each criterion, and returns an adjustment from -3 to +1. It also proposes a better story.
