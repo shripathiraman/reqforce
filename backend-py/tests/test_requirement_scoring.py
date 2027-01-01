@@ -453,7 +453,7 @@ async def test_the_checks_and_instructions_of_the_rule_set_apply(
     assert ", Gaming " in evaluation["provenance"]["rules"]
     assert evaluation["provenance"]["prompt"] == "rule set: Gaming"
     system = ai.body()["messages"][0]["content"]
-    assert "video game development quality" in system
+    assert "These projects build video games" in system
     # The rule set adds to the common instructions
     assert "Can a tester say pass or fail" in system
 
