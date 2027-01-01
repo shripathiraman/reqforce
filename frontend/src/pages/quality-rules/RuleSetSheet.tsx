@@ -12,6 +12,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { Textarea } from '@/components/ui/textarea';
 import { useReturnFocus } from '@/hooks/useReturnFocus';
 import { useCreateRuleSet, useSaveRuleSet, useSaveStandard } from '@/hooks/useQualityRules';
 import type { Check, QualityRules, RuleSet } from '@/types/quality-rules.types';
@@ -25,6 +26,7 @@ interface FormValues {
   name: string;
   checks: Check[];
   projectIds: string[];
+  instructions: string;
 }
 
 export type RuleSetTarget = FormValues &
@@ -39,19 +41,22 @@ interface Props {
   onClose: () => void;
 }
 
-const valuesOf = ({ name, checks, projectIds }: RuleSetTarget): FormValues => ({
+const valuesOf = ({ name, checks, projectIds, instructions }: RuleSetTarget): FormValues => ({
   name,
   checks,
   projectIds,
+  instructions,
 });
 
 const NEW_CHECK = 'new';
 const SEARCH_FROM = 8;
+const MAX_INSTRUCTIONS = 20_000;
 
 const schema = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(120, 'Use 120 characters or fewer.'),
   checks: z.array(z.custom<Check>()),
   projectIds: z.array(z.string()),
+  instructions: z.string(),
 });
 
 export function RuleSetSheet({ target, rules, canEdit, steps, onClose }: Props) {
@@ -198,6 +203,33 @@ export function RuleSetSheet({ target, rules, canEdit, steps, onClose }: Props) 
                 onChange={(value) => change('projectIds', value)}
               />
             )}
+
+            {!isStandard &&
+              (canEdit ? (
+                <div>
+                  <Label htmlFor={`${id}-about`}>About these projects</Label>
+                  <p id={`${id}-about-help`} className="mt-1 text-sm text-muted-foreground">
+                    Optional. What the AI should know when it scores their tickets, such as the
+                    business area and its rules.
+                  </p>
+                  <Textarea
+                    id={`${id}-about`}
+                    className="mt-2 min-h-32"
+                    maxLength={MAX_INSTRUCTIONS}
+                    aria-describedby={`${id}-about-help`}
+                    {...form.register('instructions')}
+                  />
+                </div>
+              ) : (
+                <section aria-labelledby={`${id}-about`}>
+                  <h3 id={`${id}-about`} className="text-sm font-semibold">
+                    About these projects
+                  </h3>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm">
+                    {target.instructions || 'Nothing added.'}
+                  </p>
+                </section>
+              ))}
 
             <section aria-labelledby={`${id}-checks`}>
               <h3 id={`${id}-checks`} className="text-sm font-semibold">

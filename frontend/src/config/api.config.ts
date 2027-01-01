@@ -197,7 +197,6 @@ export const endpoints = {
     project: (id: string) => `/quality-rules/projects/${id}`,
     preview: '/quality-rules/preview',
     limits: '/quality-rules/limits',
-    instructions: (id: string) => `/templates/${id}/prompt`,
   },
 
 };

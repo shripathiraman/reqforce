@@ -158,93 +158,10 @@ describe('LlmOrchestrationPage', () => {
     expect(await findWcagViolations(await screen.findByRole('dialog'))).toEqual([]);
   });
 
-  describe('scoring instructions', () => {
-    const ruleSet = (id: string, name: string) => ({ id, name, checks: [], version: 1, updatedAt: '' });
-    const rules = {
-      standard: ruleSet('standard', 'Company standard'),
-      ruleSets: [ruleSet('gaming', 'Gaming'), ruleSet('payments', 'Payments')],
-      projects: [],
-      limits: { rejectedUpTo: 3, readyFrom: 8 },
-    };
-    let prompt: unknown;
+  it('has no scoring instructions, which belong to a rule set', async () => {
+    renderPage();
 
-    beforeEach(() => {
-      prompt = undefined;
-      server.use(
-        http.get(`${API}/quality-rules`, () => HttpResponse.json(rules)),
-        http.get(`${API}/templates/:id/prompt`, ({ params }) =>
-          HttpResponse.json({ templateId: params.id, prompt: `About ${params.id}`, synced: true }),
-        ),
-      );
-    });
-
-    const saves = (synced: boolean) =>
-      server.use(
-        http.put(`${API}/templates/payments/prompt`, async ({ request }) => {
-          prompt = await request.json();
-          return HttpResponse.json({ templateId: 'payments', prompt: 'Think of refunds', synced });
-        }),
-      );
-
-    const editPayments = async () => {
-      const view = renderPage();
-      await view.user.click(await screen.findByRole('tab', { name: 'Scoring Instructions' }));
-      expect(await screen.findByDisplayValue('About gaming')).toBeInTheDocument();
-      screen.getByRole('combobox', { name: 'Rule set' }).focus();
-      await view.user.keyboard('{Enter}');
-      await view.user.click(await screen.findByRole('option', { name: 'Payments' }));
-      const field = await screen.findByDisplayValue('About payments');
-      await view.user.clear(field);
-      await view.user.type(field, 'Think of refunds');
-      return view;
-    };
-
-    it('says where to start when there is no rule set', async () => {
-      server.use(
-        http.get(`${API}/quality-rules`, () => HttpResponse.json({ ...rules, ruleSets: [] })),
-      );
-      const { user } = renderPage();
-
-      await user.click(await screen.findByRole('tab', { name: 'Scoring Instructions' }));
-
-      expect(await screen.findByRole('link', { name: 'Quality Rules' })).toHaveAttribute(
-        'href',
-        '/quality-rules',
-      );
-    });
-
-    it('saves the instructions of a rule set', async () => {
-      saves(true);
-      const { container, user } = await editPayments();
-      expect(await findWcagViolations(container)).toEqual([]);
-
-      await user.click(screen.getByRole('button', { name: 'Save instructions' }));
-
-      expect(await screen.findByText('Instructions saved')).toBeInTheDocument();
-      expect(prompt).toEqual({ prompt: 'Think of refunds' });
-    });
-
-    it('warns when Langfuse still has the old text', async () => {
-      saves(false);
-      const { user } = await editPayments();
-
-      await user.click(screen.getByRole('button', { name: 'Save instructions' }));
-
-      expect(await screen.findByText(/Langfuse still has the old text/)).toBeInTheDocument();
-    });
-
-    it('keeps the text when saving fails', async () => {
-      server.use(
-        http.put(`${API}/templates/payments/prompt`, () =>
-          HttpResponse.json({ message: 'The database is away' }, { status: 500 }),
-        ),
-      );
-      const { user } = await editPayments();
-
-      await user.click(screen.getByRole('button', { name: 'Save instructions' }));
-
-      expect(await screen.findByRole('alert')).toHaveTextContent('The database is away');
-      expect(screen.getByDisplayValue('Think of refunds')).toBeInTheDocument();
-    });
+    expect(await screen.findByRole('tab', { name: 'Workflow Tuning' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Scoring Instructions' })).not.toBeInTheDocument();
   });
 });

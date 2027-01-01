@@ -33,20 +33,3 @@ export const useAssignProject = () =>
 export const usePreviewRules = () => useMutation({ mutationFn: qualityRulesService.preview });
 
 export const useSaveLimits = () => useChange(qualityRulesService.saveLimits);
-
-export const useInstructions = (ruleSetId: string) =>
-  useQuery({
-    queryKey: queryKeys.qualityRules.instructions(ruleSetId),
-    queryFn: () => qualityRulesService.getInstructions(ruleSetId),
-    enabled: !!ruleSetId,
-  });
-
-export const useSaveInstructions = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, prompt }: { id: string; prompt: string }) =>
-      qualityRulesService.saveInstructions(id, prompt),
-    onSuccess: (_saved, { id, prompt }) =>
-      queryClient.setQueryData(queryKeys.qualityRules.instructions(id), prompt),
-  });
-};

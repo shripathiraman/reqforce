@@ -54,6 +54,8 @@ def _distinct(checks: list[Check]) -> list[Check]:
 
 
 Checks = Annotated[list[Check], Field(max_length=100), AfterValidator(_distinct)]
+# What the AI should know about the projects of a rule set
+Instructions = Annotated[str, Field(max_length=20_000)]
 
 
 class SaveStandard(CamelModel):
@@ -67,7 +69,8 @@ class CreateRuleSet(CamelModel):
     # Those on top of the company standard
     checks: Checks
     project_ids: set[UUID] = set()
-    # Takes the AI instructions from this rule set
+    # If left out, those of `copy_of`
+    instructions: Instructions | None = None
     copy_of: UUID | None = None
 
 
@@ -75,6 +78,8 @@ class SaveRuleSet(CamelModel):
     name: Name
     checks: Checks
     project_ids: set[UUID]
+    # If left out, they stay
+    instructions: Instructions | None = None
     version: int
 
 
@@ -105,6 +110,8 @@ class RuleSet(CamelModel):
     id: UUID
     name: str
     checks: list[StoredCheck]
+    # Empty for the company standard, which adds none
+    instructions: str
     version: int
     updated_at: UtcDatetime
 

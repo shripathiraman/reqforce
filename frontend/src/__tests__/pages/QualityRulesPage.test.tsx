@@ -39,8 +39,17 @@ const old = {
   logicJoin: null,
 };
 const page = {
-  standard: { id: 's', name: 'Company standard', checks: [has3, wrong], version: 4, updatedAt: '' },
-  ruleSets: [{ id: 'r-1', name: 'Payments', checks: [old], version: 2, updatedAt: '' }],
+  standard: { id: 's', name: 'Company standard', checks: [has3, wrong], instructions: '', version: 4, updatedAt: '' },
+  ruleSets: [
+    {
+      id: 'r-1',
+      name: 'Payments',
+      checks: [old],
+      instructions: 'Amounts are in EUR.',
+      version: 2,
+      updatedAt: '',
+    },
+  ],
   projects: [
     { id: 'p-1', key: 'DM', name: 'Demo', ruleSetId: null },
     { id: 'p-2', key: 'PAY', name: 'Cards', ruleSetId: 'r-1' },
@@ -115,9 +124,41 @@ describe('Quality Rules', () => {
       {
         method: 'post',
         path: '/rule-sets',
-        body: { name: 'Copy of Payments', checks: [old], projectIds: ['p-1'], copyOf: 'r-1' },
+        body: {
+          name: 'Copy of Payments',
+          checks: [old],
+          instructions: 'Amounts are in EUR.',
+          projectIds: ['p-1'],
+          copyOf: 'r-1',
+        },
       },
     ]);
+  });
+
+  it('saves what the AI should know about the projects, with the rule set', async () => {
+    answer('put', '/rule-sets/r-1', 200);
+    const { user } = open();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Payments' }));
+    const editor = await panel();
+    const field = editor.getByRole('textbox', { name: 'About these projects' });
+    expect(field).toHaveValue('Amounts are in EUR.');
+    expect(field).toHaveAccessibleDescription(/when it scores their tickets/);
+    await user.clear(field);
+    await user.type(field, 'Card payments');
+    await user.click(editor.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent[0]?.body).toMatchObject({ instructions: 'Card payments', version: 2 });
+  });
+
+  it('has no text about projects for the company standard', async () => {
+    const { user } = open();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit company standard' }));
+    const editor = await panel();
+
+    expect(editor.queryByRole('textbox', { name: 'About these projects' })).not.toBeInTheDocument();
   });
 
   it('adds a must-have check to the standard and says how many projects it affects', async () => {
@@ -210,6 +251,7 @@ describe('Quality Rules', () => {
       name: 'Payments',
       version: 2,
       projectIds: [],
+      instructions: 'Amounts are in EUR.',
       checks: [{ ...old, name: 'Refund first!' }],
     });
   });
@@ -342,6 +384,18 @@ describe('Quality Rules', () => {
     ]);
   });
 
+  it('shows a BA what the AI is told about a rule set', async () => {
+    const { user } = open('qa_tester');
+
+    await user.click(await screen.findByRole('button', { name: 'View Payments' }));
+    const editor = await panel();
+
+    expect(editor.getByRole('region', { name: 'About these projects' })).toHaveTextContent(
+      'Amounts are in EUR.',
+    );
+    expect(editor.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
   it('lets a BA look at everything and change nothing', async () => {
     const { user } = open('qa_tester');
 
@@ -357,7 +411,14 @@ describe('Quality Rules', () => {
     }
   });
 
-  const refunds = { id: 'r-2', name: 'Refunds', checks: [has3], version: 7, updatedAt: '' };
+  const refunds = {
+    id: 'r-2',
+    name: 'Refunds',
+    checks: [has3],
+    instructions: '',
+    version: 7,
+    updatedAt: '',
+  };
   const twoSets = { ...page, ruleSets: [...page.ruleSets, refunds] };
 
   it('steps from one rule set to the next without closing the editor', async () => {
@@ -381,6 +442,7 @@ describe('Quality Rules', () => {
       name: 'Refunds',
       version: 7,
       projectIds: ['p-1'],
+      instructions: '',
       checks: [has3],
     });
   });
