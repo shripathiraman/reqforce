@@ -151,3 +151,85 @@ def test_built_in_templates_from_nestjs_are_kept(empty_database: str, alembic: A
         assert prompts.fetchall() == [("edited",)]
         total = database.execute("SELECT count(*) FROM scoring_templates")
         assert total.fetchall() == [(5,)]
+
+
+ABOUT = "SELECT name, llm_prompt_base, version FROM scoring_templates WHERE NOT is_standard"
+
+
+def test_built_in_rule_sets_only_say_what_the_projects_are_about(
+    empty_database: str, alembic: Alembic
+) -> None:
+    result = alembic("upgrade", "head")
+
+    assert result.returncode == 0, result.stderr
+    with connect(empty_database) as database:
+        about = {name: text for name, text, _ in database.execute(ABOUT).fetchall()}
+    assert "PCI-DSS" in about["Financial Services"]
+    assert "HIPAA" in about["Healthcare / HIPAA"]
+    assert "frame rate" in about["Gaming"]
+    assert "checkout" in about["E-commerce"]
+    # The scoring prompt alone says what to do, how far to adjust and what to answer
+    for text in about.values():
+        for instruction in ("You are", "Your task", "adjust", "JSON", "-1", "lower the score"):
+            assert instruction not in text
+
+
+def test_a_rule_set_text_that_a_person_edited_stays(
+    empty_database: str, alembic: Alembic
+) -> None:
+    alembic("upgrade", "0010_last_sign_in")
+    with connect(empty_database) as database:
+        # A copy of a built-in set has its text, and nobody has edited it
+        database.execute(
+            "INSERT INTO scoring_templates"
+            " (name, rules, llm_prompt_base, llm_instruction_tags, created_by)"
+            " SELECT 'Gaming copy', rules, llm_prompt_base, '[]', created_by"
+            " FROM scoring_templates WHERE name = 'Gaming'"
+        )
+        database.execute(
+            "UPDATE scoring_templates SET llm_prompt_base = 'Ours' WHERE name = 'E-commerce'"
+        )
+
+    result = alembic("upgrade", "head")
+
+    assert result.returncode == 0, result.stderr
+    with connect(empty_database) as database:
+        sets = {name: (text, version) for name, text, version in database.execute(ABOUT)}
+    assert sets["E-commerce"] == ("Ours", 1)
+    assert sets["Gaming copy"] == sets["Gaming"]
+    assert "Your task" not in sets["Gaming"][0]
+    # A new version, which each later score records
+    assert sets["Gaming"][1] == 2
+
+
+LIMIT_WORDS = (
+    "SELECT jsonb_path_query_array(rules,"
+    " '$[*] ? (@.id == \"rule-generic-constraints-defined\").conditions[*].value')"
+    " FROM scoring_templates WHERE is_standard"
+)
+
+
+def test_a_limit_can_still_be_a_minimum_or_a_maximum(
+    empty_database: str, alembic: Alembic
+) -> None:
+    # "min" and "max" are now whole words, so these two need their own
+    assert alembic("upgrade", "head").returncode == 0
+
+    with connect(empty_database) as database:
+        [(words,)] = database.execute(LIMIT_WORDS).fetchall()
+    assert {"min", "minimum", "max", "maximum"} <= set(words)
+
+
+def test_a_limit_check_that_a_person_edited_stays(empty_database: str, alembic: Alembic) -> None:
+    alembic("upgrade", "0011_rule_set_facts")
+    with connect(empty_database) as database:
+        database.execute(
+            "UPDATE scoring_templates SET rules = jsonb_set(rules, '{6,name}', '\"Ours\"')"
+            " WHERE is_standard"
+        )
+        before = database.execute(LIMIT_WORDS).fetchall()
+
+    assert alembic("upgrade", "head").returncode == 0
+
+    with connect(empty_database) as database:
+        assert database.execute(LIMIT_WORDS).fetchall() == before

@@ -453,7 +453,7 @@ async def test_the_checks_and_instructions_of_the_rule_set_apply(
     assert ", Gaming " in evaluation["provenance"]["rules"]
     assert evaluation["provenance"]["prompt"] == "rule set: Gaming"
     system = ai.body()["messages"][0]["content"]
-    assert "video game development quality" in system
+    assert "These projects build video games" in system
     # The rule set adds to the common instructions
     assert "Can a tester say pass or fail" in system
 
@@ -567,3 +567,32 @@ def test_a_rule_fires_when_its_conditions_match(
 
     assert result.total_score == (9 if fires else 0)
     assert result.improvements == ([] if fires else ["Not met: R"])
+
+
+@pytest.mark.parametrize(
+    ("text", "words", "found"),
+    [
+        ("Only an admin may do this", "min", False),
+        ("Takes 1 min", "min", True),
+        ("Takes 5 mins", "min", True),
+        ("The philosophy page", "PHI", False),
+        ("Runs at 60fps", "fps", True),
+        ("Post it to Slack", "sla", False),
+        ("General knowledge", "edge", False),
+        ("Covers edge cases", "edge", True),
+        ("Data is encrypted", "encrypt", True),
+        ("Handles idempotency", "idempoten", True),
+        ("Non-compliance is logged", "compliance", True),
+        ("As an admin, I want this", "As a", True),
+        ("It has a button", "As a", False),
+        ("Cuts the time by 20%", "%", True),
+        ("Über uns", "ber", False),
+    ],
+)
+def test_a_check_finds_words_and_not_parts_of_words(text: str, words: str, found: bool) -> None:
+    condition = {"field": "description", "operator": "contains", "value": words}
+    rules = RULES.validate_python([{"id": "r", "name": "R", "condition": condition}])
+
+    result = evaluate_rules(rules, "Title", text, [], [])
+
+    assert result.total_score == (9 if found else 0)
