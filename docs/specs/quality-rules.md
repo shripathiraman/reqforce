@@ -45,6 +45,8 @@ A ticket that misses a must-have goes to a person, whatever its score. `readyFro
 
 A check looks at the title, the description, the acceptance criteria or the constraints. It asks whether they are filled in, mention any or all of some words, or have a minimum number of entries. The two checks of the user story ("As a", "so that") accept it in the title or the description. Checks with such another condition, and older ones, keep working, and the page shows them in words.
 
+A word counts only from its start: "encrypt" finds "encrypted", and "min" does not find "admin". A word of up to 3 letters has to be the whole word or its plural, so "min" does not find "minor" or "minimum" either.
+
 A scored ticket shows "5 of 7 checks met", with the missed ones first.
 
 ## Preview

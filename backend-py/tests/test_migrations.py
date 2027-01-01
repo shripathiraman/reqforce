@@ -200,3 +200,36 @@ def test_a_rule_set_text_that_a_person_edited_stays(
     assert "Your task" not in sets["Gaming"][0]
     # A new version, which each later score records
     assert sets["Gaming"][1] == 2
+
+
+LIMIT_WORDS = (
+    "SELECT jsonb_path_query_array(rules,"
+    " '$[*] ? (@.id == \"rule-generic-constraints-defined\").conditions[*].value')"
+    " FROM scoring_templates WHERE is_standard"
+)
+
+
+def test_a_limit_can_still_be_a_minimum_or_a_maximum(
+    empty_database: str, alembic: Alembic
+) -> None:
+    # "min" and "max" are now whole words, so these two need their own
+    assert alembic("upgrade", "head").returncode == 0
+
+    with connect(empty_database) as database:
+        [(words,)] = database.execute(LIMIT_WORDS).fetchall()
+    assert {"min", "minimum", "max", "maximum"} <= set(words)
+
+
+def test_a_limit_check_that_a_person_edited_stays(empty_database: str, alembic: Alembic) -> None:
+    alembic("upgrade", "0011_rule_set_facts")
+    with connect(empty_database) as database:
+        database.execute(
+            "UPDATE scoring_templates SET rules = jsonb_set(rules, '{6,name}', '\"Ours\"')"
+            " WHERE is_standard"
+        )
+        before = database.execute(LIMIT_WORDS).fetchall()
+
+    assert alembic("upgrade", "head").returncode == 0
+
+    with connect(empty_database) as database:
+        assert database.execute(LIMIT_WORDS).fetchall() == before

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from typing import Annotated, Any, Literal
 
@@ -101,6 +102,24 @@ def _compare(value: float | None, target: str, test: Callable[[float, float], bo
     return value is not None and limit is not None and test(value, limit)
 
 
+# Only Latin letters mark where a word begins and ends. Chinese, for one, puts no spaces.
+LETTER = "[a-zà-öø-ÿ]"
+
+
+def _mentions(text: str, words: str) -> bool:
+    """`words` from the start of a word, so that "encrypt" finds "encrypted".
+
+    A single word of up to 3 letters has to be the whole word, or its plural: "min" is not
+    "minor". Both texts are lower case.
+    """
+    pattern = re.escape(words)
+    if re.match(LETTER, words):
+        pattern = f"(?<!{LETTER}){pattern}"
+    if len(words) <= 3 and re.fullmatch(f"{LETTER}+", words):
+        pattern += f"(?=s?(?!{LETTER}))"
+    return re.search(pattern, text) is not None
+
+
 def _matches(value: str | list[str], condition: RuleCondition) -> bool:
     target = condition.value.lower()
     if isinstance(value, list):
@@ -110,7 +129,7 @@ def _matches(value: str | list[str], condition: RuleCondition) -> bool:
             "equals": _compare(count, target, float.__eq__),
             "greaterThan": _compare(count, target, float.__gt__),
             "lessThan": _compare(count, target, float.__lt__),
-            "contains": any(target in item for item in items),
+            "contains": any(_mentions(item, target) for item in items),
             "isEmpty": not items,
             "isNotEmpty": bool(items),
         }
@@ -120,7 +139,7 @@ def _matches(value: str | list[str], condition: RuleCondition) -> bool:
             "equals": text == target,
             "greaterThan": _compare(_number(text), target, float.__gt__),
             "lessThan": _compare(_number(text), target, float.__lt__),
-            "contains": target in text,
+            "contains": _mentions(text, target),
             "startsWith": text.startswith(target),
             "endsWith": text.endswith(target),
             "isEmpty": not text.strip(),
