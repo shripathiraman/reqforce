@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -81,6 +81,16 @@ class ScoreResponse(CamelModel):
     requirement_score_label: str
     requirement_scored_at: UtcDatetime | None
     requirement_evaluation: RequirementEvaluation
+
+
+class ScoreRecord(CamelModel):
+    """A score from the history of a ticket."""
+
+    requirement_score: int
+    requirement_scored_at: UtcDatetime
+    requirement_evaluation: RequirementEvaluation
+    # The checks, the text about the projects and what the ticket said
+    scored_with: dict[str, Any]
 
 
 class SimulateScoreRequest(CamelModel):

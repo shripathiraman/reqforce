@@ -12,6 +12,7 @@ from src.pipeline.requirement_scoring import service
 from src.pipeline.requirement_scoring.schemas import (
     BatchScoreRequest,
     BatchScoreResponse,
+    ScoreRecord,
     ScoreResponse,
     SimulateScoreRequest,
 )
@@ -56,3 +57,11 @@ async def get_ticket_evaluation(
     ticket: Annotated[JiraTicket, Depends(visible_ticket)],
 ) -> ScoreResponse:
     return service.stored_score(ticket)
+
+
+@router.get("/{ticket_id}/history", response_model_exclude_none=True)
+async def get_score_history(
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
+) -> list[ScoreRecord]:
+    """The latest score first. Scores from before 2027-01 are not in it."""
+    return await service.score_history(db, ticket.id)

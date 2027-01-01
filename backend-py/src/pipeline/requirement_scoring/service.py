@@ -27,6 +27,7 @@ from src.pipeline.requirement_scoring.config import (
     load_scoring_config,
 )
 from src.pipeline.requirement_scoring.configurable import (
+    RULES,
     ScoringRule,
     active_rules,
     describe,
@@ -36,9 +37,11 @@ from src.pipeline.requirement_scoring.configurable import (
     strategy,
 )
 from src.pipeline.requirement_scoring.draft import Requirement, proposal_text, read_draft
+from src.pipeline.requirement_scoring.models import RequirementScore
 from src.pipeline.requirement_scoring.schemas import (
     MAX_SCORE,
     RequirementEvaluation,
+    ScoreRecord,
     ScoreResponse,
     ScoreReview,
 )
@@ -68,6 +71,8 @@ REWRITE_BY_THE_CHECKS = (
 class Score:
     evaluation: RequirementEvaluation
     next_status: JiraTicketStatus
+    # For the history: the checks, the text about the projects and what the ticket said
+    scored_with: dict[str, Any]
 
 
 def _round(value: float, *, down: bool = False) -> int:
@@ -90,6 +95,27 @@ def _requirement(ticket: JiraTicket, draft: str | None = None) -> Requirement:
     """The ticket's own, or what a draft of it says."""
     stored = Requirement(description_text(ticket.description), *requirement_lists(ticket))
     return stored if draft is None else read_draft(draft, stored)
+
+
+def _scored_with(
+    ticket: JiraTicket, requirement: Requirement, config: ScoringConfig
+) -> dict[str, Any]:
+    return {
+        "checks": RULES.dump_python(
+            active_rules(config.rules), mode="json", by_alias=True, exclude_none=True
+        ),
+        "aboutProjects": config.about,
+        "ticket": {
+            "title": ticket.summary,
+            "description": requirement.description,
+            "acceptanceCriteria": requirement.criteria,
+            "constraints": requirement.constraints,
+            "storyPoints": ticket.story_points,
+            "priority": ticket.priority,
+            "labels": ticket.labels,
+            "sprint": (ticket.custom_fields or {}).get("sprint"),
+        },
+    }
 
 
 def _apply_rules(
@@ -248,10 +274,11 @@ async def rate(
         rules=config.version,
     )
     status = config.limits.next_status(evaluation.total_score, bool(evaluation.hitl_required))
-    return Score(evaluation, status)
+    return Score(evaluation, status, _scored_with(ticket, requirement, config))
 
 
-def save_score(ticket: JiraTicket, evaluation: RequirementEvaluation) -> None:
+def save_score(db: AsyncSession, ticket: JiraTicket, score: Score) -> None:
+    evaluation = score.evaluation
     if ticket.requirement_score is not None:
         ticket.requirement_score_version += 1
     ticket.requirement_score = evaluation.total_score
@@ -261,15 +288,24 @@ def save_score(ticket: JiraTicket, evaluation: RequirementEvaluation) -> None:
     )
     ticket.requirement_scored_at = datetime.now(UTC)
     ticket.hitl_required = bool(evaluation.hitl_required)
+    db.add(
+        RequirementScore(
+            ticket_id=ticket.id,
+            score=evaluation.total_score,
+            evaluation=ticket.requirement_evaluation,
+            scored_with=score.scored_with,
+            scored_at=ticket.requirement_scored_at,
+        )
+    )
 
 
-def route(ticket: JiraTicket, score: Score) -> bool:
+def route(db: AsyncSession, ticket: JiraTicket, score: Score) -> bool:
     """Save the score. A parsed ticket also moves to its next step, which returns True."""
     moves = bool(ticket.parsed_fields) and ticket.status in ROUTABLE
     score.evaluation.auto_generate_triggered = (
         moves and score.next_status == JiraTicketStatus.GENERATION_QUEUED
     )
-    save_score(ticket, score.evaluation)
+    save_score(db, ticket, score)
     if moves:
         ticket.status = score.next_status
     return moves
@@ -277,7 +313,7 @@ def route(ticket: JiraTicket, score: Score) -> bool:
 
 async def apply(db: AsyncSession, ticket: JiraTicket, score: Score, user_id: UUID) -> bool:
     """`route`, with what the next step needs. Lock the ticket first, and commit afterwards."""
-    moved = route(ticket, score)
+    moved = route(db, ticket, score)
     if ticket.status == JiraTicketStatus.GENERATION_QUEUED:
         await ensure_job(db, ticket, user_id)
     if moved:
@@ -295,8 +331,12 @@ async def score_ticket(
         score = await rate(db, llm, call, ticket)
     except LlmNotConfiguredError:
         config = await load_scoring_config(db, ticket.project_id)
-        rules = _apply_rules(ticket, _requirement(ticket), config)
-        score = Score(rules, ticket.status)
+        requirement = _requirement(ticket)
+        score = Score(
+            _apply_rules(ticket, requirement, config),
+            ticket.status,
+            _scored_with(ticket, requirement, config),
+        )
     await db.refresh(ticket, with_for_update=True)
     await apply(db, ticket, score, user.user_id)
     queued = ticket.status == JiraTicketStatus.GENERATION_QUEUED
@@ -305,6 +345,23 @@ async def score_ticket(
         await send_generation([ticket.id], user.user_id)
     await db.refresh(ticket)
     return stored_score(ticket)
+
+
+async def score_history(db: AsyncSession, ticket_id: UUID) -> list[ScoreRecord]:
+    rows = await db.scalars(
+        select(RequirementScore)
+        .where(RequirementScore.ticket_id == ticket_id)
+        .order_by(RequirementScore.scored_at.desc())
+    )
+    return [
+        ScoreRecord(
+            requirement_score=row.score,
+            requirement_scored_at=row.scored_at,
+            requirement_evaluation=RequirementEvaluation.model_validate(row.evaluation),
+            scored_with=row.scored_with,
+        )
+        for row in rows
+    ]
 
 
 async def visible_ids(

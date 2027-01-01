@@ -38,6 +38,8 @@ class ScoringConfig:
     rules: list[ScoringRule]
     # The checks and their version, for the record of each result
     version: str
+    # What the rule set says about its projects, or "" for the company standard alone
+    about: str
     prompt: Prompt
     limits: ScoreLimits
     # In percent. If the AI is less sure, a person decides.
@@ -116,6 +118,7 @@ async def load_scoring_config(db: AsyncSession, project_id: UUID) -> ScoringConf
     return ScoringConfig(
         rules=project.rules,
         version=", ".join(f"{template.name} {template.version}" for template in project.chain),
+        about=project.chain[-1].llm_prompt_base if len(project.chain) > 1 else "",
         prompt=await _prompt(project.chain),
         limits=await load_limits(db),
         confidence_limit=ai.confidence_limit,
