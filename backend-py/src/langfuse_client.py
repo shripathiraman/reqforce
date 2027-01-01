@@ -72,6 +72,10 @@ correctly" fail this check.
 Check the criteria together:
 5. Do they say what happens when something goes wrong, and what the person can do then?
 6. Do they contradict each other or the description?
+7. Do two of them say the same thing, or does one hold two outcomes?
+8. Where there is an input or a number, do they say what happens at the limits: empty, the \
+maximum and just over it?
+9. Where the story needs it, do they say what is expected for speed, security and accessibility?
 
 adjustment:
 - 0: the points match the quality.
@@ -160,6 +164,7 @@ PUBLISHED: dict[str, tuple[str, ...]] = {
         "3025c55a9e2151ec442f83040b01672754827211a18dece69cafd8e501332094",
         "a76f5b3823cfa2fd130f2597a2dabce53a4173ae4948d64d64dba27fa5832e34",
         "9b83800634f79a9e2f01fe7980207be4ddb9e8a907f8ffc3d7b594f784de48a7",
+        "afa02a1a53e07ea538753bd990f255f3e50ecd078369e2021dbee967bd25d9f3",
     ),
     "test_case_generator_system": (
         "c740214f8084e8fb0a75263966b6c58b393fae05e8cfb8f05f364422c97bc95e",
