@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
 import { getErrorMessage } from '@/utils/http';
 import { useQualityRules } from '@/hooks/useQualityRules';
+import { useAuth } from '@/providers/AuthProvider';
 import { requirementScoringService } from '@/services/requirement-scoring.service';
 import { CheckResults } from './CheckResults';
 import { GherkinText } from '@/components/shared/AcceptanceCriteria';
@@ -140,6 +141,7 @@ function DimensionCard({
 }
 
 export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps) {
+  const { user } = useAuth();
   const [evaluation, setEvaluation] = useState<RequirementEvaluation | null>(
     (ticket.requirementEvaluation as RequirementEvaluation) ?? null,
   );
@@ -296,19 +298,19 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
             )}
           </div>
           <div className="flex items-center gap-2">
-            {evaluation?.langfuseTraceId && (
+            {/* A trace is a technical record, and Langfuse has its own sign-in */}
+            {user?.role === 'admin' && evaluation?.langfuseTraceUrl && (
               <Button
+                asChild
                 size="sm"
                 variant="outline"
                 className="h-7 text-[10px] px-2 text-muted-foreground hover:text-foreground"
-                onClick={() => {
-                  const url = import.meta.env.VITE_LANGFUSE_URL || 'http://localhost:3001';
-                  window.open(`${url}/project/proj-reqforge/traces/${evaluation.langfuseTraceId}`, '_blank');
-                }}
-                title="View Trace in Langfuse"
               >
-                <ExternalLink className="mr-1 h-3 w-3" />
-                View Trace
+                <a href={evaluation.langfuseTraceUrl} target="_blank" rel="noreferrer">
+                  <ExternalLink aria-hidden="true" className="mr-1 h-3 w-3" />
+                  View Trace
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </a>
               </Button>
             )}
             <Button

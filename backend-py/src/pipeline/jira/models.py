@@ -12,6 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from src.database import Base
+from src.langfuse_client import trace_url
 
 
 class JiraTicketStatus(enum.StrEnum):
@@ -155,7 +156,10 @@ class JiraTicket(Base):
     def readable_evaluation(self) -> dict[str, Any] | None:
         """Without the results of an older FastAPI version, which have no breakdown to show."""
         evaluation = self.requirement_evaluation
-        return evaluation if evaluation and "breakdown" in evaluation else None
+        if not evaluation or "breakdown" not in evaluation:
+            return None
+        url = trace_url(evaluation.get("langfuseTraceId"))
+        return {**evaluation, "langfuseTraceUrl": url} if url else evaluation
 
 
 class JiraWebhook(Base):

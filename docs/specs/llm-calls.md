@@ -30,7 +30,7 @@ One service, `backend-py/src/platform/llm/`, makes every LLM call. Parsing, scor
 
 ## Records
 
-Every attempt, failed ones included, becomes a row in `token_usage` with its provider, model, tokens, time and cost. The row is saved in its own transaction, so it stays if the caller fails. Langfuse gets the prompt, the answer and the same numbers, unless logging is off for the workflow. If Langfuse is down, the call still works.
+Every attempt, failed ones included, becomes a row in `token_usage` with its provider, model, tokens, time and cost. The row is saved in its own transaction, so it stays if the caller fails. Langfuse gets the prompt, the answer and the same numbers, unless logging is off for the workflow. If Langfuse is down, the call still works. A saved requirement score is added to its trace as `requirement_score_pct`; a simulated one is not. The drawer shows admins a "View Trace" link if `LANGFUSE_PUBLIC_URL` (the address a browser can open) and `LANGFUSE_PROJECT_ID` are set, as `docker-compose.yml` does for local use.
 
 The `production` version of a prompt in Langfuse wins over the text in the code. At startup, the backend adds the prompts that Langfuse does not have, and replaces a text that an earlier release published. It never replaces a text that a person wrote.
 

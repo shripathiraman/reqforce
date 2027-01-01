@@ -15,6 +15,7 @@ from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.identity.security import CurrentUser
+from src.langfuse_client import record_trace_score, trace_url
 from src.pipeline.generator.jobs import ensure_job, send_generation
 from src.pipeline.jira.client import description_text, field_text
 from src.pipeline.jira.models import JiraTicket, JiraTicketStatus, requirement_score_label
@@ -261,6 +262,10 @@ def save_score(ticket: JiraTicket, evaluation: RequirementEvaluation) -> None:
     )
     ticket.requirement_scored_at = datetime.now(UTC)
     ticket.hitl_required = bool(evaluation.hitl_required)
+    if evaluation.langfuse_trace_id:
+        record_trace_score(
+            evaluation.langfuse_trace_id, "requirement_score_pct", evaluation.total_pct
+        )
 
 
 def route(ticket: JiraTicket, score: Score) -> bool:
@@ -322,6 +327,7 @@ async def simulate_score(
     except LlmNotConfiguredError:
         config = await load_scoring_config(db, ticket.project_id)
         evaluation = _apply_rules(ticket, _requirement(ticket, draft), config)
+    evaluation.langfuse_trace_url = trace_url(evaluation.langfuse_trace_id)
     return ScoreResponse(
         ticket_id=ticket.id,
         requirement_score=evaluation.total_score,

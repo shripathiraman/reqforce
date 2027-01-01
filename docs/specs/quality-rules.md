@@ -17,6 +17,7 @@ The checks that a ticket must pass before test cases are written, set once and u
 - A project uses one rule set, or the company standard alone. Nothing else about scoring can differ between projects.
 - Admins and Lead BAs edit "About these projects" with the rule set, and everyone can read it. The company standard has none: the [scoring prompt](ticket-processing.md#score) says how to judge every ticket.
 - A change to the standard counts for every rule set at once. A rule set stores only its extra checks.
+- A rule set cannot replace a check of the standard: the API refuses a check with the ID of a standard one, and a new standard check with an ID that a rule set uses. A rule set from before 2027-01-01 that has such a check keeps it until it is next saved, which is refused until the check is removed.
 - A project cannot differ from its rule set. Duplicate the rule set instead. The copy has the extra checks and the text about its projects, stays linked to the standard, and has no projects.
 - If a rule set is deleted, its projects go back to the company standard. The standard cannot be deleted, and has at least one check.
 - Scores that exist stay as they are until a ticket is scored again.
