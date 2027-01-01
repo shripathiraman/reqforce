@@ -57,14 +57,26 @@ function Rules({ rules }: { rules: QualityRules }) {
   const { standard, ruleSets, projects } = rules;
 
   const projectsOf = (ruleSet: RuleSet) => projects.filter((p) => p.ruleSetId === ruleSet.id);
-  const edit = (ruleSet: RuleSet) =>
-    setTarget({
-      kind: 'ruleSet',
-      ruleSet,
-      name: ruleSet.name,
-      checks: ruleSet.checks,
-      projectIds: projectsOf(ruleSet).map((project) => project.id),
-    });
+  const targetOf = (ruleSet: RuleSet): RuleSetTarget => ({
+    kind: 'ruleSet',
+    ruleSet,
+    name: ruleSet.name,
+    checks: ruleSet.checks,
+    projectIds: projectsOf(ruleSet).map((project) => project.id),
+  });
+  const edit = (ruleSet: RuleSet) => setTarget(targetOf(ruleSet));
+  // Only an open rule set has neighbours: a new one and the company standard are not in the list
+  const position =
+    target?.kind === 'ruleSet'
+      ? ruleSets.findIndex((ruleSet) => ruleSet.id === target.ruleSet.id) + 1
+      : 0;
+  const step = async (direction: 1 | -1) => {
+    const neighbour = ruleSets[position - 1 + direction];
+    if (!neighbour) return;
+    const opened = targetOf(neighbour);
+    setTarget(opened);
+    return opened;
+  };
   const returning = toDelete ? projectsOf(toDelete).length : 0;
 
   return (
@@ -191,6 +203,7 @@ function Rules({ rules }: { rules: QualityRules }) {
           target={target}
           rules={rules}
           canEdit={canEdit}
+          steps={position ? { position, total: ruleSets.length, onStep: step } : undefined}
           onClose={() => setTarget(null)}
         />
       )}

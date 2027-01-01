@@ -5,7 +5,8 @@ import { Plus } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { DiscardDialog } from '@/components/shared/DiscardDialog';
+import type { Steps } from '@/components/shared/StepArrows';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -33,8 +34,16 @@ interface Props {
   target: RuleSetTarget;
   rules: QualityRules;
   canEdit: boolean;
+  /** The other rule sets */
+  steps?: Steps<RuleSetTarget>;
   onClose: () => void;
 }
+
+const valuesOf = ({ name, checks, projectIds }: RuleSetTarget): FormValues => ({
+  name,
+  checks,
+  projectIds,
+});
 
 const NEW_CHECK = 'new';
 const SEARCH_FROM = 8;
@@ -45,9 +54,10 @@ const schema = z.object({
   projectIds: z.array(z.string()),
 });
 
-export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
+export function RuleSetSheet({ target, rules, canEdit, steps, onClose }: Props) {
   const id = useId();
   const returnFocus = useReturnFocus();
+  const panel = useRef<HTMLDivElement>(null);
   const isStandard = target.kind === 'standard';
   const saveStandard = useSaveStandard();
   const create = useCreateRuleSet();
@@ -56,7 +66,7 @@ export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { name: target.name, checks: target.checks, projectIds: target.projectIds },
+    defaultValues: valuesOf(target),
   });
   const { errors, isDirty } = form.formState;
   const { checks, projectIds } = useWatch({ control: form.control }) as FormValues;
@@ -64,7 +74,7 @@ export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
   // The ID of the check whose form is open
   const [openCheck, setOpenCheck] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [isLeaving, setIsLeaving] = useState(false);
+  const [next, setNext] = useState<(() => void) | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
 
   const change = <K extends 'checks' | 'projectIds'>(field: K, value: FormValues[K]) => {
@@ -86,7 +96,16 @@ export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
     closeCheck();
   };
 
-  const close = () => (isDirty || openCheck ? setIsLeaving(true) : onClose());
+  const leave = (action: () => void) =>
+    isDirty || openCheck ? setNext(() => action) : action();
+  const close = () => leave(onClose);
+  const step = async (direction: 1 | -1) => {
+    const neighbour = await steps?.onStep(direction);
+    if (!neighbour) return;
+    form.reset(valuesOf(neighbour));
+    setOpenCheck(null);
+    setProblem(null);
+  };
 
   const submit = form.handleSubmit(async (values) => {
     if (openCheck) return setProblem('Finish or cancel the check that is open first.');
@@ -110,19 +129,41 @@ export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
 
   const affected = (isStandard ? rules.projects : projectIds).length;
   const leaving = target.projectIds.filter((projectId) => !projectIds.includes(projectId)).length;
+  const openId = target.kind === 'new' ? 'new' : target.ruleSet.id;
   const title =
     target.kind === 'new' ? 'New rule set' : isStandard ? 'Company standard' : target.name;
 
   return (
     <>
       <Sheet open onOpenChange={(open) => !open && close()}>
-        <SheetContent hideCloseButton className="flex w-full flex-col gap-0 p-0 sm:max-w-xl" {...returnFocus}>
+        <SheetContent
+          hideCloseButton
+          ref={panel}
+          className="flex w-full flex-col gap-0 p-0 focus:outline-none sm:max-w-xl"
+          onOpenAutoFocus={(event) => {
+            returnFocus.onOpenAutoFocus();
+            // The arrows come first, but reading starts at the name of the rule set
+            if (!steps) return;
+            event.preventDefault();
+            panel.current?.focus();
+          }}
+          onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+        >
           <DrawerHeader
             title={title}
             description={
               isStandard
                 ? 'Every project gets these checks.'
                 : `These checks come on top of the ${countOf(rules.standard.checks.length, 'check')} of the company standard.`
+            }
+            steps={
+              steps && {
+                noun: 'rule set',
+                name: target.name,
+                position: steps.position,
+                total: steps.total,
+                onStep: (direction) => leave(() => void step(direction)),
+              }
             }
           />
 
@@ -148,6 +189,8 @@ export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
 
             {!isStandard && (
               <ProjectPicker
+                // Its search belongs to one rule set
+                key={openId}
                 rules={rules}
                 ownId={target.kind === 'new' ? null : target.ruleSet.id}
                 selected={projectIds}
@@ -210,7 +253,7 @@ export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
 
             {canEdit && (
               <EffectPreview
-                key={JSON.stringify([checks, projectIds])}
+                key={JSON.stringify([openId, checks, projectIds])}
                 payload={isStandard ? { standard: true, checks } : { checks, projectIds }}
                 hasProjects={affected > 0}
               />
@@ -250,16 +293,7 @@ export function RuleSetSheet({ target, rules, canEdit, onClose }: Props) {
         </SheetContent>
       </Sheet>
 
-      <ConfirmDialog
-        open={isLeaving}
-        onOpenChange={setIsLeaving}
-        title="Discard your changes?"
-        description="They are not saved yet."
-        confirmLabel="Discard changes"
-        cancelLabel="Keep editing"
-        variant="destructive"
-        onConfirm={onClose}
-      />
+      <DiscardDialog next={next} onAnswered={() => setNext(null)} />
     </>
   );
 }
