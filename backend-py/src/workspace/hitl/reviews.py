@@ -12,6 +12,7 @@ from src.config import settings
 from src.identity.users.models import User, UserRole, UserStatus
 from src.pipeline.jira.client import description_text
 from src.pipeline.jira.models import JiraTicket, JiraTicketStatus
+from src.pipeline.requirement import requirement_lists
 from src.pipeline.steps import Actor, notify
 from src.platform.notifications.models import NotificationType
 from src.workspace.hitl.models import HitlReview, HitlReviewStatus
@@ -71,12 +72,11 @@ def new_review(ticket: JiraTicket, assigned_to: UUID, starter: UUID) -> HitlRevi
 
 
 def _describe(review: HitlReview, ticket: JiraTicket, starter: UUID) -> None:
-    parsed = ticket.parsed_fields or {}
     snapshot = Snapshot(
         ticket_key=ticket.jira_key,
-        title=parsed.get("title") or ticket.summary,
-        description=parsed.get("description") or description_text(ticket.description),
-        acceptance_criteria=ticket.acceptance_criteria or [],
+        title=ticket.summary,
+        description=description_text(ticket.description),
+        acceptance_criteria=requirement_lists(ticket)[0],
         reason=why(ticket),
         improvements=(ticket.requirement_evaluation or {}).get("improvements") or [],
         requested_by=starter,

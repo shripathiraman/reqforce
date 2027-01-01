@@ -33,8 +33,11 @@ def test_case(migrated_client: AsyncClient, execute: Execute) -> Callable[..., s
         )
         execute(
             "INSERT INTO jira_tickets (id, project_id, jira_id, jira_key, summary, description,"
-            " parsed_fields) VALUES (%s, %s, %s, %s, 'Password reset', %s,"
-            """ '{"acceptanceCriteria": ["Email arrives quickly"]}')""",
+            " acceptance_criteria, parsed_fields)"
+            " VALUES (%s, %s, %s, %s, 'Password reset', %s,"
+            """ '["Email arrives quickly"]',"""
+            # Edited since, so the parser's own copy is out of date
+            """ '{"acceptanceCriteria": ["A criterion that was removed"]}')""",
             ticket,
             project,
             ticket.hex[:8],

@@ -296,7 +296,7 @@ export function TicketDetailDrawer({
     | undefined;
 
   const parsedDescription = ticket?.description ? parseADFToText(ticket.description) : '';
-  const acceptanceCriteria = ticket?.parsedFields?.acceptanceCriteria ?? ticket?.acceptanceCriteria;
+  const acceptanceCriteria = ticket?.acceptanceCriteria;
 
   const sheetSide = isMobile ? 'bottom' : 'right';
   const sheetClassName = isMobile

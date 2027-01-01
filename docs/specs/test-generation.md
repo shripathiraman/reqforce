@@ -20,7 +20,7 @@ Write test cases for a scored ticket with AI. Stage 4 of the NestJS migration th
 ## One job
 
 1. The ticket becomes `generating` and the job `processing`.
-2. The model gets the parsed requirement and returns test cases. Each names the acceptance criteria that it covers, by number.
+2. The model gets the [requirement as it was scored](ticket-processing.md#score) and returns test cases. Each names the acceptance criteria that it covers, by number.
 3. ReqForce checks the answer against the schema, counts the types and finds the criteria that no test case covers.
 4. The test cases are saved as `pending_review`, and the person who started the job is notified. The ticket becomes `generated`.
 

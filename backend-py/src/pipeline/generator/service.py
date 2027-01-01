@@ -18,6 +18,7 @@ from src.pipeline.generator.schemas import (
 )
 from src.pipeline.jira.client import description_text
 from src.pipeline.jira.models import JiraTicket
+from src.pipeline.requirement import requirement_lists
 from src.platform.llm.agent import UNTRUSTED_INPUT, Agent, Provenance, load_prompt, provenance
 from src.platform.llm.service import LlmCall, LlmResult, LlmService
 from src.workspace.test_cases.models import TestCase, TestCaseStatus, TestCaseType, TestStep
@@ -32,26 +33,22 @@ NO_CRITERIA = "The ticket states none. Test what the description says, and give 
 REPLACEABLE = (TestCaseStatus.PENDING_REVIEW, TestCaseStatus.REJECTED)
 
 
-def _criteria(ticket: JiraTicket) -> list[str]:
-    parsed = (ticket.parsed_fields or {}).get("acceptanceCriteria")
-    return [str(item) for item in parsed or ticket.acceptance_criteria or []]
-
-
 def _bullets(items: list[str]) -> str:
     return "\n".join(f"- {item}" for item in items) or "- None"
 
 
 def build_prompt(ticket: JiraTicket, options: JobOptions, existing: list[TestCase]) -> str:
     fields = ticket.parsed_fields or {}
-    criteria = "\n".join(f"{n}. {text}" for n, text in enumerate(_criteria(ticket), 1))
+    accepted, constraints = requirement_lists(ticket)
+    criteria = "\n".join(f"{n}. {text}" for n, text in enumerate(accepted, 1))
     parts = [
         f"Write test cases for this requirement.\n\nStory: {ticket.jira_key}",
-        f"Title: {fields.get('title') or ticket.summary}",
-        f"Module: {fields.get('module') or ticket.module or 'Unknown'}",
-        f"Description: {fields.get('description') or description_text(ticket.description)}",
+        f"Title: {ticket.summary}",
+        f"Module: {ticket.module or fields.get('module') or 'Unknown'}",
+        f"Description: {description_text(ticket.description)}",
         f"Acceptance criteria:\n{criteria or NO_CRITERIA}",
         f"Preconditions:\n{_bullets(fields.get('preconditions') or [])}",
-        f"Constraints:\n{_bullets(fields.get('constraints') or [])}",
+        f"Constraints:\n{_bullets(constraints)}",
     ]
     if options.test_case_types and set(options.test_case_types) != set(TestCaseType):
         parts.append(f"Only these types: {', '.join(options.test_case_types)}")
@@ -108,7 +105,7 @@ async def generate(
 def summarise(
     ticket: JiraTicket, cases: list[GeneratedTestCase], result: LlmResult, source: Provenance
 ) -> JobProgress:
-    criteria = _criteria(ticket)
+    criteria, _ = requirement_lists(ticket)
     titles = {
         text: [case.title for case in cases if number in case.acceptance_criteria]
         for number, text in enumerate(criteria, 1)

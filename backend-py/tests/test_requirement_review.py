@@ -15,6 +15,7 @@ from tests.fake_llm import GROQ, Execute, Provider
 from tests.test_requirement_scoring import ai  # noqa: F401
 from tests.test_ticket_processing import (
     CRITERIA,
+    STORY,
     RunJobs,
     document,
     download,  # noqa: F401
@@ -88,8 +89,9 @@ async def test_a_ticket_that_needs_a_person_gets_a_review(
     assert (review["status"], review["initialScore"]) == ("pending", 100)
     assert review["assignedTo"] == user_id(execute, "ada")
     snapshot = review["requirementSnapshot"]
-    assert (snapshot["ticketKey"], snapshot["title"]) == ("DM-1", "Log in")
-    assert snapshot["description"] == "A tester logs in with a password."
+    # What was scored, and not the parser's rewording of it
+    assert (snapshot["ticketKey"], snapshot["title"]) == ("DM-1", STORY)
+    assert snapshot["description"] == "Reduce login time by 20%"
     assert snapshot["acceptanceCriteria"] == CRITERIA
     assert snapshot["improvements"] == ["Name the roles"]
     assert "confidence is 40%" in snapshot["reason"]

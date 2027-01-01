@@ -20,6 +20,7 @@ from src.pipeline.jira.client import description_text, field_text
 from src.pipeline.jira.models import JiraTicket, JiraTicketStatus, requirement_score_label
 from src.pipeline.jira.prompt import element
 from src.pipeline.lifecycle import ROUTABLE
+from src.pipeline.requirement import requirement_lists
 from src.pipeline.requirement_scoring.config import (
     SCORING_PROMPT,
     ScoringConfig,
@@ -67,19 +68,6 @@ REWRITE_BY_THE_CHECKS = (
 class Score:
     evaluation: RequirementEvaluation
     next_status: JiraTicketStatus
-
-
-def requirement_lists(ticket: JiraTicket) -> tuple[list[str], list[str]]:
-    """Acceptance criteria and constraints."""
-    constraints = (ticket.parsed_fields or {}).get("constraints")
-    return _texts(ticket.acceptance_criteria), _texts(constraints)
-
-
-def _texts(value: Any) -> list[str]:
-    """Criteria are a list, or text with one on each line."""
-    if isinstance(value, str):
-        return value.splitlines()
-    return [str(item) for item in value] if isinstance(value, list) else []
 
 
 def _round(value: float, *, down: bool = False) -> int:

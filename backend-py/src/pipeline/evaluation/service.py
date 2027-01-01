@@ -22,14 +22,14 @@ from src.pipeline.evaluation.schemas import (
     TestStepPayload,
 )
 from src.pipeline.jira.models import JiraTicket
+from src.pipeline.requirement import requirement_lists
 from src.workspace.test_cases.models import TestCase, TestStep
 
 
 def _item(
     case: TestCase, steps: list[TestStep], ticket: JiraTicket | None, metric_set: MetricSet
 ) -> EvaluationItemRequest:
-    parsed = (ticket.parsed_fields or {}).get("acceptanceCriteria") if ticket else None
-    criteria = parsed or (ticket.acceptance_criteria if ticket else None) or []
+    criteria = requirement_lists(ticket)[0] if ticket else []
     summary, description = (ticket.summary, ticket.description) if ticket else (None, None)
     return EvaluationItemRequest(
         test_case=TestCasePayload(
@@ -48,7 +48,7 @@ def _item(
             ],
         ),
         requirement_text="\n\n".join(filter(None, [summary, description])),
-        acceptance_criteria=[str(criterion) for criterion in criteria],
+        acceptance_criteria=criteria,
         jira_description=description,
         metric_names=METRICS[metric_set],
     )

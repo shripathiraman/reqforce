@@ -13,6 +13,7 @@ from src.exceptions import ConflictError, NotFoundError
 from src.identity.security import CurrentUser
 from src.pipeline.jira.client import description_text
 from src.pipeline.jira.models import JiraProject, JiraTicket
+from src.pipeline.requirement import requirement_lists
 from src.pipeline.requirement_scoring.config import (
     company_standard,
     load_project_rules,
@@ -27,7 +28,6 @@ from src.pipeline.requirement_scoring.configurable import (
 )
 from src.pipeline.requirement_scoring.limits import ScoreLimits, load_limits
 from src.pipeline.requirement_scoring.limits import save_limits as store_limits
-from src.pipeline.requirement_scoring.service import requirement_lists
 from src.platform.project_config.models import ProjectScoringConfig
 from src.workspace.quality_rules.schemas import (
     Check,
