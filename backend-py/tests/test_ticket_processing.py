@@ -158,7 +158,8 @@ async def test_each_result_records_where_it_came_from(
         assert (source["provider"], source["model"]) == ("groq", "openai/gpt-oss-20b")
         assert source["jobId"]
         assert source["finishedAt"]
-    assert scored["rules"] == "Company standard 1"
+    # Migration 0012 changed its checks once
+    assert scored["rules"] == "Company standard 2"
 
 
 @pytest.mark.usefixtures("keys")
