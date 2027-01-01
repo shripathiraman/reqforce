@@ -126,7 +126,8 @@ async def test_preview_puts_ticket_fields_in_their_sections(
         "excluded": ["comments"],
     }
     assert body["emptyFields"] == ["labels"]
-    assert body["systemPrompt"]
+    # Only what comes from the ticket
+    assert "systemPrompt" not in body
     assert searches[0]["jql"] == (
         'project = "TES" AND issuetype IN ("Story") ORDER BY updated DESC'
     )

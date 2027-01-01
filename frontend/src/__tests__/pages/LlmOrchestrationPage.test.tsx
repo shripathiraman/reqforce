@@ -92,6 +92,12 @@ describe('LlmOrchestrationPage', () => {
     expect(await model('Fallback advanced model')).toHaveTextContent('gpt-6.2-sol');
   });
 
+  it('leaves the preview of a ticket to Connector Settings', async () => {
+    renderPage();
+    expect(await screen.findByRole('tab', { name: 'Global Setup' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Prompt Preview' })).not.toBeInTheDocument();
+  });
+
   it('offers only the providers that can be called', async () => {
     const { user } = renderPage();
 
@@ -240,47 +246,5 @@ describe('LlmOrchestrationPage', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('The database is away');
       expect(screen.getByDisplayValue('Think of refunds')).toBeInTheDocument();
     });
-  });
-});
-
-describe('Prompt preview', () => {
-  it('shows what AI gets for a real ticket of the chosen project', async () => {
-    const asked: unknown[] = [];
-    server.use(
-      http.get(`${API}/jira/projects`, () =>
-        HttpResponse.json([
-          { id: '1', projectKey: 'DM', projectName: 'Demo' },
-          { id: '2', projectKey: 'PAY', projectName: 'Cards' },
-        ]),
-      ),
-      http.post(`${API}/jira/projects/:key/prompt-preview`, async ({ request, params }) => {
-        asked.push([params.key, await request.json()]);
-        return HttpResponse.json({
-          xml: '<ticket><key>PAY-7</key></ticket>',
-          systemPrompt: 'You read requirements.',
-          sampleTicketKey: 'PAY-7',
-          fieldBreakdown: { primary: ['customfield_1'], context: [], excluded: [] },
-          emptyFields: ['customfield_1'],
-        });
-      }),
-    );
-    render(
-      <MemoryRouter>
-        <LlmOrchestrationPage />
-      </MemoryRouter>,
-      { wrapper: createWrapper() },
-    );
-    const user = userEvent.setup();
-
-    await user.click(await screen.findByRole('tab', { name: 'Prompt Preview' }));
-    await user.click(await screen.findByRole('combobox', { name: 'Project' }));
-    await user.click(await screen.findByRole('option', { name: 'Cards (PAY)' }));
-
-    expect(await screen.findByText('<ticket><key>PAY-7</key></ticket>')).toBeInTheDocument();
-    expect(screen.getByText('You read requirements.')).toBeInTheDocument();
-    expect(screen.getByText(/customfield_1/)).toHaveTextContent('empty in this ticket');
-    // The saved settings of the project
-    expect(asked).toEqual([['PAY', {}]]);
-    expect(await findWcagViolations(document.body)).toEqual([]);
   });
 });

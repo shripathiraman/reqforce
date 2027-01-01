@@ -18,7 +18,7 @@ One panel in four parts, saved together. Arrows at the top go to the previous an
 
 1. **Which tickets?** Ticket types and Jira statuses. The choices load from Jira by themselves. Nothing ticked means all of them, and each list says how many are ticked. If Jira does not answer, the saved choices stay.
 2. **What happens to them?** Process them automatically, or wait until someone clicks Process. A new project has no answer yet, so the person has to choose.
-3. **Ticket fields.** Which Jira field holds the acceptance criteria. Other fields are under "More fields", which names them while it is closed: how AI uses them (main text, background, not sent) and which ReqForce field they fill in.
+3. **Ticket fields.** Which Jira field holds the acceptance criteria. Other fields are under "More fields", which names them while it is closed: how AI uses them (main text, background, not sent) and which ReqForce field they fill in. For admins, on a saved project, "Preview what AI reads" shows the text of the ticket that changed last in Jira, with the fields as chosen on the panel. A real run reads the copy saved in ReqForce, which can be older.
 4. **Skip some tickets.** Rules, listed under "Skip a ticket if any of these is true". One match is enough. A rule that is still open blocks Save, and the editor says so.
 
 The panel also says how many people can see the project, and links to [User Management](user-management.md), where access is given. At first only admins and lead BAs see a new project.
@@ -40,7 +40,7 @@ All under `/api/v1/jira`, for admins and lead BAs unless noted.
 | `GET /projects/{key}/choices` | Ticket types, statuses and fields in Jira, also for a project that is not added yet |
 | `POST /projects`, `PATCH /projects/{key}`, `DELETE /projects/{key}` | What `PATCH` leaves out stays as it is. `memberIds` replaces the BA / QAs and viewers who may see the project. |
 | `PUT /polling` | The frequency. Admins only. |
-| `POST /projects/{key}/prompt-preview` | What AI gets for the ticket that changed last. Admins only, shown in LLM Orchestration. |
+| `POST /projects/{key}/prompt-preview` | What AI gets for the ticket that changed last. Admins only. |
 
 The account itself is `/settings/jira`, for admins only. Changes are in the [audit log](audit-log.md).
 

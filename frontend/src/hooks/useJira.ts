@@ -17,6 +17,7 @@ import type {
   ProjectChoices,
   ProjectPerson,
   PromptPreview,
+  FieldAssignment,
   TicketDetail,
   TicketFilters,
 } from '@/types/jira.types';
@@ -137,11 +138,13 @@ export const useProjectPeople = (): UseQueryResult<ProjectPerson[]> => {
   });
 };
 
-export const useJiraPromptPreview = (projectKey: string): UseQueryResult<PromptPreview> => {
+export const useJiraPromptPreview = (
+  projectKey: string,
+  fields: FieldAssignment[],
+): UseQueryResult<PromptPreview> => {
   return useQuery({
-    queryKey: queryKeys.jiraTickets.projectPromptPreview(projectKey),
-    queryFn: () => jiraService.getPromptPreview(projectKey),
-    enabled: !!projectKey,
+    queryKey: queryKeys.jiraTickets.projectPromptPreview(projectKey, fields),
+    queryFn: () => jiraService.getPromptPreview(projectKey, fields),
     staleTime: 0,
     retry: false,
   });

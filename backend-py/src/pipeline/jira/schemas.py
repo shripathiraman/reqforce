@@ -131,7 +131,6 @@ class FieldBreakdown(BaseModel):
 
 class PromptPreviewResponse(BaseModel):
     xml: str
-    systemPrompt: str
     sampleTicketKey: str | None
     fieldBreakdown: FieldBreakdown
     emptyFields: list[str]

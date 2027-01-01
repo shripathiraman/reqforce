@@ -280,7 +280,6 @@ export interface ProjectPerson {
 
 export interface PromptPreview {
   xml: string;
-  systemPrompt: string;
   sampleTicketKey: string | null;
   fieldBreakdown: { primary: string[]; context: string[]; excluded: string[] };
   emptyFields: string[];

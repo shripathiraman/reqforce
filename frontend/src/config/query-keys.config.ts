@@ -103,7 +103,8 @@ export const queryKeys = {
     projectChoices: (key: string) => [...queryKeys.jiraTickets.all, 'choices', key] as const,
     people: () => [...queryKeys.jiraTickets.all, 'people'] as const,
     connection: () => [...queryKeys.jiraTickets.all, 'connection'] as const,
-    projectPromptPreview: (key: string) => [...queryKeys.jiraTickets.all, 'prompt-preview', key] as const,
+    projectPromptPreview: (key: string, fields: unknown) =>
+      [...queryKeys.jiraTickets.all, 'prompt-preview', key, fields] as const,
   },
 
   // Test Cases

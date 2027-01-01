@@ -16,6 +16,7 @@ import type {
   ProjectChoices,
   ProjectPerson,
   PromptPreview,
+  FieldAssignment,
   TicketDetail,
   TicketFilters,
   UpdateProjectPayload,
@@ -162,9 +163,11 @@ export const jiraService = {
     return response.data;
   },
 
-  /** With the saved settings of the project */
-  getPromptPreview: async (key: string): Promise<PromptPreview> => {
-    const response = await apiClient.post<PromptPreview>(endpoints.jira.projectPromptPreview(key), {});
+  /** With these field settings, which need not be saved */
+  getPromptPreview: async (key: string, fieldsToExtract: FieldAssignment[]): Promise<PromptPreview> => {
+    const response = await apiClient.post<PromptPreview>(endpoints.jira.projectPromptPreview(key), {
+      fieldsToExtract,
+    });
     return response.data;
   },
 

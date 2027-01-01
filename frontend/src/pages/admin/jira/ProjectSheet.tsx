@@ -23,6 +23,7 @@ import type {
 } from '@/types/jira.types';
 import { cn } from '@/utils/cn';
 import { getErrorMessage } from '@/utils/http';
+import { AiPreview } from './AiPreview';
 import { FieldSettings } from './FieldSettings';
 import { ProjectPicker } from './ProjectPicker';
 import { SkipRules } from './SkipRules';
@@ -82,13 +83,15 @@ const options = (fromJira: string[] = [], saved: string[]) =>
 interface Props {
   /** Left out for a new project */
   project?: JiraProject;
+  /** The preview shows ticket text, which the API gives to admins only */
+  canPreview: boolean;
   /** The other projects in the list */
   steps?: Steps<JiraProject>;
   fallbackFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
 }
 
-export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) {
+export function ProjectSheet({ project, canPreview, steps, fallbackFocus, onClose }: Props) {
   const id = useId();
   const navigate = useNavigate();
   const returnFocus = useReturnFocus(fallbackFocus);
@@ -296,6 +299,13 @@ export function ProjectSheet({ project, steps, fallbackFocus, onClose }: Props) 
                     available={choices.data?.fields ?? []}
                     onChange={(fields) => change('fieldsToExtract', fields)}
                   />
+                  {project && canPreview && (
+                    <AiPreview
+                      projectKey={project.projectKey}
+                      fields={values.fieldsToExtract}
+                      available={choices.data?.fields ?? []}
+                    />
+                  )}
                 </Section>
 
                 <Section

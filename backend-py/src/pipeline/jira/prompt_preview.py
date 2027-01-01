@@ -1,4 +1,4 @@
-"""Render the parser prompt for a sample ticket. Ported from NestJS `getPromptPreview`."""
+"""Render the ticket part of the parser prompt for a sample ticket."""
 
 from __future__ import annotations
 
@@ -48,7 +48,6 @@ def render_preview(
     project_key: str,
     assignments: list[FieldAssignment],
     issue: dict[str, Any] | None,
-    system_prompt: str,
 ) -> PromptPreviewResponse:
     raw: dict[str, Any] = (issue or {}).get("fields") or {}
 
@@ -71,7 +70,6 @@ def render_preview(
 
     return PromptPreviewResponse(
         xml=xml,
-        systemPrompt=system_prompt,
         sampleTicketKey=key,
         fieldBreakdown=FieldBreakdown(
             primary=with_role("primary"),
