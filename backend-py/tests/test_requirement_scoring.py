@@ -319,7 +319,96 @@ async def test_a_simulation_asks_the_ai_about_the_draft(
     assert "Old text" not in prompt
 
 
+async def test_a_simulation_checks_the_criteria_and_constraints_in_the_draft(
+    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str], ai: Provider
+) -> None:
+    ticket = add_ticket(empty_database, STORY, criteria=["Old criterion"])
+    ai.answers[GROQ] = [review(adjustment=0)]
+    # As "Use this version" puts it in the box, with a criterion on several lines
+    draft = (
+        "Title: As a tester, I want to log in, so that I see my tickets\n\n"
+        "Acceptance Criteria:\n"
+        "1. Given a user\nWhen they log in\nThen they see their tickets\n"
+        "2. A wrong password shows an error\n"
+        "3. The page opens within 2 seconds\n\n"
+        "Constraints:\n- Sign-in has a timeout"
+    )
+
+    body = (
+        await migrated_client.post(
+            f"{URL}/{ticket}/simulate", json={"descriptionOverride": draft}, headers=lead
+        )
+    ).json()
+
+    checks = {c["name"]: c["met"] for c in body["requirementEvaluation"]["checks"]}
+    assert checks["Has at least 3 acceptance criteria"] is True
+    assert checks["Covers what happens when something goes wrong"] is True
+    assert checks["Names a limit, such as speed or security"] is True
+    prompt = ai.body()["messages"][1]["content"]
+    assert "Old criterion" not in prompt
+    assert "Given a user When they log in Then they see their tickets" in prompt
+    assert "Sign-in has a timeout" in prompt
+
+
 # ── What decides besides the checks ─────────────────────────────────
+
+
+async def test_the_ai_is_told_every_check_and_what_to_do_with_it(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    execute: Execute,
+    ai: Provider,
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    execute(
+        "UPDATE scoring_templates SET rules = %s WHERE is_standard",
+        json.dumps(
+            [
+                {
+                    "id": "who",
+                    "name": "Names the user",
+                    "condition": {"field": "title", "operator": "contains", "value": "as a"},
+                },
+                {
+                    "id": "fail",
+                    "name": "Says what happens on failure",
+                    "mustHave": True,
+                    "logicJoin": "OR",
+                    "conditions": [
+                        {"field": "acceptanceCriteria", "operator": "contains", "value": "error"},
+                        {"field": "acceptanceCriteria", "operator": "contains", "value": "fail"},
+                    ],
+                },
+            ]
+        ),
+    )
+    ai.answers[GROQ] = [review()]
+
+    await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
+
+    prompt = ai.body()["messages"][1]["content"]
+    assert (
+        "- MISSED, must have: Says what happens on failure "
+        '(acceptance criteria contains "error" or acceptance criteria contains "fail")'
+    ) in prompt
+    assert '- met: Names the user (title contains "as a")' in prompt
+    assert prompt.index("MISSED, must have") < prompt.index("- met:")
+    assert "In revisedStory, meet every missed check, the must-have ones first" in prompt
+
+
+async def test_the_ai_also_judges_overlap_limits_and_quality_needs(
+    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str], ai: Provider
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    ai.answers[GROQ] = [review()]
+
+    await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
+
+    system = ai.body()["messages"][0]["content"]
+    assert "say the same thing" in system
+    assert "at the limits" in system
+    assert "speed, security and accessibility" in system
 
 
 @pytest.fixture

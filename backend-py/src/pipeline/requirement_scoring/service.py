@@ -26,15 +26,18 @@ from src.pipeline.requirement_scoring.config import (
     load_scoring_config,
 )
 from src.pipeline.requirement_scoring.configurable import (
+    ScoringRule,
+    active_rules,
+    describe,
     evaluate_rules,
     not_evaluated,
     percent,
     strategy,
 )
+from src.pipeline.requirement_scoring.draft import Requirement, proposal_text, read_draft
 from src.pipeline.requirement_scoring.schemas import (
     MAX_SCORE,
     RequirementEvaluation,
-    RevisedStory,
     ScoreResponse,
     ScoreReview,
 )
@@ -52,6 +55,12 @@ SCORER = Agent(
 )
 # The rules count, and only the model can tell that what they counted is of no use
 LOWEST_ADJUSTMENT, HIGHEST_ADJUSTMENT = -3, 1
+# In the message and not in the system prompt, so that an edited scoring prompt keeps it
+REWRITE_BY_THE_CHECKS = (
+    "In revisedStory, meet every missed check, the must-have ones first, and keep every met "
+    "check met. Write revisedStory if any check is missed. Never invent a fact to meet a check: "
+    "put [to confirm] after it. Do not add words only to pass a check."
+)
 
 
 @dataclass(frozen=True)
@@ -89,26 +98,51 @@ def score_call(user_id: UUID, role: str, ticket_id: UUID) -> LlmCall:
     )
 
 
+def _requirement(ticket: JiraTicket, draft: str | None = None) -> Requirement:
+    """The ticket's own, or what a draft of it says."""
+    stored = Requirement(description_text(ticket.description), *requirement_lists(ticket))
+    return stored if draft is None else read_draft(draft, stored)
+
+
 def _apply_rules(
-    ticket: JiraTicket, description: str, config: ScoringConfig
+    ticket: JiraTicket, requirement: Requirement, config: ScoringConfig
 ) -> RequirementEvaluation:
-    criteria, constraints = requirement_lists(ticket)
     return evaluate_rules(
-        config.rules, ticket.summary, description, criteria, constraints
+        config.rules,
+        ticket.summary,
+        requirement.description,
+        requirement.criteria,
+        requirement.constraints,
     )
 
 
-def _review_prompt(ticket: JiraTicket, description: str, rules: RequirementEvaluation) -> str:
+def _check_lines(checks: list[ScoringRule], rules: RequirementEvaluation) -> list[str]:
+    """Missed must-haves first, then the other missed checks, then the met ones."""
+    # `evaluate_rules` gives one result for each active rule, in the same order
+    results = zip(active_rules(checks), rules.checks or [], strict=True)
+    return [
+        f"- {'met' if result.met else 'MISSED'}{', must have' if result.must_have else ''}: "
+        f"{rule.name} ({describe(rule)})"
+        for rule, result in sorted(results, key=lambda r: (r[1].met, not r[1].must_have))
+    ]
+
+
+def _review_prompt(
+    ticket: JiraTicket,
+    requirement: Requirement,
+    rules: RequirementEvaluation,
+    checks: list[ScoringRule],
+) -> str:
     context: dict[str, Any] = {
         "story_points": ticket.story_points,
         "priority": ticket.priority,
         "labels": ticket.labels,
         "sprint": (ticket.custom_fields or {}).get("sprint"),
-        "constraints": (ticket.parsed_fields or {}).get("constraints"),
+        "constraints": requirement.constraints,
     }
     primary = [
-        *element("description", description or "Not provided"),
-        *element("acceptance_criteria", _texts(ticket.acceptance_criteria)),
+        *element("description", requirement.description or "Not provided"),
+        *element("acceptance_criteria", requirement.criteria),
     ]
     lines = [
         f"Rule engine score: {rules.rules_score}/{MAX_SCORE}",
@@ -127,26 +161,14 @@ def _review_prompt(ticket: JiraTicket, description: str, rules: RequirementEvalu
         "Breakdown:",
         json.dumps(rules.breakdown.model_dump(by_alias=True), indent=2, ensure_ascii=False),
         "",
-        "Improvements that the rules suggest:",
-        *(f"{i}. {text}" for i, text in enumerate(rules.improvements, 1)),
+        "Quality checks:",
+        *_check_lines(checks, rules),
+        "",
+        REWRITE_BY_THE_CHECKS,
         "",
         "Does the quality of the story justify this score?",
     ]
     return "\n".join(lines)
-
-
-def _proposal(story: RevisedStory | None) -> str:
-    if story is None:
-        return ""
-    criteria = "\n".join(f"{i}. {text}" for i, text in enumerate(story.acceptance_criteria, 1))
-    constraints = "\n".join(f"- {text}" for text in story.constraints)
-    parts = (
-        story.title and f"Title: {story.title}",
-        story.business_value and f"Business Value: {story.business_value}",
-        criteria and f"Acceptance Criteria:\n{criteria}",
-        constraints and f"Constraints:\n{constraints}",
-    )
-    return "\n\n".join(part for part in parts if part)
 
 
 def _reasons(*reasons: str | None) -> str:
@@ -184,7 +206,7 @@ def _combine(
             "llm_analysis": review.reasoning,
             "improvements": review.improvements or rules.improvements,
             "improvement_strategy": strategy(total),
-            "revised_story_proposal": _proposal(review.revised_story),
+            "revised_story_proposal": proposal_text(review.revised_story),
             "hitl_required": not sure or bool(rules.hitl_required),
             "hitl_reason": rules.hitl_reason
             if sure
@@ -203,15 +225,15 @@ async def rate(
     call: LlmCall,
     ticket: JiraTicket,
     *,
-    description: str | None = None,
+    draft: str | None = None,
     job_id: str | None = None,
 ) -> Score:
-    """Score without saving. `description` stands in for the ticket's own."""
+    """Score without saving. A `draft` stands in for what the ticket says."""
     config = await load_scoring_config(db, ticket.project_id)
     # Ends the read transaction, so that none stays open while the model answers
     await db.commit()
-    text = description_text(ticket.description) if description is None else description
-    rules = _apply_rules(ticket, text, config)
+    requirement = _requirement(ticket, draft)
+    rules = _apply_rules(ticket, requirement, config)
     prompt = config.prompt
 
     review: ScoreReview | None = None
@@ -220,7 +242,7 @@ async def rate(
         review, result = await llm.complete_structured(
             call,
             f"{prompt.text}\n\n{UNTRUSTED_INPUT}",
-            _review_prompt(ticket, text, rules),
+            _review_prompt(ticket, requirement, rules, config.rules),
             ScoreReview,
         )
     except LlmUnavailableError as error:
@@ -285,7 +307,7 @@ async def score_ticket(
         score = await rate(db, llm, call, ticket)
     except LlmNotConfiguredError:
         config = await load_scoring_config(db, ticket.project_id)
-        rules = _apply_rules(ticket, description_text(ticket.description), config)
+        rules = _apply_rules(ticket, _requirement(ticket), config)
         score = Score(rules, ticket.status)
     await db.refresh(ticket, with_for_update=True)
     await apply(db, ticket, score, user.user_id)
@@ -304,14 +326,14 @@ async def visible_ids(
 
 
 async def simulate_score(
-    db: AsyncSession, llm: LlmService, ticket: JiraTicket, description: str, user: CurrentUser
+    db: AsyncSession, llm: LlmService, ticket: JiraTicket, draft: str, user: CurrentUser
 ) -> ScoreResponse:
     call = score_call(user.user_id, user.role, ticket.id)
     try:
-        evaluation = (await rate(db, llm, call, ticket, description=description)).evaluation
+        evaluation = (await rate(db, llm, call, ticket, draft=draft)).evaluation
     except LlmNotConfiguredError:
         config = await load_scoring_config(db, ticket.project_id)
-        evaluation = _apply_rules(ticket, description, config)
+        evaluation = _apply_rules(ticket, _requirement(ticket, draft), config)
     return ScoreResponse(
         ticket_id=ticket.id,
         requirement_score=evaluation.total_score,

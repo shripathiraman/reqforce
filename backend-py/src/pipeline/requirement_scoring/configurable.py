@@ -50,6 +50,44 @@ class ScoringRule(CamelModel):
 
 RULES: TypeAdapter[list[ScoringRule]] = TypeAdapter(list[ScoringRule])
 
+FIELDS = {
+    "title": "title",
+    "description": "description",
+    "businessValue": "description",
+    "acceptanceCriteria": "acceptance criteria",
+    "constraints": "constraints",
+}
+OPERATORS = {
+    "equals": "is",
+    "greaterThan": "is more than",
+    "lessThan": "is less than",
+    "contains": "contains",
+    "startsWith": "starts with",
+    "endsWith": "ends with",
+    "isEmpty": "is empty",
+    "isNotEmpty": "is filled in",
+}
+LISTS = ("acceptanceCriteria", "constraints")
+COUNTS = ("equals", "greaterThan", "lessThan")
+
+
+def _in_words(test: RuleCondition) -> str:
+    field = FIELDS.get(test.field, test.field)
+    if test.field in LISTS and test.operator in COUNTS:
+        field = f"number of {field}"
+    operator = OPERATORS.get(test.operator, test.operator)
+    if test.operator in ("isEmpty", "isNotEmpty"):
+        return f"{field} {operator}"
+    value = test.value if test.operator in COUNTS else f'"{test.value}"'
+    return f"{field} {operator} {value}"
+
+
+def describe(rule: ScoringRule) -> str:
+    """What the rule looks for, for the model that rewrites the story."""
+    return f" {rule.logic_join.lower() if rule.logic_join else 'and'} ".join(
+        _in_words(test) for test in rule.tests
+    )
+
 
 def _number(text: str) -> float | None:
     try:
