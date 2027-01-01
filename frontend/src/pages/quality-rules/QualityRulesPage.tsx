@@ -62,6 +62,7 @@ function Rules({ rules }: { rules: QualityRules }) {
     ruleSet,
     name: ruleSet.name,
     checks: ruleSet.checks,
+    instructions: ruleSet.instructions,
     projectIds: projectsOf(ruleSet).map((project) => project.id),
   });
   const edit = (ruleSet: RuleSet) => setTarget(targetOf(ruleSet));
@@ -85,7 +86,9 @@ function Rules({ rules }: { rules: QualityRules }) {
       description={DESCRIPTION}
       actions={
         canEdit && (
-          <Button onClick={() => setTarget({ kind: 'new', name: '', checks: [], projectIds: [] })}>
+          <Button onClick={() =>
+              setTarget({ kind: 'new', name: '', checks: [], instructions: '', projectIds: [] })
+            }>
             <Plus className="mr-2 h-4 w-4" aria-hidden />
             New rule set
           </Button>
@@ -113,6 +116,7 @@ function Rules({ rules }: { rules: QualityRules }) {
                   ruleSet: standard,
                   name: 'Company standard',
                   checks: standard.checks,
+                  instructions: '',
                   projectIds: [],
                 })
               }
@@ -169,6 +173,7 @@ function Rules({ rules }: { rules: QualityRules }) {
                               kind: 'new',
                               name: `Copy of ${ruleSet.name}`.slice(0, 120),
                               checks: ruleSet.checks,
+                              instructions: ruleSet.instructions,
                               projectIds: [],
                               copyOf: ruleSet.id,
                             })

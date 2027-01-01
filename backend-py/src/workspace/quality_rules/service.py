@@ -69,6 +69,7 @@ def _rule_set(template: ScoringTemplate, own: list[ScoringTemplate]) -> RuleSet:
             )
             for rule in rules
         ],
+        instructions="" if template.is_standard else template.llm_prompt_base,
         version=template.version,
         updated_at=template.updated_at,
     )
@@ -224,11 +225,12 @@ async def save_standard(db: AsyncSession, dto: SaveStandard) -> RuleSet:
 async def create_rule_set(db: AsyncSession, dto: CreateRuleSet, user: CurrentUser) -> RuleSet:
     await _require_free_name(db, dto.name)
     source = await db.get(ScoringTemplate, dto.copy_of) if dto.copy_of else None
+    copied = source.llm_prompt_base if source else ""
     template = ScoringTemplate(
         name=dto.name,
         rules=_stored(dto.checks),
         parent_template_id=(await company_standard(db)).id,
-        llm_prompt_base=source.llm_prompt_base if source else "",
+        llm_prompt_base=copied if dto.instructions is None else dto.instructions,
         llm_instruction_tags=source.llm_instruction_tags if source else [],
         created_by=user.user_id,
         tenant_id=UUID(user.tenant_id),
@@ -249,6 +251,8 @@ async def save_rule_set(
     template.name = dto.name
     # The page showed the checks of older parents too, so they are all in `checks`
     template.rules = _stored(dto.checks)
+    if dto.instructions is not None:
+        template.llm_prompt_base = dto.instructions
     template.parent_template_id = (await company_standard(db)).id
     await _give_projects(db, template, dto.project_ids, user)
     await db.commit()

@@ -64,7 +64,7 @@ The [quality rules](quality-rules.md) decide the checks and the score limits. Th
 - Checks: those of the company standard and of the project's rule set.
 - The requirement is the ticket's title, description and acceptance criteria as they are now, with edits. The parser adds the constraints and preconditions. Review and test generation use the same text.
 - Each check counts the same: `rules = round(9 × checks met / checks)`. The result lists each check, with whether the ticket meets it.
-- Prompt: the scoring prompt, followed by the instructions of the project's rule set, from Langfuse or else as stored. An admin edits those under LLM Orchestration. The company standard adds none.
+- Prompt: the scoring prompt, from Langfuse, followed by the text [about the projects](quality-rules.md#rules) of the rule set, from the database. The company standard adds none.
 - The checks only count. The model judges the quality, such as whether a tester can say pass or fail for each criterion, and returns an adjustment from -3 to +1. It also proposes a better story.
 - The model is told every check: met or missed, must-have or not, and what the check looks for, missed must-haves first. It is asked to meet the missed checks in its story, keep the met ones, and put "[to confirm]" after any fact that it had to assume. Nothing verifies that the story passes; a re-score shows it.
 - A simulation scores the draft in the box. If the draft has a line "Acceptance Criteria:" or "Constraints:", as the proposed story does, the items under it stand in for the ticket's own. Otherwise the ticket's own count. Nothing is saved.

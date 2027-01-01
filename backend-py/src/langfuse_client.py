@@ -449,32 +449,6 @@ def get_system_prompt(name: str) -> dict[str, Any]:
     }
 
 
-def upsert_langfuse_prompt(
-    name: str, prompt_text: str, *, label: str = PROMPT_LABEL
-) -> dict[str, Any]:
-    """Sync/create a new version of a named prompt in Langfuse."""
-    client = get_langfuse_client()
-    if client is None:
-        return {
-            "synced": False,
-            "name": name,
-            "reason": "Langfuse is not configured or unreachable",
-        }
-    try:
-        created = client.create_prompt(
-            name=name, type="text", prompt=prompt_text, labels=[label]
-        )
-        return {
-            "synced": True,
-            "name": name,
-            "version": getattr(created, "version", None),
-            "label": label,
-        }
-    except Exception as exc:
-        logger.error("langfuse_upsert_prompt_failed", name=name, error=str(exc))
-        return {"synced": False, "name": name, "reason": str(exc)}
-
-
 def record_trace_score(
     trace_id: str,
     name: str,

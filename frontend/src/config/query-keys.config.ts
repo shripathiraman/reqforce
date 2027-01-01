@@ -179,7 +179,6 @@ export const queryKeys = {
 
   qualityRules: {
     all: ['qualityRules'] as const,
-    instructions: (id: string) => ['ruleSetInstructions', id] as const,
   },
 
 };

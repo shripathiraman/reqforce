@@ -39,6 +39,8 @@ export interface RuleSet {
   name: string;
   /** For a rule set, only those on top of the company standard */
   checks: Check[];
+  /** What the AI is told about the projects of a rule set. Empty for the company standard. */
+  instructions: string;
   version: number;
   updatedAt: string;
 }
@@ -67,6 +69,7 @@ export interface QualityRules {
 export interface RuleSetPayload {
   name: string;
   checks: Check[];
+  instructions: string;
   projectIds: string[];
 }
 

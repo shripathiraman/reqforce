@@ -94,27 +94,19 @@ async def load_project_rules(db: AsyncSession, project_id: UUID) -> ProjectRules
     return ProjectRules(chain, read_rules(merged_rules(chain), "this project"))
 
 
-async def _instructions(rule_set: ScoringTemplate) -> Prompt:
-    name = f"rule set: {rule_set.name}"
-    if rule_set.langfuse_prompt_name:
-        prompt = await load_prompt(rule_set.langfuse_prompt_name)
-        if prompt.text:
-            return Prompt(name, prompt.text, prompt.version)
-    return Prompt(name, rule_set.llm_prompt_base, str(rule_set.version))
-
-
 async def _prompt(chain: list[ScoringTemplate]) -> Prompt:
     """The common one, with what the rule set adds to it."""
     common = await load_prompt(SCORING_PROMPT)
     if len(chain) == 1:
         return common
-    added = await _instructions(chain[-1])
-    if not added.text.strip():
+    rule_set = chain[-1]
+    added = rule_set.llm_prompt_base
+    if not added.strip():
         return common
     return Prompt(
-        added.name,
-        f"{common.text}\n\n{RULE_SET_INTRODUCTION}\n\n{added.text}",
-        f"{added.version}, {common.name} {common.version}",
+        f"rule set: {rule_set.name}",
+        f"{common.text}\n\n{RULE_SET_INTRODUCTION}\n\n{added}",
+        f"{rule_set.version}, {common.name} {common.version}",
     )
 
 

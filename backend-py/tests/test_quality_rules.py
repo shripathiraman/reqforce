@@ -459,20 +459,37 @@ async def test_the_preview_of_a_rule_set_covers_the_ticked_projects(
     ]
 
 
-async def test_an_admin_edits_the_ai_instructions_of_a_rule_set(
-    rules: Rules, sign_in: SignIn, lead: Headers
+async def test_the_lead_keeps_the_ai_instructions_with_the_rule_set(
+    rules: Rules, lead: Headers, sign_in: SignIn
 ) -> None:
-    admin = await sign_in("Root", "admin")
-    payments = await rules.add("Payments")
-    path = f"{API}/templates/{payments['id']}/prompt"
+    created = await rules.client.post(
+        f"{URL}/rule-sets",
+        headers=lead,
+        json={"name": "Payments", "checks": [], "instructions": "Cards need 3-D Secure."},
+    )
+    assert created.status_code == 201, created.text
+    payments = created.json()
+    path = f"{URL}/rule-sets/{payments['id']}"
+    change = {"name": "Payments", "checks": [], "projectIds": []}
 
-    saved = await rules.client.put(path, headers=admin, json={"prompt": "Cards need 3-D Secure."})
+    renamed = await rules.client.put(
+        path, headers=lead, json={**change, "version": payments["version"]}
+    )
+    # Left out, so they stay
+    assert renamed.json()["instructions"] == "Cards need 3-D Secure."
+    rewritten = await rules.client.put(
+        path,
+        headers=lead,
+        json={**change, "version": renamed.json()["version"], "instructions": "Refunds too."},
+    )
+    assert rewritten.status_code == 200, rewritten.text
 
-    assert saved.status_code == 200, saved.text
-    read = (await rules.client.get(path, headers=admin)).json()
-    assert read["prompt"] == "Cards need 3-D Secure."
-    refused = await rules.client.put(path, headers=lead, json={"prompt": "x"})
-    assert refused.status_code == 403
+    # A BA reads them on the page
+    rules.headers = await sign_in("Bea", "qa_tester")
+    page = await rules.read()
+    [shown] = [r["instructions"] for r in page["ruleSets"] if r["name"] == "Payments"]
+    assert shown == "Refunds too."
+    assert page["standard"]["instructions"] == ""
 
 
 def test_a_check_of_the_standard_that_someone_edited_stays(
