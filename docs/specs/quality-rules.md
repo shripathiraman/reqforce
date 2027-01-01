@@ -15,7 +15,7 @@ The checks that a ticket must pass before test cases are written, set once and u
 ## Rules
 
 - A project uses one rule set, or the company standard alone. Nothing else about scoring can differ between projects.
-- Admins and Lead BAs edit "About these projects" with the rule set, and everyone can read it. The company standard has none: the [scoring prompt](ticket-processing.md#score) says how to judge every ticket.
+- Admins and Lead BAs edit "About these projects" with the rule set, and everyone can read it. The company standard has none: the [scoring prompt](ticket-processing.md#score) says how to judge every ticket. The built-in rule sets come with a text about their domain only. It holds no instructions, adjustment or answer format.
 - A change to the standard counts for every rule set at once. A rule set stores only its extra checks.
 - A rule set cannot replace a check of the standard: the API refuses a check with the ID of a standard one, and a new standard check with an ID that a rule set uses. A rule set from before 2027-01-01 that has such a check keeps it until it is next saved, which is refused until the check is removed.
 - A project cannot differ from its rule set. Duplicate the rule set instead. The copy has the extra checks and the text about its projects, stays linked to the standard, and has no projects.
@@ -45,6 +45,8 @@ The checks give `round(9 × checks met / checks)`, which the AI may then correct
 A ticket that misses a must-have goes to a person, whatever its score. `readyFrom` must be higher than `rejectedUpTo`. New limits count from the next time a ticket is scored. The labels Good (80% or more), Needs Improvement (60%) and Poor only describe the score. The limits do not change them.
 
 A check looks at the title, the description, the acceptance criteria or the constraints. It asks whether they are filled in, mention any or all of some words, or have a minimum number of entries. The two checks of the user story ("As a", "so that") accept it in the title or the description. Checks with such another condition, and older ones, keep working, and the page shows them in words.
+
+A word counts only from its start: "encrypt" finds "encrypted", and "min" does not find "admin". A word of up to 3 letters has to be the whole word or its plural, so "min" does not find "minor" or "minimum" either.
 
 A scored ticket shows "5 of 7 checks met", with the missed ones first.
 
