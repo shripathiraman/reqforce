@@ -25,6 +25,7 @@ class TestStepPayload(BaseModel):
     data: str | None = None
     input_data: str | None = None
     expected_result: str | None = None
+    precondition: str | None = None
 
 
 class TestCasePayload(BaseModel):

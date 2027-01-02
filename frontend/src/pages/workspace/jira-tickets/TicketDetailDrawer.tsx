@@ -228,7 +228,6 @@ function TestCasesTab({ ticketKey }: { ticketKey: string }) {
             </Badge>
           </div>
           <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
-            <span>{tc.steps?.length ?? 0} steps</span>
             <span className="capitalize">{tc.priority} priority</span>
             <span className="capitalize">{tc.status.replace('_', ' ')}</span>
           </div>

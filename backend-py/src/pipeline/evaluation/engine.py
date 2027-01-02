@@ -41,7 +41,12 @@ def _evaluate_correctness(item: EvaluationItemRequest) -> MetricEvaluationResult
     step_tokens = _normalize_tokens(render_test_case_text(item))
     req_overlap = overlap_ratio(step_tokens, req_tokens)
     ac_overlap = overlap_ratio(step_tokens, ac_tokens) if ac_tokens else req_overlap
-    step_bonus = min(len(item.test_case.steps), 6) / 10
+    parts = sum(
+        bool((text or "").strip())
+        for step in item.test_case.steps
+        for text in (step.precondition, step.action, step.expected_result)
+    )
+    step_bonus = min(parts, 3) / 10
     expected_bonus = 0.08 if item.test_case.expected_result else 0.0
     score = _clamp((req_overlap * 0.5) + (ac_overlap * 0.3) + step_bonus + expected_bonus)
     return MetricEvaluationResult(
@@ -113,27 +118,22 @@ def _evaluate_relevancy(item: EvaluationItemRequest) -> MetricEvaluationResult:
     )
 
 def _evaluate_structural_quality(item: EvaluationItemRequest) -> MetricEvaluationResult:
+    """Whether the test case is a scenario: a Given, and a When with its Then."""
     steps = item.test_case.steps
-    if len(steps) < 2:
-        return MetricEvaluationResult(
-            score=0.4, passed=False, reason="Too few steps for complex validation."
-        )
-    actions = [s.action.lower() for s in steps]
-    has_setup = any(
-        kw in actions[0] for kw in ["login", "open", "navigate", "go to", "access"]
+    whole = bool(steps) and all(
+        step.action.strip() and (step.expected_result or "").strip() for step in steps
     )
-    has_action = any(
-        any(kw in act for kw in ["click", "enter", "select", "type", "submit"])
-        for act in actions
-    )
-    score = 0.4 + (0.3 if has_setup else 0.0) + (0.3 if has_action else 0.0)
+    given = any((step.precondition or "").strip() for step in steps)
+    if not whole:
+        score, found = 0.4, "A When or a Then is missing."
+    elif not given:
+        score, found = 0.7, "No Given."
+    else:
+        score, found = 1.0, "It has a Given, a When and a Then."
     return MetricEvaluationResult(
-        score=round(score, 4),
+        score=score,
         passed=score >= 0.5,
-        reason=(
-            f"Structural quality scored {score:.0%}. "
-            f"{'Setup detected.' if has_setup else 'Missing setup phase.'}"
-        ),
+        reason=f"Structural quality scored {score:.0%}. {found}",
     )
 
 

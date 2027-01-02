@@ -30,11 +30,28 @@ Write test cases for a scored ticket with AI. Stage 4 of the NestJS migration th
 - Without an AI key or budget, the job stays `queued` with the reason on the ticket. It tries again after an hour in a project with automatic processing, or when someone asks for the test cases again.
 - Cancelling a job cancels its ticket, and the other way round. An answer that arrives later is dropped.
 
+## Gherkin
+
+Approved by Shripathi on 2027-01-01: people read a test case as a Gherkin scenario, which replaces the table of steps.
+
+| Stored step field | In the scenario |
+|---|---|
+| `precondition` | Given, all of them before the first When |
+| `action` | When |
+| `inputData` | `And the input is: …` after the When |
+| `expectedResult` | Then |
+
+- Each further line of a field is an `And`. A line that starts with `Assumption:` is a comment.
+- The stored text has no keyword. The drawer and the [feature file export](../architecture.md) add them.
+- The model is asked for one scenario about one behaviour, mostly in one step.
+- Test cases from before keep their wording, which can read awkwardly. Generate them again to get sentences.
+- The generator prompt is replaced in Langfuse at startup, unless a person edited it.
+
 ## Agent
 
 | | Test case generator |
 |---|---|
-| ID and version | `test-case-generator` 2 |
+| ID and version | `test-case-generator` 3 |
 | Output | `GenerationOutput` |
 | Tools and permissions | None |
 | Model, timeout, retries | Workflow `testCaseGeneration` in the AI settings |

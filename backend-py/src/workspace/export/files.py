@@ -16,17 +16,24 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
 from src.spreadsheet import harmless
+from src.workspace.export.gherkin import write_feature
 from src.workspace.export.models import ExportFormat
 from src.workspace.export.schemas import ExportConfig
 from src.workspace.test_cases.models import TestCase, TestCasePriority, TestCaseStatus, TestStep
 
 DIRECTORY = Path("/tmp/reqforge_exports")
 # PDF is out of scope
-EXTENSIONS = {ExportFormat.CSV: "csv", ExportFormat.EXCEL: "xlsx", ExportFormat.ZEPHYR: "json"}
+EXTENSIONS = {
+    ExportFormat.CSV: "csv",
+    ExportFormat.EXCEL: "xlsx",
+    ExportFormat.ZEPHYR: "json",
+    ExportFormat.GHERKIN: "feature",
+}
 MEDIA_TYPES = {
     ExportFormat.CSV: "text/csv",
     ExportFormat.EXCEL: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ExportFormat.ZEPHYR: "application/json",
+    ExportFormat.GHERKIN: "text/plain",
 }
 METADATA = ["Module", "Type", "Priority", "Status"]
 STEP = ["Step #", "Action", "Input Data", "Expected Result", "Precondition"]
@@ -171,6 +178,8 @@ def write_file(
     path.parent.mkdir(parents=True, exist_ok=True)
     if file_format == ExportFormat.ZEPHYR:
         _write_zephyr(path, test_cases, steps, config)
+    elif file_format == ExportFormat.GHERKIN:
+        path.write_text(write_feature(test_cases, steps, config), encoding="utf-8")
     elif file_format == ExportFormat.EXCEL:
         _write_excel(path, _table(test_cases, steps, config), test_cases)
     else:

@@ -245,3 +245,43 @@ async def test_a_deleted_export_is_gone(migrated_client: AsyncClient, ada: dict[
 
     assert deleted.status_code == 204
     assert (await migrated_client.get(f"{URL}/{job['id']}", headers=ada)).status_code == 404
+
+
+async def test_a_feature_file_has_one_scenario_for_each_test_case(
+    migrated_client: AsyncClient, ada: dict[str, str], empty_database: str
+) -> None:
+    test_case = uuid4()
+    with connect(empty_database) as database:
+        database.execute(
+            "INSERT INTO test_cases (id, test_case_id, ticket_id, title, module, type, priority,"
+            " status, traceability_link, tags) VALUES (%s, 900, %s, E'Refund is\\npaid',"
+            " 'Payments', 'edge_case', 'medium', 'approved', 'REQ-9', '[\"money back\"]')",
+            (test_case, uuid4()),
+        )
+        database.execute(
+            "INSERT INTO test_steps (test_case_id, step_number, action, input_data,"
+            " precondition, expected_result) VALUES (%s, 1, %s, 'EUR 12', %s, %s)",
+            (
+                test_case,
+                "When the clerk sends the refund",
+                "an order is paid\nAssumption: refunds are allowed for 30 days",
+                "the customer is refunded\nthe order says 'Refunded'",
+            ),
+        )
+
+    file = await download(migrated_client, ada, format="gherkin", testCaseIds=[str(test_case)])
+
+    assert file.headers["content-type"].startswith("text/plain")
+    assert ".feature" in file.headers["content-disposition"]
+    assert file.text == (
+        "Feature: Test cases for REQ-9\n"
+        "\n"
+        "  @TC-900 @REQ-9 @edge_case @medium @money-back\n"
+        "  Scenario: Refund is paid\n"
+        "    Given an order is paid\n"
+        "    # Assumption: refunds are allowed for 30 days\n"
+        "    When the clerk sends the refund\n"
+        "    And the input is: EUR 12\n"
+        "    Then the customer is refunded\n"
+        "    And the order says 'Refunded'\n"
+    )

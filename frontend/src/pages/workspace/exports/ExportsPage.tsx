@@ -34,6 +34,7 @@ const formats: { value: ExportFormat; label: string; icon: typeof FileText; desc
   { value: 'csv', label: 'CSV', icon: FileText, desc: 'Comma-separated values' },
   { value: 'excel', label: 'Excel', icon: FileSpreadsheet, desc: 'Spreadsheet export' },
   { value: 'zephyr', label: 'Zephyr / Xray JSON', icon: Code, desc: 'For Jira test management import' },
+  { value: 'gherkin', label: 'Gherkin', icon: FileText, desc: 'Given, When, Then feature file' },
 ];
 
 const WIZARD_STEPS = [
@@ -154,7 +155,7 @@ export function ExportsPage() {
     setDownloadingJobId(job.id);
     try {
       const blob = await exportService.downloadExport(job.id);
-      downloadBlob(blob, job.fileName ?? `test-cases-${job.id}.${job.format === 'zephyr' ? 'json' : job.format}`);
+      downloadBlob(blob, job.fileName ?? `test-cases-${job.id}.${({ zephyr: 'json', gherkin: 'feature' } as Record<string, string>)[job.format] ?? job.format}`);
       toast.success('Download started');
     } catch (error: unknown) {
       toast.error(getErrorMessage(error, 'Failed to download export'));
@@ -373,6 +374,7 @@ export function ExportsPage() {
                       { value: 'excel', label: 'Excel' },
                       { value: 'pdf', label: 'PDF' },
                       { value: 'zephyr', label: 'Zephyr' },
+                      { value: 'gherkin', label: 'Gherkin' },
                     ]}
                     triggerClassName="h-8 text-xs"
                   />

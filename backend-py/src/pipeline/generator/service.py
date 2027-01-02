@@ -25,7 +25,7 @@ from src.workspace.test_cases.models import TestCase, TestCaseStatus, TestCaseTy
 
 GENERATOR = Agent(
     id="test-case-generator",
-    version="2",
+    version="3",
     workflow="testCaseGeneration",
     prompt_name="test_case_generator_system",
 )

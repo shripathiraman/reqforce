@@ -6,6 +6,7 @@ A quick score that shows how well a test case fits its ticket. Stage 7 of the Ne
 
 - The score compares words. No AI model is asked, so it is free and always the same for the same text. It cannot tell whether a test case is right.
 - Five measures, with their pass marks: correctness 0.6, faithfulness 0.7, completeness 0.5, relevancy 0.6, structural quality 0.5. A test case passes only if every measure passes. The score is their average.
+- Structural quality asks whether the test case is a scenario: 100% with a Given, a When and a Then, 70% without a Given, and 40%, which fails, if a When or a Then is missing.
 - "Lite" uses the first two, "Full" all five.
 - The requirement is the summary and the description of the ticket, with the acceptance criteria that the parser found, or else those from Jira.
 - New test cases are evaluated in full when their generation ends. If that fails, the test cases stay, without a score.
