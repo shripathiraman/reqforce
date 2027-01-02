@@ -229,7 +229,7 @@ class ConnectionResponse(PollingResponse):
     isConfigured: bool
 
 
-ScoreLabel = Literal["Good", "Needs Improvement", "Poor", "Unscored"]
+ScoreLabel = Literal["Ready", "Needs a person", "Too low", "Unscored"]
 
 
 class TicketFilters(CamelModel):

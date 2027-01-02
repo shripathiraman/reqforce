@@ -60,9 +60,9 @@ async def test_the_list_applies_each_filter_of_the_page(
     assert await keys(issueType="story") == ["DM-1", "DM-3", "WEB-1"]
     assert await keys(priority="High") == ["DM-1"]
     assert await keys(status="ready_for_generation") == ["DM-2"]
-    assert await keys(reqScoreLabel="Good") == ["DM-1"]
-    assert await keys(reqScoreLabel="Needs Improvement") == ["DM-2"]
-    assert await keys(reqScoreLabel="Poor") == ["DM-3"]
+    assert await keys(reqScoreLabel="Ready") == ["DM-1"]
+    assert await keys(reqScoreLabel="Needs a person") == ["DM-2"]
+    assert await keys(reqScoreLabel="Too low") == ["DM-3"]
     assert await keys(reqScoreLabel="Unscored") == ["DM-4", "WEB-1"]
     assert await keys(search="web-1") == ["WEB-1"]
     assert await keys(search="%") == ["DM-3"]
@@ -84,7 +84,7 @@ async def test_a_ticket_has_its_project_score_label_and_jira_link(
             ticket["projectKey"],
             ticket["requirementScoreLabel"],
             ticket["externalUrl"],
-        ) == ("DM", "Needs Improvement", "https://jira.example.com/browse/DM-2")
+        ) == ("DM", "Needs a person", "https://jira.example.com/browse/DM-2")
 
 
 async def test_the_counters_follow_tickets_and_generation_jobs(
@@ -112,3 +112,41 @@ async def test_the_counters_follow_tickets_and_generation_jobs(
         "failed": 1,
         "lastSyncedAt": None,
     }
+
+
+async def test_the_label_of_a_score_says_what_happens_next(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    admin: dict[str, str],
+    tickets: dict[str, UUID],
+) -> None:
+    async def labels() -> dict[str, str]:
+        response = await migrated_client.get(URL, params={"projectKey": "DM"}, headers=admin)
+        return {t["jiraKey"]: t["requirementScoreLabel"] for t in response.json()["data"]}
+
+    async def keys(label: str) -> list[str]:
+        response = await migrated_client.get(URL, params={"reqScoreLabel": label}, headers=admin)
+        return sorted(t["jiraKey"] for t in response.json()["data"])
+
+    with connect(empty_database) as database:
+        # A missed must-have
+        database.execute("UPDATE jira_tickets SET hitl_required = true WHERE jira_key = 'DM-1'")
+
+    assert await labels() == {
+        "DM-1": "Needs a person",
+        "DM-2": "Needs a person",
+        "DM-3": "Too low",
+        "DM-4": "Unscored",
+    }
+    assert await keys("Needs a person") == ["DM-1", "DM-2"]
+    assert await keys("Ready") == []
+
+    saved = await migrated_client.put(
+        "/api/v1/quality-rules/limits", json={"rejectedUpTo": 2, "readyFrom": 6}, headers=admin
+    )
+    assert saved.status_code < 300, saved.text
+
+    assert (await labels())["DM-2"] == "Ready"
+    assert (await labels())["DM-3"] == "Needs a person"
+    assert await keys("Ready") == ["DM-2"]
+    assert await keys("Too low") == []

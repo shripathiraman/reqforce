@@ -24,7 +24,7 @@ class RevisedStory(CamelModel):
 class ScoreReview(CamelModel):
     """What the model must return."""
 
-    adjustment: float = Field(description="-3 to +1, added to the score of the rules")
+    adjustment: float = Field(description="-2 to +1, added to the score of the rules")
     confidence: float = Field(ge=0, le=100, description="0 to 100: certainty of the adjustment")
     reasoning: str = Field(description="Why the score is adjusted or not, in 1 to 3 sentences")
     improvements: list[str] = Field(

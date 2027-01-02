@@ -9,6 +9,7 @@ from src.pipeline.jira.dependencies import TicketFilter, visible_ticket
 from src.pipeline.jira.models import JiraTicket
 from src.pipeline.queue import send
 from src.pipeline.requirement_scoring import service
+from src.pipeline.requirement_scoring.limits import load_limits
 from src.pipeline.requirement_scoring.schemas import (
     BatchScoreRequest,
     BatchScoreResponse,
@@ -56,7 +57,7 @@ async def batch_score(
 async def get_ticket_evaluation(
     ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
 ) -> ScoreResponse:
-    score = service.stored_score(ticket)
+    score = service.stored_score(ticket, await load_limits(db))
     score.outdated_because = await service.outdated_because(db, ticket)
     return score
 

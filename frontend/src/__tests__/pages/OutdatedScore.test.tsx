@@ -26,7 +26,7 @@ const score = (outdatedBecause: string[]) => ({
   ticketId: 't1',
   requirementScore: 6,
   requirementScorePct: 67,
-  requirementScoreLabel: 'Needs Improvement',
+  requirementScoreLabel: 'Needs a person',
   requirementScoredAt: '2026-12-30T08:00:00Z',
   requirementEvaluation: evaluation,
   outdatedBecause,

@@ -80,8 +80,8 @@ maximum and just over it?
 adjustment:
 - 0: the points match the quality.
 - -1: some criteria are vague, or an important failure is missing.
-- -2: most criteria cannot be tested as written.
-- -3: nobody could write test cases from this without guessing.
+- -2: most criteria cannot be tested as written, or nobody could write test cases from this \
+without guessing.
 - +1: everything can be tested, and points are missing only because of the form, such as a title \
 that is not a user story.
 Expect more from a story with a high priority or many story points.
@@ -165,6 +165,7 @@ PUBLISHED: dict[str, tuple[str, ...]] = {
         "a76f5b3823cfa2fd130f2597a2dabce53a4173ae4948d64d64dba27fa5832e34",
         "9b83800634f79a9e2f01fe7980207be4ddb9e8a907f8ffc3d7b594f784de48a7",
         "afa02a1a53e07ea538753bd990f255f3e50ecd078369e2021dbee967bd25d9f3",
+        "6422c4a1c3cf2dccb9e2f4aa62fbf2cf5f785ce7ca44a24ed24206cd7d1f6938",
     ),
     "test_case_generator_system": (
         "c740214f8084e8fb0a75263966b6c58b393fae05e8cfb8f05f364422c97bc95e",

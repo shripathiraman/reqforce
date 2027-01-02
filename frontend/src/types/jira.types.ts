@@ -80,7 +80,8 @@ export interface RequirementEvaluation {
   hitlReason?: string;
 }
 
-export type RequirementScoreLabel = 'Good' | 'Needs Improvement' | 'Poor' | 'Unscored';
+/** What the score leads to, as the API decides it from the company's limits */
+export type RequirementScoreLabel = 'Ready' | 'Needs a person' | 'Too low' | 'Unscored';
 
 export interface JiraTicket {
   id: string;

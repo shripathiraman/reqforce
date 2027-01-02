@@ -501,7 +501,6 @@ export function JiraTicketsPage() {
       accessorFn: (row) => row.requirementScorePct,
       cell: ({ row }) => (
         <RequirementScoreBadge
-          score={row.original.requirementScore}
           pct={row.original.requirementScorePct}
           label={row.original.requirementScoreLabel}
           onClick={() => setSelectedTicketId(row.original.id)}
@@ -817,9 +816,9 @@ export function JiraTicketsPage() {
                 placeholder="All Req. Scores"
                 options={[
                   { value: '', label: 'All Req. Scores' },
-                  { value: 'Good', label: 'Good' },
-                  { value: 'Needs Improvement', label: 'Needs Improvement' },
-                  { value: 'Poor', label: 'Poor' },
+                  { value: 'Ready', label: 'Ready' },
+                  { value: 'Needs a person', label: 'Needs a person' },
+                  { value: 'Too low', label: 'Too low' },
                   { value: 'Unscored', label: 'Unscored' },
                 ]}
               />

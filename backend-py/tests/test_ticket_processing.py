@@ -210,9 +210,9 @@ async def test_the_parser_reads_the_text_of_the_mapped_fields_and_nothing_else(
     [
         # 5 of 7 checks is 6
         ("Log in", "20% faster", reviewed(), "review_required", "review_required"),
-        # 4 of 7 checks is 5, and half of -3 counts as 2 points: 3
+        # 4 of 7 checks is 5, and -3 counts as -2, the most it takes off: 3
         ("Log in", "They need it", reviewed(-3), "rejected", "ticket_rejected"),
-        # 9 by counting, but nobody could test it. Half of -3 counts as 2 points: 7
+        # 9 by counting, but nobody could test it. -3 counts as -2: 7
         (STORY, "20% faster, max 5 clicks", reviewed(-3), "review_required", "review_required"),
         # 4 of 7 checks is 5
         ("Log in", None, reviewed(), "review_required", "review_required"),
