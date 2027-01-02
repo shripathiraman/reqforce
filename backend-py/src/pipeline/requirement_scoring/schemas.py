@@ -69,6 +69,8 @@ class RequirementEvaluation(CamelModel):
     improvement_strategy: Strategy | None = None
     llm_analysis: str | None = None
     langfuse_trace_id: str | None = None
+    # Not stored: it follows the settings of today
+    langfuse_trace_url: str | None = None
     hitl_required: bool | None = None
     hitl_reason: str | None = None
     provenance: Provenance | None = None
