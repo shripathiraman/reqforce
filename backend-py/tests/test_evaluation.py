@@ -87,11 +87,11 @@ async def test_an_evaluation_is_finished_when_the_answer_comes(
     # All words of the only criterion are in the steps
     assert result["metrics"]["completeness"]["score"] == 1
     assert "100%" in result["metrics"]["completeness"]["reason"]
-    # Opens a page first, then clicks: 0.4 + 0.3 + 0.3
+    # A When and a Then, but nothing says what is given
     assert result["metrics"]["structural_quality"] == {
-        "score": 1,
+        "score": 0.7,
         "passed": True,
-        "reason": "Structural quality scored 100%. Setup detected.",
+        "reason": "Structural quality scored 70%. No Given.",
     }
     # No model was asked
     assert result["costEuro"] == 0
@@ -99,6 +99,41 @@ async def test_an_evaluation_is_finished_when_the_answer_comes(
     assert (detail["runId"], detail["passedCount"] + detail["failedCount"]) == (run["runId"], 1)
     assert detail["averageScore"] == result["overallScore"]
     assert [row["testCaseId"] for row in detail["results"]] == [case]
+
+
+@pytest.mark.parametrize(
+    ("given", "then", "score", "reason"),
+    [
+        ("A user has an account", "An email arrives", 1, "It has a Given, a When and a Then."),
+        ("A user has an account", "", 0.4, "A When or a Then is missing."),
+    ],
+)
+async def test_one_scenario_is_a_whole_test_case(
+    migrated_client: AsyncClient,
+    tester: Headers,
+    test_case: Callable[..., str],
+    execute: Execute,
+    given: str,
+    then: str,
+    score: float,
+    reason: str,
+) -> None:
+    case = test_case()
+    execute("DELETE FROM test_steps WHERE test_case_id = %s", case)
+    execute(
+        "INSERT INTO test_steps (test_case_id, step_number, action, precondition,"
+        " expected_result) VALUES (%s, 1, 'The user asks for a password reset', %s, %s)",
+        case,
+        given,
+        then,
+    )
+
+    await evaluate(migrated_client, tester, case, metricSet="full")
+
+    latest = await migrated_client.get(f"{URL}/results/{case}/latest", headers=tester)
+    structure = latest.json()["metrics"]["structural_quality"]
+    assert (structure["score"], structure["passed"]) == (score, score >= 0.5)
+    assert structure["reason"].endswith(reason)
 
 
 async def test_the_quick_set_has_two_measures(

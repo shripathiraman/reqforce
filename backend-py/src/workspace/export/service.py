@@ -30,12 +30,14 @@ BYTES_PER_TEST_CASE = {
     ExportFormat.EXCEL: 800,
     ExportFormat.PDF: 1200,
     ExportFormat.ZEPHYR: 600,
+    ExportFormat.GHERKIN: 400,
 }
 TEST_CASES_PER_SECOND = {
     ExportFormat.CSV: 200,
     ExportFormat.EXCEL: 100,
     ExportFormat.PDF: 50,
     ExportFormat.ZEPHYR: 150,
+    ExportFormat.GHERKIN: 200,
 }
 
 
@@ -90,7 +92,7 @@ async def create_export(db: AsyncSession, user_id: UUID, dto: CreateExportReques
     extension = EXTENSIONS.get(dto.format)
     if extension is None:
         raise BadRequestError(
-            f"{dto.format.value.upper()} export is not available. Choose CSV, Excel or Zephyr."
+            f"{dto.format.value.upper()} export is not available. Choose CSV, Excel, Zephyr or Gherkin."
         )
     selected = (
         [TestCase.id.in_(dto.test_case_ids)] if dto.test_case_ids else _conditions(dto.filters)

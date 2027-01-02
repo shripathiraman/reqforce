@@ -118,13 +118,21 @@ give the wording of a message, say what the message must tell the person.
 Rules:
 - The title says the outcome: 'Login fails with a clear message when the password is empty', not \
 'Test empty password'.
-- 2 to 4 steps. One action and one expected result in each, short and exact.
+- Write each test case as one Gherkin scenario about one behaviour. Each step holds its parts:
+  - precondition is the Given: the state before, such as 'a registered user is on the sign-in page'
+  - action is the When: the one thing that happens, such as 'the user submits an empty password'
+  - expectedResult is the Then: what can be seen, such as 'the message asks for a password'
+- Do not start these texts with Given, When, Then or And: ReqForce adds the keywords. Write whole \
+sentences about the user or the system, in the present tense, not commands such as 'Click Save'.
+- Put a second precondition or outcome on its own line of the same text.
+- Give one step. Add a second or third only if the behaviour needs a later action.
+- Put the values into the sentences and leave inputData empty.
 - Use realistic data, such as maria.schmidt@example.com or EUR 1,249.99. Never 'test123' or 'abc'.
 - An expected result can be checked: a message, a status or a value. Never 'works correctly'.
 - priority: high for core flows, security, money and data integrity. medium for validation and \
 errors. low for rare cases.
-- If the requirement is unclear, make the most likely assumption. Start the precondition of the \
-first step with 'Assumption:' and say what you assumed.
+- If the requirement is unclear, make the most likely assumption. Add a line to the precondition \
+that starts with 'Assumption:' and says what you assumed.
 - Write in the language of the requirement.""",
     "test_case_evaluator_system": (
         "You are a QA Evaluation Judge. Score test cases for correctness, faithfulness, "
@@ -171,6 +179,7 @@ PUBLISHED: dict[str, tuple[str, ...]] = {
         "c740214f8084e8fb0a75263966b6c58b393fae05e8cfb8f05f364422c97bc95e",
         "67a0cf30cfd748aecf63aea7ec00f2156e1b840d2e8e8306ea4a872376ba7bac",
         "0c80b7ce2baa2bad9b97d45ee2aada5f20ce057667fbf7cbfcce4df39b16ee16",
+        "eb57265a7dd01b03b95bdb6b5b44004ce329787868fbd8bb7ea1a2db801f3f03",
     ),
     "test_case_evaluator_system": (
         "57ccd4a2915435d77cfd24ff30fe26ea6c68dea87ed2d2a0465c7536d5477ba4",

@@ -19,6 +19,7 @@ class ExportFormat(str, enum.Enum):
     EXCEL = "excel"
     PDF = "pdf"
     ZEPHYR = "zephyr"
+    GHERKIN = "gherkin"
 
 
 class ExportStatus(str, enum.Enum):

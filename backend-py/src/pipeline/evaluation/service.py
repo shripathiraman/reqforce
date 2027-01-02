@@ -43,6 +43,7 @@ def _item(
                     action=step.action,
                     input_data=step.input_data,
                     expected_result=step.expected_result,
+                    precondition=step.precondition,
                 )
                 for step in steps
             ],

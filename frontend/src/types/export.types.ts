@@ -2,7 +2,7 @@
  * Test case export related types
  */
 
-export type ExportFormat = 'csv' | 'excel' | 'pdf' | 'zephyr';
+export type ExportFormat = 'csv' | 'excel' | 'pdf' | 'zephyr' | 'gherkin';
 export type ExportStatus = 'queued' | 'processing' | 'completed' | 'failed';
 
 export interface ExportFilters {

@@ -2,10 +2,9 @@
  * Export Preview Component - Shows summary and preview of export
  */
 
-import { AlertCircle, CheckCircle, Clock, AlertTriangle, Loader2 } from 'lucide-react';
+import { CheckCircle, AlertTriangle, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/utils/cn';
 
 interface ExportPreviewProps {
   format: string;
@@ -32,6 +31,10 @@ const FORMAT_INFO: Record<string, { color: string; description: string }> = {
   zephyr: {
     color: 'bg-purple-100 text-purple-900 dark:bg-purple-900 dark:text-purple-100',
     description: 'Zephyr Scale / Xray compatible JSON for Jira import',
+  },
+  gherkin: {
+    color: 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-slate-100',
+    description: 'A .feature file for Cucumber and other BDD tools',
   },
 };
 

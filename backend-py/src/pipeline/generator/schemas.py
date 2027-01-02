@@ -14,10 +14,10 @@ from src.workspace.test_cases.models import TestCasePriority, TestCaseType
 
 
 class GeneratedStep(CamelModel):
-    action: str = Field(min_length=5, description="One action")
-    input_data: str = Field(default="", description="Concrete, realistic values")
-    expected_result: str = Field(min_length=5, description="What the tester can see and check")
-    precondition: str = Field(default="", description="What must be true before this step")
+    action: str = Field(min_length=5, description="The When, without the keyword")
+    input_data: str = Field(default="", description="Values that do not fit a sentence")
+    expected_result: str = Field(min_length=5, description="The Then, without the keyword")
+    precondition: str = Field(default="", description="The Given, without the keyword")
 
 
 class GeneratedTestCase(CamelModel):

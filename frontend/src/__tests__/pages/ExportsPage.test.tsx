@@ -82,6 +82,15 @@ it('sends the fields that the person chose', async () => {
   expect(screen.getAllByRole('checkbox')).toHaveLength(3);
 });
 
+it('exports a Gherkin feature file', async () => {
+  showPage();
+
+  await userEvent.click(await screen.findByRole('button', { name: /^Gherkin/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Export as GHERKIN' }));
+
+  await waitFor(() => expect(sent.format).toBe('gherkin'));
+});
+
 it('has names for all controls', async () => {
   const { container } = showPage();
 

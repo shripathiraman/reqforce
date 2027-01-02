@@ -1,5 +1,5 @@
 import { DrawerHeader } from '@/components/shared/DrawerHeader';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Sheet,
   SheetContent,
@@ -7,8 +7,6 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Skeleton } from '@/components/ui/skeleton';
-import { TypeBadge } from '@/components/shared/TypeBadge';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { useTestCase } from '@/hooks/useTestCases';
 import {
@@ -20,6 +18,9 @@ import {
 import { useAuth } from '@/providers/AuthProvider';
 import { useFeatureFlag } from '@/hooks/useFeatureFlags';
 import { EvalScoreCard } from './EvalScoreCard';
+import { GherkinText } from '@/components/shared/AcceptanceCriteria';
+import { Textarea } from '@/components/ui/textarea';
+import { writeScenario } from '@/utils/scenario';
 import { toast } from 'sonner';
 import { getErrorMessage } from '@/utils/http';
 import {
@@ -65,13 +66,21 @@ function MetaItem({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
+const FIELDS = [
+  { field: 'precondition', label: 'Given', hint: 'The state before' },
+  { field: 'action', label: 'When', hint: 'What happens' },
+  { field: 'inputData', label: 'Input data', hint: 'Optional' },
+  { field: 'expectedResult', label: 'Then', hint: 'What can be seen' },
+] as const;
+
 interface StepsEditorProps {
+  title: string;
   steps: TestStep[];
   editing: boolean;
   onChange: (steps: TestStep[]) => void;
 }
 
-function StepsEditor({ steps, editing, onChange }: StepsEditorProps) {
+function StepsEditor({ title, steps, editing, onChange }: StepsEditorProps) {
   const handleAdd = () => {
     const next: TestStep = {
       stepNumber: steps.length > 0 ? Math.max(...steps.map((s) => s.stepNumber)) + 1 : 1,
@@ -93,28 +102,7 @@ function StepsEditor({ steps, editing, onChange }: StepsEditorProps) {
     if (steps.length === 0) {
       return <p className="text-sm text-muted-foreground">No steps defined.</p>;
     }
-    return (
-      <div className="rounded-md border overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b bg-muted/50">
-              <th className="px-3 py-2 text-left font-medium w-8">#</th>
-              <th className="px-3 py-2 text-left font-medium">Action</th>
-              <th className="px-3 py-2 text-left font-medium">Expected Result</th>
-            </tr>
-          </thead>
-          <tbody>
-            {steps.map((step) => (
-              <tr key={step.stepNumber} className="border-b last:border-0">
-                <td className="px-3 py-2 text-muted-foreground">{step.stepNumber}</td>
-                <td className="px-3 py-2">{step.action}</td>
-                <td className="px-3 py-2">{step.expectedResult}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
+    return <GherkinText text={writeScenario(title, steps)} />;
   }
 
   return (
@@ -131,38 +119,30 @@ function StepsEditor({ steps, editing, onChange }: StepsEditorProps) {
               <button
                 type="button"
                 onClick={() => handleDelete(step.stepNumber)}
+                aria-label={`Delete step ${step.stepNumber}`}
                 className="h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">Action</label>
-              <Input
-                value={step.action}
-                onChange={(e) => handleChange(step.stepNumber, 'action', e.target.value)}
-                placeholder="What the user does"
-                className="mt-1 h-8 text-sm"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">Expected Result</label>
-              <Input
-                value={step.expectedResult}
-                onChange={(e) => handleChange(step.stepNumber, 'expectedResult', e.target.value)}
-                placeholder="What should happen"
-                className="mt-1 h-8 text-sm"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground">Input Data</label>
-              <Input
-                value={step.inputData || ''}
-                onChange={(e) => handleChange(step.stepNumber, 'inputData', e.target.value)}
-                placeholder="Parameters / input (optional)"
-                className="mt-1 h-8 text-sm"
-              />
-            </div>
+            {FIELDS.map(({ field, label, hint }) => (
+              <div key={field}>
+                <label
+                  htmlFor={`${field}-${step.stepNumber}`}
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  {label}
+                </label>
+                <Textarea
+                  id={`${field}-${step.stepNumber}`}
+                  rows={2}
+                  value={step[field] ?? ''}
+                  onChange={(e) => handleChange(step.stepNumber, field, e.target.value)}
+                  placeholder={hint}
+                  className="mt-1"
+                />
+              </div>
+            ))}
           </div>
         ))
       )}
@@ -181,15 +161,18 @@ interface RejectPanelProps {
 
 function RejectPanel({ onConfirm, onCancel, isLoading }: RejectPanelProps) {
   const [reason, setReason] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
   return (
     <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 space-y-2">
       <p className="text-sm font-medium text-destructive">Enter rejection reason:</p>
       <Input
+        ref={field}
+        aria-label="Rejection reason"
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         placeholder="Why is this test case being rejected?"
         className="h-8 text-sm"
-        autoFocus
       />
       <div className="flex gap-2">
         <Button
@@ -244,7 +227,10 @@ export function TestCaseDrawer({
     (user?.role === 'admin' || user?.role === 'qa_lead' || user?.role === 'qa_tester');
   const canApproveReject = user?.role === 'admin' || user?.role === 'qa_lead';
 
-  useEffect(() => {
+  // The form follows the test case that was loaded last, without an extra render
+  const [loaded, setLoaded] = useState(testCase);
+  if (testCase !== loaded) {
+    setLoaded(testCase);
     if (testCase) {
       setEditTitle(testCase.title);
       setEditModule(testCase.module || '');
@@ -252,15 +238,17 @@ export function TestCaseDrawer({
       setEditTags((testCase.tags ?? []).join(', '));
       setEditSteps(testCase.steps ?? []);
     }
-  }, [testCase]);
+  }
 
-  useEffect(() => {
+  const [openId, setOpenId] = useState(testCaseId);
+  if (testCaseId !== openId) {
+    setOpenId(testCaseId);
     if (!testCaseId) {
       setIsEditing(false);
       setShowRejectPanel(false);
       setActiveTab('overview');
     }
-  }, [testCaseId]);
+  }
 
   const handleClose = () => {
     setIsEditing(false);
@@ -419,7 +407,7 @@ export function TestCaseDrawer({
                     value="steps"
                     className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none px-4 py-2.5 text-sm"
                   >
-                    Steps ({(testCase.steps ?? []).length})
+                    Scenario
                   </TabsTrigger>
                 </TabsList>
 
@@ -434,10 +422,11 @@ export function TestCaseDrawer({
                     {isEditing ? (
                       <>
                         <div>
-                          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          <label htmlFor="tc-module" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                             Module
                           </label>
                           <Input
+                            id="tc-module"
                             value={editModule}
                             onChange={(e) => setEditModule(e.target.value)}
                             placeholder="Module name"
@@ -445,11 +434,11 @@ export function TestCaseDrawer({
                           />
                         </div>
                         <div>
-                          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          <label htmlFor="tc-priority" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                             Priority
                           </label>
                           <Select value={editPriority} onValueChange={(v) => setEditPriority(v as TestCasePriority)}>
-                            <SelectTrigger className="mt-1 h-8 text-sm">
+                            <SelectTrigger id="tc-priority" className="mt-1 h-8 text-sm">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -460,10 +449,11 @@ export function TestCaseDrawer({
                           </Select>
                         </div>
                         <div className="col-span-2">
-                          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          <label htmlFor="tc-tags" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                             Tags (comma-separated)
                           </label>
                           <Input
+                            id="tc-tags"
                             value={editTags}
                             onChange={(e) => setEditTags(e.target.value)}
                             placeholder="smoke, regression, ui"
@@ -538,6 +528,7 @@ export function TestCaseDrawer({
 
                 <TabsContent value="steps" className="flex-1 min-h-0 overflow-y-auto px-6 py-5 mt-0">
                   <StepsEditor
+                    title={isEditing ? editTitle : testCase.title}
                     steps={isEditing ? editSteps : (testCase.steps ?? [])}
                     editing={isEditing}
                     onChange={setEditSteps}
