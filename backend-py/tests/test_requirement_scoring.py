@@ -782,3 +782,63 @@ async def test_a_score_from_before_the_history_is_not_called_out_of_date(
     response = await migrated_client.get(f"{URL}/{ticket}", headers=lead)
 
     assert response.json()["outdatedBecause"] == []
+
+
+@pytest.mark.parametrize(
+    ("tests", "join", "needs"),
+    [
+        ([("acceptanceCriteria", "contains", "audit")], None, '"audit" in the acceptance criteria'),
+        (
+            [("title", "contains", "As a"), ("description", "contains", "As a")],
+            "OR",
+            '"As a" in the title or the description',
+        ),
+        (
+            [("constraints", "contains", "fps"), ("constraints", "contains", "latency")],
+            "OR",
+            'one of "fps", "latency" in the constraints',
+        ),
+        (
+            [("constraints", "contains", "fps"), ("constraints", "contains", "latency")],
+            "AND",
+            '"fps" and "latency" in the constraints',
+        ),
+        ([("acceptanceCriteria", "greaterThan", "2")], None, "at least 3 acceptance criteria"),
+        ([("acceptanceCriteria", "greaterThan", "0")], None, "at least 1 acceptance criterion"),
+        ([("constraints", "isNotEmpty", "")], None, "constraints filled in"),
+        ([("title", "startsWith", "Log")], None, 'title starts with "Log"'),
+    ],
+)
+def test_a_missed_check_says_what_it_needs(
+    tests: list[tuple[str, str, str]], join: str | None, needs: str
+) -> None:
+    conditions = [{"field": f, "operator": o, "value": v} for f, o, v in tests]
+    rules = RULES.validate_python(
+        [{"id": "r", "name": "R", "conditions": conditions, "logicJoin": join}]
+    )
+
+    result = evaluate_rules(rules, "Title", "", [], [])
+
+    assert result.checks
+    assert result.checks[0].needs == needs
+
+
+async def test_a_score_names_the_rule_set_that_was_used(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    ai: Provider,
+    follow: Any,
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    ai.answers[GROQ] = [review(adjustment=0), review(adjustment=0)]
+
+    first = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
+    await follow("Gaming")
+    second = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
+
+    assert first["requirementEvaluation"]["ruleSet"] == "Company standard"
+    assert second["requirementEvaluation"]["ruleSet"] == "Gaming"
+    met = [check for check in second["requirementEvaluation"]["checks"] if check["met"]]
+    assert met
+    assert all("needs" not in check for check in met)

@@ -38,6 +38,8 @@ class ScoringConfig:
     rules: list[ScoringRule]
     # The checks and their version, for the record of each result
     version: str
+    # The name of the rule set, or of the company standard
+    rule_set: str
     # What the rule set says about its projects, or "" for the company standard alone
     about: str
     prompt: Prompt
@@ -123,6 +125,7 @@ async def load_scoring_config(db: AsyncSession, project_id: UUID) -> ScoringConf
     return ScoringConfig(
         rules=project.rules,
         version=", ".join(f"{template.name} {template.version}" for template in project.chain),
+        rule_set=project.chain[-1].name,
         about=about_projects(project.chain),
         prompt=await _prompt(project.chain),
         limits=await load_limits(db),

@@ -90,6 +90,32 @@ def describe(rule: ScoringRule) -> str:
     )
 
 
+def what_meets(rule: ScoringRule) -> str:
+    """What would meet the rule, for the person who has to change the ticket."""
+    tests = rule.tests
+    fields = list(dict.fromkeys(FIELDS.get(test.field, test.field) for test in tests))
+    words = list(dict.fromkeys(test.value for test in tests))
+    either = rule.logic_join == "OR"
+    # One word list in one place, or the same words in any of several places
+    if all(test.operator == "contains" for test in tests) and (
+        len(fields) == 1 or (either and len(tests) == len(fields) * len(words))
+    ):
+        quoted = [f'"{word}"' for word in words]
+        found = " and ".join(quoted)
+        if either and len(quoted) > 1:
+            found = f"one of {', '.join(quoted)}"
+        return f"{found} in {' or '.join(f'the {field}' for field in fields)}"
+    if len(tests) == 1:
+        test, limit = tests[0], _number(tests[0].value)
+        if test.field in LISTS and test.operator == "greaterThan" and limit is not None:
+            count = math.floor(limit) + 1
+            one = {"constraints": "constraint", "acceptanceCriteria": "acceptance criterion"}
+            return f"at least {count} {one[test.field] if count == 1 else fields[0]}"
+        if test.operator == "isNotEmpty":
+            return f"{fields[0]} filled in"
+    return describe(rule)
+
+
 def _number(text: str) -> float | None:
     try:
         return float(text)
@@ -211,7 +237,12 @@ def evaluate_rules(
         [f"Not met: {rule.name}" for rule in active if rule.id not in met],
     )
     evaluation.checks = [
-        CheckResult(name=rule.name, met=rule.id in met, must_have=rule.must_have)
+        CheckResult(
+            name=rule.name,
+            met=rule.id in met,
+            must_have=rule.must_have,
+            needs=None if rule.id in met else what_meets(rule),
+        )
         for rule in active
     ]
     if needed:

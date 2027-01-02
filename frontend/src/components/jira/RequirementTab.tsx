@@ -459,11 +459,17 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
 
       {/* ── Section 2b: Hybrid Scoring Detail ── */}
       {evaluation && evaluation.rulesScore !== undefined && (
-        <div className="rounded-lg border overflow-hidden">
+        <section aria-labelledby="score-made" className="rounded-lg border overflow-hidden">
           <div className="px-3 py-2 bg-muted/30 border-b">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground/70">How the score was made</p>
+            <h3 id="score-made" className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">How the score was made</h3>
           </div>
           <div className="divide-y">
+            {evaluation.ruleSet && (
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-xs text-muted-foreground">Rules used</span>
+                <span className="text-xs font-semibold text-right">{evaluation.ruleSet}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between px-3 py-2">
               <span className="text-xs text-muted-foreground">Score from the checks</span>
               <span className="text-xs font-semibold tabular-nums">{evaluation.rulesScore}/9</span>
@@ -480,6 +486,12 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
                   {evaluation.llmAdjustment > 0 ? '+' : ''}{evaluation.llmAdjustment}
                 </span>
               </div>
+            )}
+            {evaluation.llmAnalysis && (
+              <p className="px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                <span className="font-semibold">Why the AI says so: </span>
+                <span>{evaluation.llmAnalysis}</span>
+              </p>
             )}
             {evaluation.confidence !== undefined && (
               <div className="flex items-center justify-between px-3 py-2">
@@ -503,8 +515,16 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
                 <p className="text-[11px] leading-relaxed text-amber-700 dark:text-amber-400">{evaluation.hitlReason}</p>
               </div>
             )}
+            {limits && (
+              <div className="flex items-center justify-between gap-3 px-3 py-2">
+                <span className="text-xs text-muted-foreground">Limits today</span>
+                <span className="text-xs font-semibold text-right">
+                  Rejected up to {limits.rejectedUpTo}, test cases from {limits.readyFrom}
+                </span>
+              </div>
+            )}
           </div>
-        </div>
+        </section>
       )}
 
       {/* ── Section 3: Improvement Suggestions ── */}

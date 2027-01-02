@@ -47,6 +47,8 @@ export interface CheckResult {
   name: string;
   met: boolean;
   mustHave: boolean;
+  /** What a missed check looks for */
+  needs?: string;
 }
 
 export interface RequirementEvaluation {
@@ -60,6 +62,7 @@ export interface RequirementEvaluation {
   };
   /** Missing on scores from before the quality rules */
   checks?: CheckResult[];
+  ruleSet?: string;
   improvements: string[];
   revisedStoryProposal: string;
   autoGenerateTriggered: boolean;

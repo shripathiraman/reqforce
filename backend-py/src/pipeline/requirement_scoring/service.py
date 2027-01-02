@@ -131,13 +131,15 @@ def _scored_with(
 def _apply_rules(
     ticket: JiraTicket, requirement: Requirement, config: ScoringConfig
 ) -> RequirementEvaluation:
-    return evaluate_rules(
+    evaluation = evaluate_rules(
         config.rules,
         ticket.summary,
         requirement.description,
         requirement.criteria,
         requirement.constraints,
     )
+    evaluation.rule_set = config.rule_set
+    return evaluation
 
 
 def _check_lines(checks: list[ScoringRule], rules: RequirementEvaluation) -> list[str]:
