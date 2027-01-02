@@ -83,6 +83,8 @@ class ScoreResponse(CamelModel):
     requirement_score_label: str
     requirement_scored_at: UtcDatetime | None
     requirement_evaluation: RequirementEvaluation
+    # What changed since the ticket was scored. Filled in when a saved score is read.
+    outdated_because: list[Literal["rules", "ticket"]] = []
 
 
 class ScoreRecord(CamelModel):

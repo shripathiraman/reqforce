@@ -9,6 +9,8 @@ export interface ScoreTicketResponse {
   requirementScoreLabel: RequirementScoreLabel;
   requirementScoredAt: string;
   requirementEvaluation: RequirementEvaluation;
+  /** What changed since the ticket was scored */
+  outdatedBecause?: ('rules' | 'ticket')[];
 }
 
 /** The API tries a slow or failing AI provider again, and then the other one. */

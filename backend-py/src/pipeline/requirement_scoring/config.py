@@ -96,6 +96,11 @@ async def load_project_rules(db: AsyncSession, project_id: UUID) -> ProjectRules
     return ProjectRules(chain, read_rules(merged_rules(chain), "this project"))
 
 
+def about_projects(chain: list[ScoringTemplate]) -> str:
+    """What the rule set says about its projects. The company standard alone says nothing."""
+    return chain[-1].llm_prompt_base if len(chain) > 1 else ""
+
+
 async def _prompt(chain: list[ScoringTemplate]) -> Prompt:
     """The common one, with what the rule set adds to it."""
     common = await load_prompt(SCORING_PROMPT)
@@ -118,7 +123,7 @@ async def load_scoring_config(db: AsyncSession, project_id: UUID) -> ScoringConf
     return ScoringConfig(
         rules=project.rules,
         version=", ".join(f"{template.name} {template.version}" for template in project.chain),
-        about=project.chain[-1].llm_prompt_base if len(project.chain) > 1 else "",
+        about=about_projects(project.chain),
         prompt=await _prompt(project.chain),
         limits=await load_limits(db),
         confidence_limit=ai.confidence_limit,
