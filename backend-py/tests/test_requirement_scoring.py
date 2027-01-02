@@ -72,7 +72,7 @@ async def test_scoring_rates_each_part_of_the_requirement(
     assert response.status_code == 200, response.text
     body = response.json()
     assert (body["requirementScore"], body["requirementScorePct"]) == (6, 67)
-    assert body["requirementScoreLabel"] == "Needs Improvement"
+    assert body["requirementScoreLabel"] == "Needs a person"
     assert body["requirementEvaluation"]["breakdown"] == {
         "title": {"score": 2, "max": 2, "notes": "All checks are met"},
         "businessValue": {"score": 1, "max": 1, "notes": "All checks are met"},
@@ -122,7 +122,7 @@ async def test_a_trivial_ticket_scores_low(
 
     body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
 
-    assert (body["requirementScore"], body["requirementScoreLabel"]) == (1, "Poor")
+    assert (body["requirementScore"], body["requirementScoreLabel"]) == (1, "Too low")
     assert len(body["requirementEvaluation"]["improvements"]) == 6
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import ColumnElement, and_, distinct, func, select
+from sqlalchemy import ColumnElement, and_, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.pipeline.generator.models import GenerationJob, GenerationJobStatus
@@ -17,23 +17,29 @@ from src.pipeline.jira.schemas import (
     TicketResponse,
     TicketStatsResponse,
 )
+from src.pipeline.requirement_scoring.limits import ScoreLimits, load_limits
 from src.platform.settings.service import get_jira_workspace_config
 from src.schemas import paginate
 
-SCORED = JiraTicket.requirement_score.is_not(None)
-PCT = func.coalesce(JiraTicket.requirement_score_pct, 0)
-SCORE_LABELS: dict[ScoreLabel, ColumnElement[bool]] = {
-    "Good": and_(SCORED, PCT >= 80),
-    "Needs Improvement": and_(SCORED, PCT >= 60, PCT < 80),
-    "Poor": and_(SCORED, PCT < 60),
-    "Unscored": JiraTicket.requirement_score.is_(None),
-}
+
+def _with_label(label: ScoreLabel, limits: ScoreLimits) -> ColumnElement[bool]:
+    """The tickets for which `ScoreLimits.label` gives this label."""
+    score = JiraTicket.requirement_score
+    if label == "Unscored":
+        return score.is_(None)
+    needs_person = func.coalesce(JiraTicket.hitl_required, False)
+    between = and_(score > limits.rejected_up_to, score < limits.ready_from)
+    if label == "Needs a person":
+        return and_(score.is_not(None), or_(needs_person, between))
+    ready = score >= limits.ready_from
+    return and_(ready if label == "Ready" else score <= limits.rejected_up_to, ~needs_person)
 
 
 async def list_tickets(
     db: AsyncSession, visible: ColumnElement[bool], filters: TicketFilters
 ) -> TicketListResponse:
-    conditions = [visible, *_conditions(filters)]
+    limits = await load_limits(db)
+    conditions = [visible, *_conditions(filters, limits)]
     total = await db.scalar(select(func.count(JiraTicket.id)).where(*conditions)) or 0
     rows = await db.execute(
         select(JiraTicket, JiraProject.project_key)
@@ -46,14 +52,14 @@ async def list_tickets(
     base_url = await _jira_url(db)
     return TicketListResponse(
         data=[
-            TicketResponse.model_validate(_fields(ticket, key, base_url, TicketResponse))
+            TicketResponse.model_validate(_fields(ticket, key, base_url, limits, TicketResponse))
             for ticket, key in rows
         ],
         pagination=paginate(filters.page, filters.page_size, total),
     )
 
 
-def _conditions(filters: TicketFilters) -> list[ColumnElement[bool]]:
+def _conditions(filters: TicketFilters, limits: ScoreLimits) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = []
     if filters.status:
         conditions.append(JiraTicket.status == filters.status)
@@ -72,7 +78,7 @@ def _conditions(filters: TicketFilters) -> list[ColumnElement[bool]]:
     if filters.module:
         conditions.append(JiraTicket.module == filters.module)
     if filters.req_score_label:
-        conditions.append(SCORE_LABELS[filters.req_score_label])
+        conditions.append(_with_label(filters.req_score_label, limits))
     if filters.search:
         conditions.append(
             JiraTicket.summary.icontains(filters.search, autoescape=True)
@@ -86,7 +92,7 @@ async def ticket_detail(db: AsyncSession, ticket: JiraTicket) -> TicketDetailRes
     project = await db.get(JiraProject, ticket.project_id)
     key = project.project_key if project else None
     return TicketDetailResponse.model_validate(
-        _fields(ticket, key, await _jira_url(db), TicketDetailResponse)
+        _fields(ticket, key, await _jira_url(db), await load_limits(db), TicketDetailResponse)
     )
 
 
@@ -95,12 +101,19 @@ async def _jira_url(db: AsyncSession) -> str:
 
 
 def _fields(
-    ticket: JiraTicket, project_key: str | None, base_url: str, schema: type[TicketResponse]
+    ticket: JiraTicket,
+    project_key: str | None,
+    base_url: str,
+    limits: ScoreLimits,
+    schema: type[TicketResponse]
 ) -> dict[str, Any]:
     computed = {
         "project_key": project_key,
         "external_url": f"{base_url}/browse/{ticket.jira_key}" if base_url else None,
         "requirement_evaluation": ticket.readable_evaluation,
+        "requirement_score_label": limits.label(
+            ticket.requirement_score, bool(ticket.hitl_required)
+        ),
     }
     stored = {name: getattr(ticket, name) for name in schema.model_fields if name not in computed}
     return {**stored, **computed}

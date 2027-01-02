@@ -53,9 +53,9 @@ function ScoreRing({ pct, label }: { pct: number; label: RequirementScoreLabel }
   const circ = 2 * Math.PI * r;
   const offset = circ - (Math.min(pct, 100) / 100) * circ;
   const strokeColor =
-    label === 'Good' ? '#10b981'
-    : label === 'Needs Improvement' ? '#f59e0b'
-    : label === 'Poor' ? '#ef4444'
+    label === 'Ready' ? '#10b981'
+    : label === 'Needs a person' ? '#f59e0b'
+    : label === 'Too low' ? '#ef4444'
     : '#94a3b8';
 
   return (
@@ -263,11 +263,11 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
   const isAutoReady = !!limits && (score ?? 0) >= limits.readyFrom && !needsPerson;
 
   const labelColorClass =
-    scoreLabel === 'Good'
+    scoreLabel === 'Ready'
       ? 'text-emerald-600 dark:text-emerald-400'
-      : scoreLabel === 'Needs Improvement'
+      : scoreLabel === 'Needs a person'
         ? 'text-amber-600 dark:text-amber-400'
-        : scoreLabel === 'Poor'
+        : scoreLabel === 'Too low'
           ? 'text-red-600 dark:text-red-400'
           : 'text-muted-foreground';
 

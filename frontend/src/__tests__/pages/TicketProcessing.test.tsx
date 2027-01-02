@@ -190,7 +190,7 @@ describe('the checks of a scored ticket', () => {
       lastError: null,
       requirementScore: 8,
       requirementScorePct: 89,
-      requirementScoreLabel: 'Good',
+      requirementScoreLabel: 'Ready',
       requirementEvaluation: { ...evaluation, ...changes },
     });
     await userEvent.click(await screen.findByRole('tab', { name: /Requirement/ }));

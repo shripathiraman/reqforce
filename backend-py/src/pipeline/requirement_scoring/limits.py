@@ -8,11 +8,17 @@ from pydantic import Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.pipeline.jira.models import JiraTicketStatus
+from src.pipeline.jira.schemas import ScoreLabel
 from src.pipeline.requirement_scoring.schemas import MAX_SCORE
 from src.platform.settings.store import load_value, save_value
 from src.schemas import CamelModel
 
 KEY = "score_limits"
+LABELS: dict[JiraTicketStatus, ScoreLabel] = {
+    JiraTicketStatus.GENERATION_QUEUED: "Ready",
+    JiraTicketStatus.REVIEW_REQUIRED: "Needs a person",
+    JiraTicketStatus.REJECTED: "Too low",
+}
 
 
 class ScoreLimits(CamelModel):
@@ -20,6 +26,12 @@ class ScoreLimits(CamelModel):
 
     rejected_up_to: int = Field(default=3, ge=0, lt=MAX_SCORE)
     ready_from: int = Field(default=8, ge=1, le=MAX_SCORE)
+
+    def label(self, score: int | None, needs_person: bool) -> ScoreLabel:
+        """What a score leads to, in the words of the list and the drawer."""
+        if score is None:
+            return "Unscored"
+        return LABELS[self.next_status(score, needs_person)]
 
     @model_validator(mode="after")
     def _in_order(self) -> Self:

@@ -42,7 +42,7 @@ The checks give `round(9 × checks met / checks)`, which the AI may then correct
 | Between the two | 4 to 7 | A person reviews the ticket |
 | At or above `readyFrom` | 8 to 9 | Test cases are written |
 
-A ticket that misses a must-have goes to a person, whatever its score. `readyFrom` must be higher than `rejectedUpTo`. New limits count from the next time a ticket is scored. The labels Good (80% or more), Needs Improvement (60%) and Poor only describe the score. The limits do not change them.
+A ticket that misses a must-have goes to a person, whatever its score. `readyFrom` must be higher than `rejectedUpTo`. New limits decide where a ticket goes from the next time it is scored. The label of a score in the list, the filter and the drawer says the next step by today's limits: Ready, Needs a person or Too low. A person's later decision on the ticket shows in its status, not in this label.
 
 A check looks at the title, the description, the acceptance criteria or the constraints. It asks whether they are filled in, mention any or all of some words, or have a minimum number of entries. The two checks of the user story ("As a", "so that") accept it in the title or the description. Checks with such another condition, and older ones, keep working, and the page shows them in words.
 

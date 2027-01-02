@@ -16,6 +16,7 @@ from src.pipeline.jira.client import description_text
 from src.pipeline.jira.models import JiraTicket
 from src.pipeline.jira.schemas import TicketFilters
 from src.pipeline.jira.tickets import list_tickets
+from src.pipeline.requirement_scoring.limits import ScoreLimits, load_limits
 from src.platform.llm.budget import spent_today
 from src.workspace.hitl.models import HitlReview, HitlReviewStatus
 from src.workspace.test_cases.models import TestCase
@@ -42,13 +43,13 @@ class Lookup:
     result: dict[str, Any]
 
 
-def _evaluation(ticket: JiraTicket) -> dict[str, Any]:
+def _evaluation(ticket: JiraTicket, limits: ScoreLimits) -> dict[str, Any]:
     if ticket.requirement_score is None:
         return {"score": "Not scored yet"}
     stored = ticket.readable_evaluation or {}
     score = f"{ticket.requirement_score} of 9"
     if ticket.requirement_score_pct is not None:
-        score += f" ({ticket.requirement_score_pct}%), {ticket.requirement_score_label}"
+        score += f" ({ticket.requirement_score_pct}%), {limits.label(ticket.requirement_score, bool(ticket.hitl_required))}"
     return {
         "score": score,
         "suggestedImprovements": stored.get("improvements"),
@@ -81,7 +82,7 @@ async def _ticket(db: AsyncSession, reader: Reader, key: str) -> Lookup:
         "storyPoints": ticket.story_points,
         "description": description_text(ticket.description)[:TEXT_LENGTH],
         "acceptanceCriteria": ticket.acceptance_criteria,
-        **_evaluation(ticket),
+        **_evaluation(ticket, await load_limits(db)),
         "testCaseCount": total,
         "testCases": [
             {

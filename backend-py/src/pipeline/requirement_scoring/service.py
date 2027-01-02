@@ -20,7 +20,7 @@ from src.identity.security import CurrentUser
 from src.langfuse_client import record_trace_score, trace_url
 from src.pipeline.generator.jobs import ensure_job, send_generation
 from src.pipeline.jira.client import description_text, field_text
-from src.pipeline.jira.models import JiraTicket, JiraTicketStatus, requirement_score_label
+from src.pipeline.jira.models import JiraTicket, JiraTicketStatus
 from src.pipeline.jira.prompt import element
 from src.pipeline.lifecycle import ROUTABLE
 from src.pipeline.requirement import requirement_lists
@@ -42,6 +42,7 @@ from src.pipeline.requirement_scoring.configurable import (
     strategy,
 )
 from src.pipeline.requirement_scoring.draft import Requirement, proposal_text, read_draft
+from src.pipeline.requirement_scoring.limits import ScoreLimits, load_limits
 from src.pipeline.requirement_scoring.models import RequirementScore
 from src.pipeline.requirement_scoring.schemas import (
     MAX_SCORE,
@@ -358,7 +359,7 @@ async def score_ticket(
     if queued:
         await send_generation([ticket.id], user.user_id)
     await db.refresh(ticket)
-    return stored_score(ticket)
+    return stored_score(ticket, await load_limits(db))
 
 
 async def score_history(db: AsyncSession, ticket_id: UUID) -> list[ScoreRecord]:
@@ -434,21 +435,23 @@ async def simulate_score(
         ticket_id=ticket.id,
         requirement_score=evaluation.total_score,
         requirement_score_pct=evaluation.total_pct,
-        requirement_score_label=requirement_score_label(
-            evaluation.total_score, evaluation.total_pct
+        requirement_score_label=(await load_limits(db)).label(
+            evaluation.total_score, bool(evaluation.hitl_required)
         ),
         requirement_scored_at=datetime.now(UTC),
         requirement_evaluation=evaluation,
     )
 
 
-def stored_score(ticket: JiraTicket) -> ScoreResponse:
+def stored_score(ticket: JiraTicket, limits: ScoreLimits) -> ScoreResponse:
     evaluation = ticket.readable_evaluation
     return ScoreResponse(
         ticket_id=ticket.id,
         requirement_score=ticket.requirement_score or 0,
         requirement_score_pct=ticket.requirement_score_pct or 0,
-        requirement_score_label=ticket.requirement_score_label,
+        requirement_score_label=limits.label(
+            ticket.requirement_score, bool(ticket.hitl_required)
+        ),
         requirement_scored_at=ticket.requirement_scored_at,
         requirement_evaluation=(
             RequirementEvaluation.model_validate(evaluation) if evaluation else not_evaluated()

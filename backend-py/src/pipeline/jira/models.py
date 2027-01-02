@@ -34,14 +34,6 @@ class JiraTicketStatus(enum.StrEnum):
     SKIPPED = "skipped"
 
 
-def requirement_score_label(score: int | None, pct: int | None) -> str:
-    if score is None:
-        return "Unscored"
-    if (pct or 0) >= 80:
-        return "Good"
-    return "Needs Improvement" if (pct or 0) >= 60 else "Poor"
-
-
 class JiraProject(Base):
     __tablename__ = "jira_projects"
 
@@ -141,10 +133,6 @@ class JiraTicket(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False), nullable=False, server_default=func.now(), onupdate=func.now()
     )
-
-    @property
-    def requirement_score_label(self) -> str:
-        return requirement_score_label(self.requirement_score, self.requirement_score_pct)
 
     @property
     def jira_updated_at(self) -> str | None:
