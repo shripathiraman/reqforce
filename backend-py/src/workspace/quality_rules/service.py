@@ -128,6 +128,42 @@ async def read_all(db: AsyncSession, visible: ColumnElement[bool]) -> QualityRul
     )
 
 
+def _ids(template: ScoringTemplate) -> set[str]:
+    return {rule["id"] for rule in merged_rules([template])}
+
+
+async def _require_own_ids(db: AsyncSession, checks: Iterable[Check]) -> None:
+    """A check with the ID of a standard one would replace it."""
+    taken = _ids(await company_standard(db))
+    for check in checks:
+        if check.id in taken:
+            raise ConflictError(
+                f'"{check.name}" has the ID of a check in the company standard. '
+                "A rule set can only add checks."
+            )
+
+
+async def _require_unused_ids(
+    db: AsyncSession, standard: ScoringTemplate, checks: Iterable[Check]
+) -> None:
+    """The same from the other side: a rule set would replace a new standard check."""
+    # An ID that the standard already has is let through, so that it can still be saved
+    new = {check.id: check for check in checks if check.id not in _ids(standard)}
+    if not new:
+        return
+    rule_sets = await db.scalars(
+        select(ScoringTemplate)
+        .where(~ScoringTemplate.is_standard)
+        .order_by(func.lower(ScoringTemplate.name))
+    )
+    for rule_set in rule_sets.all():
+        for check_id in new.keys() & _ids(rule_set):
+            raise ConflictError(
+                f'"{new[check_id].name}" has the ID of a check in the rule set '
+                f'"{rule_set.name}". Give the new check its own ID.'
+            )
+
+
 def _lock_version(template: ScoringTemplate, version: int) -> None:
     if template.version != version:
         raise ConflictError(
@@ -217,6 +253,7 @@ async def save_standard(db: AsyncSession, dto: SaveStandard) -> RuleSet:
     standard = await company_standard(db)
     await db.refresh(standard, with_for_update=True)
     _lock_version(standard, dto.version)
+    await _require_unused_ids(db, standard, dto.checks)
     standard.rules = _stored(dto.checks)
     await db.commit()
     return await _read_one(db, standard)
@@ -224,6 +261,7 @@ async def save_standard(db: AsyncSession, dto: SaveStandard) -> RuleSet:
 
 async def create_rule_set(db: AsyncSession, dto: CreateRuleSet, user: CurrentUser) -> RuleSet:
     await _require_free_name(db, dto.name)
+    await _require_own_ids(db, dto.checks)
     source = await db.get(ScoringTemplate, dto.copy_of) if dto.copy_of else None
     copied = source.llm_prompt_base if source else ""
     template = ScoringTemplate(
@@ -248,6 +286,7 @@ async def save_rule_set(
     template = await _find_rule_set(db, rule_set_id)
     _lock_version(template, dto.version)
     await _require_free_name(db, dto.name, template.id)
+    await _require_own_ids(db, dto.checks)
     template.name = dto.name
     # The page showed the checks of older parents too, so they are all in `checks`
     template.rules = _stored(dto.checks)

@@ -10,8 +10,11 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient, MockTransport, Response
+from src import langfuse_client
+from src.config import settings
 from src.main import app
 from src.pipeline.requirement_scoring.configurable import RULES, evaluate_rules
+from src.platform.llm import tracing
 from src.platform.settings.llm import get_llm_http_client
 from tests.conftest import SignIn, connect
 from tests.fake_llm import GROQ, OPENAI, Execute, Provider, answer, configure, refusal
@@ -596,3 +599,89 @@ def test_a_check_finds_words_and_not_parts_of_words(text: str, words: str, found
     result = evaluate_rules(rules, "Title", text, [], [])
 
     assert result.total_score == (9 if found else 0)
+
+
+class TracedLangfuse:
+    def __init__(self) -> None:
+        self.traces: list[str] = []
+        self.scores: list[tuple[str, str, float]] = []
+
+    def trace(self, **fields: Any) -> None:
+        self.traces.append(fields["id"])
+
+    def generation(self, **_fields: Any) -> None:
+        pass
+
+    def score(self, *, trace_id: str, name: str, value: float, **_fields: Any) -> None:
+        self.scores.append((trace_id, name, value))
+
+
+@pytest.fixture
+def langfuse(monkeypatch: pytest.MonkeyPatch) -> TracedLangfuse:
+    fake = TracedLangfuse()
+    monkeypatch.setattr(tracing, "get_langfuse_client", lambda: fake)
+    monkeypatch.setattr(langfuse_client, "get_langfuse_client", lambda: fake)
+    return fake
+
+
+async def test_a_saved_score_is_sent_to_the_trace_and_a_simulated_one_is_not(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    ai: Provider,
+    langfuse: TracedLangfuse,
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    ai.answers[GROQ] = [review(), review()]
+
+    await migrated_client.post(
+        f"{URL}/{ticket}/simulate", headers=lead, json={"descriptionOverride": "New text"}
+    )
+    assert langfuse.scores == []
+    body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
+
+    assert langfuse.scores == [
+        (langfuse.traces[-1], "requirement_score_pct", body["requirementScorePct"])
+    ]
+
+
+@pytest.mark.parametrize(
+    ("address", "project", "link"),
+    [
+        (
+            "https://langfuse.example.com/",
+            "proj-1",
+            "https://langfuse.example.com/project/proj-1/traces/",
+        ),
+        ("", "proj-1", None),
+        ("https://langfuse.example.com", "", None),
+    ],
+)
+async def test_the_link_to_the_trace_comes_from_the_settings(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    ai: Provider,
+    langfuse: TracedLangfuse,
+    monkeypatch: pytest.MonkeyPatch,
+    address: str,
+    project: str,
+    link: str | None,
+) -> None:
+    monkeypatch.setattr(settings, "langfuse_public_url", address)
+    monkeypatch.setattr(settings, "langfuse_project_id", project)
+    ticket = add_ticket(empty_database, STORY)
+    ai.answers[GROQ] = [review(), review()]
+
+    simulated = await migrated_client.post(
+        f"{URL}/{ticket}/simulate", headers=lead, json={"descriptionOverride": "New text"}
+    )
+    simulated_trace = langfuse.traces[-1]
+    scored = await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
+    trace = langfuse.traces[-1]
+    stored = await migrated_client.get(f"/api/v1/jira/tickets/{ticket}", headers=lead)
+
+    for response, trace_id in ((simulated, simulated_trace), (scored, trace), (stored, trace)):
+        assert response.status_code == 200, response.text
+        evaluation = response.json()["requirementEvaluation"]
+        assert evaluation.get("langfuseTraceUrl") == (link + trace_id if link else None)

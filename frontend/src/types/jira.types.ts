@@ -70,6 +70,8 @@ export interface RequirementEvaluation {
   improvementStrategy?: 'QUICK_FIX' | 'MAJOR_REVISION' | 'READY';
   llmAnalysis?: string;
   langfuseTraceId?: string;
+  /** Missing if the server has no address for traces */
+  langfuseTraceUrl?: string;
   // HITL flag — set when LLM confidence dropped below the configured threshold
   hitlRequired?: boolean;
   hitlReason?: string;

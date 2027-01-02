@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     langfuse_host: str = "http://localhost:3001"
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
+    # For the "View Trace" link: the address that a browser can open, and the project there.
+    # Without both there is no link.
+    langfuse_public_url: str = ""
+    langfuse_project_id: str = ""
 
     # Jira
     jira_base_url: str = ""

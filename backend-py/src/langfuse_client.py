@@ -449,6 +449,15 @@ def get_system_prompt(name: str) -> dict[str, Any]:
     }
 
 
+def trace_url(trace_id: str | None) -> str | None:
+    """Where a person can open the trace, if the settings say where that is."""
+    address = settings.langfuse_public_url.rstrip("/")
+    project = settings.langfuse_project_id
+    if not (trace_id and address and project):
+        return None
+    return f"{address}/project/{project}/traces/{trace_id}"
+
+
 def record_trace_score(
     trace_id: str,
     name: str,
