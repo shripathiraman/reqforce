@@ -73,6 +73,17 @@ export interface TokenUsageData {
   inputTokens: number;
   outputTokens: number;
   costEur: number;
+  costEuro?: number;
+  cost?: number;
+  inputUncachedTokens?: number;
+  inputCachedTokens?: number;
+  cacheWriteInputTokens?: number;
+  inputAudioTokens?: number;
+  outputAudioTokens?: number;
+  totalTokens?: number;
+  calls?: number;
+  model?: string;
+  project?: string;
 }
 
 export interface QueueHealth {
