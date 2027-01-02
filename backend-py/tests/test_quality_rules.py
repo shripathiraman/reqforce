@@ -154,8 +154,8 @@ async def test_every_check_counts_the_same(
     assert body["requirementEvaluation"]["checks"] == [
         {"name": "A", "met": True, "mustHave": False},
         {"name": "B", "met": True, "mustHave": False},
-        {"name": "C", "met": False, "mustHave": False},
-        {"name": "D", "met": False, "mustHave": False},
+        {"name": "C", "met": False, "mustHave": False, "needs": '"pay" in the title'},
+        {"name": "D", "met": False, "mustHave": False, "needs": '"card" in the title'},
     ]
 
 

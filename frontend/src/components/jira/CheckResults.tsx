@@ -25,6 +25,9 @@ export function CheckResults({ checks }: { checks: CheckResult[] }) {
             <span className="flex-1">
               <span className="sr-only">{check.met ? 'Met: ' : 'Not met: '}</span>
               {check.name}
+              {check.needs && (
+                <span className="block text-xs text-muted-foreground">Needs {check.needs}</span>
+              )}
             </span>
             {check.mustHave && <Badge variant="outline">Must have</Badge>}
           </li>

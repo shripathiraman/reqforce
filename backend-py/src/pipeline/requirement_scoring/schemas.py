@@ -52,6 +52,8 @@ class CheckResult(CamelModel):
     name: str
     met: bool
     must_have: bool
+    # What a missed check looks for, such as '"audit" in the acceptance criteria'
+    needs: str | None = None
 
 
 class RequirementEvaluation(CamelModel):
@@ -64,6 +66,8 @@ class RequirementEvaluation(CamelModel):
     rules_score: int | None = None
     # None for a score from before the checks of 2026-12-31
     checks: list[CheckResult] | None = None
+    # The name of the rule set, or of the company standard
+    rule_set: str | None = None
     llm_adjustment: int | None = None
     confidence: float | None = None
     improvement_strategy: Strategy | None = None

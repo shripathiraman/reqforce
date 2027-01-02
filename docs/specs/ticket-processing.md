@@ -99,6 +99,8 @@ Every score that is saved is also kept in `requirement_scores`, with the result,
 
 A score is out of date when the checks, the text about the projects, or the ticket's title, description, criteria or constraints differ from what the last score was based on. The ticket drawer then says so and offers to score again. Nothing is scored again by itself. Scores from before the history are never marked.
 
+The drawer shows how a score was made: the rule set, the score of the checks, the adjustment of the AI and its reason, the limits of today, and what each missed check needs, such as `"audit" in the acceptance criteria`. A score from before 2027-01 has neither the rule set nor what a check needs.
+
 ## Differences from NestJS
 
 - NestJS gave each rule a number of points. Here every check counts the same.
