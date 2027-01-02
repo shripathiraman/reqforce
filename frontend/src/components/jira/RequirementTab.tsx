@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { cn } from '@/utils/cn';
 import { getErrorMessage } from '@/utils/http';
+import { useScoreOutdated } from '@/hooks/useScoreOutdated';
 import { useQualityRules } from '@/hooks/useQualityRules';
 import { useAuth } from '@/providers/AuthProvider';
 import { requirementScoringService } from '@/services/requirement-scoring.service';
@@ -39,6 +40,13 @@ const DIMENSION_META = [
   { key: 'acceptanceCriteria' as const, label: 'Acceptance Criteria', max: 3 },
   { key: 'clarityConstraints' as const, label: 'Clarity & Constraints', max: 3 },
 ];
+
+// By the reasons in the order that the API gives them
+const OUTDATED: Record<string, string> = {
+  rules: 'the quality rules have changed',
+  ticket: 'the ticket has changed',
+  'rules,ticket': 'the quality rules and the ticket have changed',
+};
 
 function ScoreRing({ pct, label }: { pct: number; label: RequirementScoreLabel }) {
   const r = 26;
@@ -142,6 +150,7 @@ function DimensionCard({
 
 export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps) {
   const { user } = useAuth();
+  const { reasons: outdated, setScored } = useScoreOutdated(ticket.id);
   const [evaluation, setEvaluation] = useState<RequirementEvaluation | null>(
     (ticket.requirementEvaluation as RequirementEvaluation) ?? null,
   );
@@ -185,6 +194,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
     setScoreDelta(null);
     try {
       const result = await requirementScoringService.scoreTicket(ticket.id);
+      setScored(result);
       setScore(result.requirementScore);
       setScorePct(result.requirementScorePct);
       setScoreLabel(result.requirementScoreLabel);
@@ -202,7 +212,7 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
     } finally {
       setIsScoring(false);
     }
-  }, [ticket.id, ticket.jiraKey, onTicketUpdated]);
+  }, [ticket.id, ticket.jiraKey, onTicketUpdated, setScored]);
 
   const handleSimulate = useCallback(async () => {
     setIsSimulating(true);
@@ -387,6 +397,22 @@ export function RequirementTab({ ticket, onTicketUpdated }: RequirementTabProps)
             )}
           </div>
         </div>
+
+        {outdated.length > 0 && score !== null && !isSimulated && (
+          <div
+            role="status"
+            aria-label="Score out of date"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-300"
+          >
+            <span className="flex items-center gap-2">
+              <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              This score is out of date: {OUTDATED[outdated.join()]} since it was given.
+            </span>
+            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={handleRescore} disabled={isBusy}>
+              Score again
+            </Button>
+          </div>
+        )}
 
         {/* Auto-generate status banner */}
         {(limits || needsPerson) && <div className={cn(

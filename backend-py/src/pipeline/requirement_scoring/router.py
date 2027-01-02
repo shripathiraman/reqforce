@@ -54,9 +54,11 @@ async def batch_score(
 
 @router.get("/{ticket_id}", response_model_exclude_none=True)
 async def get_ticket_evaluation(
-    ticket: Annotated[JiraTicket, Depends(visible_ticket)],
+    ticket: Annotated[JiraTicket, Depends(visible_ticket)], db: Db
 ) -> ScoreResponse:
-    return service.stored_score(ticket)
+    score = service.stored_score(ticket)
+    score.outdated_because = await service.outdated_because(db, ticket)
+    return score
 
 
 @router.get("/{ticket_id}/history", response_model_exclude_none=True)

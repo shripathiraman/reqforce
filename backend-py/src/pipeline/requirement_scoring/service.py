@@ -7,13 +7,15 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 from xml.sax.saxutils import escape
 
+import structlog
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.exceptions import ConflictError
 from src.identity.security import CurrentUser
 from src.langfuse_client import record_trace_score, trace_url
 from src.pipeline.generator.jobs import ensure_job, send_generation
@@ -25,6 +27,8 @@ from src.pipeline.requirement import requirement_lists
 from src.pipeline.requirement_scoring.config import (
     SCORING_PROMPT,
     ScoringConfig,
+    about_projects,
+    load_project_rules,
     load_scoring_config,
 )
 from src.pipeline.requirement_scoring.configurable import (
@@ -68,6 +72,9 @@ REWRITE_BY_THE_CHECKS = (
 )
 
 
+logger = structlog.get_logger(__name__)
+
+
 @dataclass(frozen=True)
 class Score:
     evaluation: RequirementEvaluation
@@ -98,13 +105,15 @@ def _requirement(ticket: JiraTicket, draft: str | None = None) -> Requirement:
     return stored if draft is None else read_draft(draft, stored)
 
 
+def _checks(rules: list[ScoringRule]) -> Any:
+    return RULES.dump_python(active_rules(rules), mode="json", by_alias=True, exclude_none=True)
+
+
 def _scored_with(
     ticket: JiraTicket, requirement: Requirement, config: ScoringConfig
 ) -> dict[str, Any]:
     return {
-        "checks": RULES.dump_python(
-            active_rules(config.rules), mode="json", by_alias=True, exclude_none=True
-        ),
+        "checks": _checks(config.rules),
         "aboutProjects": config.about,
         "ticket": {
             "title": ticket.summary,
@@ -367,6 +376,42 @@ async def score_history(db: AsyncSession, ticket_id: UUID) -> list[ScoreRecord]:
         )
         for row in rows
     ]
+
+
+async def outdated_because(db: AsyncSession, ticket: JiraTicket) -> list[Literal["rules", "ticket"]]:
+    """Whether the checks, the rule set's text or the ticket's text differ from the last score.
+
+    A score from before the history has nothing to compare with.
+    """
+    scored_with = await db.scalar(
+        select(RequirementScore.scored_with)
+        .where(RequirementScore.ticket_id == ticket.id)
+        .order_by(RequirementScore.scored_at.desc())
+        .limit(1)
+    )
+    if scored_with is None or ticket.requirement_score is None:
+        return []
+    reasons: list[Literal["rules", "ticket"]] = []
+    try:
+        project = await load_project_rules(db, ticket.project_id)
+    except ConflictError:
+        # Rules that cannot be read must not stop the ticket from being shown
+        logger.warning("score_not_compared", ticket_id=str(ticket.id), exc_info=True)
+    else:
+        now = _checks(project.rules), about_projects(project.chain)
+        if now != (scored_with["checks"], scored_with["aboutProjects"]):
+            reasons.append("rules")
+    requirement = _requirement(ticket)
+    # Story points, priority and the like also reach the AI, but do not make a score old
+    text = {
+        "title": ticket.summary,
+        "description": requirement.description,
+        "acceptanceCriteria": requirement.criteria,
+        "constraints": requirement.constraints,
+    }
+    if any(scored_with["ticket"][key] != value for key, value in text.items()):
+        reasons.append("ticket")
+    return reasons
 
 
 async def visible_ids(

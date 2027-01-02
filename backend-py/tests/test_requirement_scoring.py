@@ -737,3 +737,48 @@ async def test_the_history_of_another_project_cannot_be_read(
     response = await migrated_client.get(f"{URL}/{ticket}/history", headers=tester)
 
     assert response.status_code == 404
+
+
+async def test_a_score_is_out_of_date_when_the_rules_or_the_ticket_change(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    ai: Provider,
+    follow: Any,
+) -> None:
+    ticket = add_ticket(empty_database, STORY, "First text")
+    ai.answers[GROQ] = [review(adjustment=0), review(adjustment=0)]
+
+    async def outdated() -> list[str]:
+        response = await migrated_client.get(f"{URL}/{ticket}", headers=lead)
+        assert response.status_code == 200, response.text
+        reasons: list[str] = response.json()["outdatedBecause"]
+        return reasons
+
+    await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
+    assert await outdated() == []
+
+    await follow("Gaming")
+    assert await outdated() == ["rules"]
+
+    with connect(empty_database) as database:
+        database.execute("UPDATE jira_tickets SET description = 'Second text'")
+    assert await outdated() == ["rules", "ticket"]
+
+    await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
+    assert await outdated() == []
+
+
+async def test_a_score_from_before_the_history_is_not_called_out_of_date(
+    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str]
+) -> None:
+    breakdown = {
+        part: {"score": 1, "max": 1, "notes": ""}
+        for part in ("title", "businessValue", "acceptanceCriteria", "clarityConstraints")
+    }
+    evaluation = {"totalScore": 9, "totalPct": 100, "breakdown": breakdown, "improvements": []}
+    ticket = add_ticket(empty_database, STORY, evaluation=evaluation)
+
+    response = await migrated_client.get(f"{URL}/{ticket}", headers=lead)
+
+    assert response.json()["outdatedBecause"] == []

@@ -98,6 +98,7 @@ export const queryKeys = {
     ] as const,
     stats: () => [...queryKeys.jiraTickets.all, 'stats'] as const,
     detail: (id: string) => [...queryKeys.jiraTickets.all, 'detail', id] as const,
+    score: (id: string) => [...queryKeys.jiraTickets.all, 'score', id] as const,
     projects: () => [...queryKeys.jiraTickets.all, 'projects'] as const,
     availableProjects: () => [...queryKeys.jiraTickets.all, 'available-projects'] as const,
     projectChoices: (key: string) => [...queryKeys.jiraTickets.all, 'choices', key] as const,
