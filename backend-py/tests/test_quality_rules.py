@@ -525,3 +525,50 @@ def test_checks_get_points_back_on_a_downgrade(
     assert execute("SELECT rules->0->'points' FROM scoring_templates WHERE name = 'Gaming'") == [
         (1,)
     ]
+
+
+async def test_a_rule_set_cannot_replace_a_check_of_the_standard(
+    rules: Rules, lead: Headers
+) -> None:
+    await rules.set_standard(check("A", "log"))
+    own = await rules.add("Payments", check("D", "card"))
+    message = '"A" has the ID of a check in the company standard. A rule set can only add checks.'
+
+    created = await rules.client.post(
+        f"{URL}/rule-sets",
+        headers=lead,
+        json={"name": "Loose", "checks": [check("A", "anything")], "projectIds": []},
+    )
+    saved = await rules.client.put(
+        f"{URL}/rule-sets/{own['id']}",
+        headers=lead,
+        json={
+            "name": "Payments",
+            "checks": [check("D", "card"), check("A", "anything")],
+            "projectIds": [],
+            "version": own["version"],
+        },
+    )
+
+    for response in (created, saved):
+        assert response.status_code == 409, response.text
+        assert response.json()["message"] == message
+
+
+async def test_the_standard_cannot_take_the_id_of_a_check_of_a_rule_set(
+    rules: Rules, lead: Headers
+) -> None:
+    await rules.set_standard(check("A", "log"))
+    await rules.add("Payments", check("D", "card"))
+    version = (await rules.read())["standard"]["version"]
+
+    response = await rules.client.put(
+        f"{URL}/standard",
+        headers=lead,
+        json={"checks": [check("A", "log"), check("D", "pay")], "version": version},
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["message"] == (
+        '"D" has the ID of a check in the rule set "Payments". Give the new check its own ID.'
+    )
