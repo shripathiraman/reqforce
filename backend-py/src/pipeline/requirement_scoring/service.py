@@ -63,7 +63,7 @@ SCORER = Agent(
     prompt_name=SCORING_PROMPT,
 )
 # The rules count, and only the model can tell that what they counted is of no use
-LOWEST_ADJUSTMENT, HIGHEST_ADJUSTMENT = -3, 1
+LOWEST_ADJUSTMENT, HIGHEST_ADJUSTMENT = -2, 1
 # In the message and not in the system prompt, so that an edited scoring prompt keeps it
 REWRITE_BY_THE_CHECKS = (
     "In revisedStory, meet every missed check, the must-have ones first, and keep every met "
@@ -220,9 +220,7 @@ def _combine(
     base = rules.total_score
     total = base
     if sure:
-        # The adjustment counts half, and half a point goes its way. Otherwise -1 would be lost.
-        total = _round(base + adjustment / 2, down=adjustment < 0)
-        total = max(0, min(MAX_SCORE, total))
+        total = max(0, min(MAX_SCORE, base + adjustment))
     return rules.model_copy(
         update={
             "total_score": total,

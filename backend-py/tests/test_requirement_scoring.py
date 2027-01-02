@@ -301,7 +301,7 @@ async def test_a_click_scores_with_ai_and_moves_only_a_parsed_ticket_without_tes
 
     body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
 
-    # 3 x 0.5 + 2 x 0.5 is 2.5, and half rounds the way that the AI wants
+    # The checks give 3, and the AI takes off 1
     assert body["requirementScore"] == 2
     assert body["requirementEvaluation"]["llmAdjustment"] == -1
     assert execute("SELECT status::text FROM jira_tickets") == [(after,)]
@@ -482,8 +482,8 @@ async def test_what_a_project_once_had_of_its_own_does_not_count(
     body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
 
     evaluation = body["requirementEvaluation"]
-    # 2 of 11 checks is 2. Half of the way to 0 is 1.
-    assert (evaluation["rulesScore"], body["requirementScore"]) == (2, 1)
+    # 2 of 11 checks is 2, and the AI takes off 2
+    assert (evaluation["rulesScore"], body["requirementScore"]) == (2, 0)
     assert evaluation["hitlRequired"] is False
     request = ai.body()
     assert request["model"] != "a-model"
@@ -842,3 +842,27 @@ async def test_a_score_names_the_rule_set_that_was_used(
     met = [check for check in second["requirementEvaluation"]["checks"] if check["met"]]
     assert met
     assert all("needs" not in check for check in met)
+
+
+@pytest.mark.parametrize(
+    ("adjustment", "recorded", "score"),
+    # The checks give 3. The AI takes off up to 2 or adds 1, each point as it is.
+    [(0, 0, 3), (-1, -1, 2), (-2, -2, 1), (-3, -2, 1), (1, 1, 4), (2, 1, 4)],
+)
+async def test_the_adjustment_of_the_ai_counts_point_for_point(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    ai: Provider,
+    adjustment: int,
+    recorded: int,
+    score: int,
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    ai.answers[GROQ] = [review(adjustment=adjustment, confidence=95)]
+
+    body = (await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)).json()
+
+    assert body["requirementEvaluation"]["rulesScore"] == 3
+    assert body["requirementEvaluation"]["llmAdjustment"] == recorded
+    assert body["requirementScore"] == score
