@@ -685,3 +685,55 @@ async def test_the_link_to_the_trace_comes_from_the_settings(
         assert response.status_code == 200, response.text
         evaluation = response.json()["requirementEvaluation"]
         assert evaluation.get("langfuseTraceUrl") == (link + trace_id if link else None)
+
+
+async def test_every_score_is_kept_with_what_it_was_based_on(
+    migrated_client: AsyncClient, empty_database: str, lead: dict[str, str], ai: Provider
+) -> None:
+    ticket = add_ticket(empty_database, STORY, "First text", criteria=["It works"])
+    ai.answers[GROQ] = [review(adjustment=0), review(adjustment=0)]
+    await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
+    with connect(empty_database) as database:
+        database.execute("UPDATE jira_tickets SET description = 'Second text'")
+    await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
+
+    response = await migrated_client.get(f"{URL}/{ticket}/history", headers=lead)
+
+    assert response.status_code == 200, response.text
+    latest, first = response.json()
+    assert latest["scoredWith"]["ticket"]["description"] == "Second text"
+    assert first["scoredWith"]["ticket"]["description"] == "First text"
+    assert first["scoredWith"]["ticket"]["title"] == STORY
+    assert first["scoredWith"]["ticket"]["acceptanceCriteria"] == ["It works"]
+    assert "Says who it is for" in [check["name"] for check in first["scoredWith"]["checks"]]
+    assert first["scoredWith"]["aboutProjects"] == ""
+    assert first["requirementEvaluation"]["provenance"]["rules"].startswith("Company standard ")
+    assert first["requirementScoredAt"] < latest["requirementScoredAt"]
+
+
+async def test_the_history_keeps_the_text_about_the_projects_of_the_rule_set(
+    migrated_client: AsyncClient,
+    empty_database: str,
+    lead: dict[str, str],
+    ai: Provider,
+    follow: Any,
+) -> None:
+    ticket = add_ticket(empty_database, STORY)
+    await follow("Gaming")
+    ai.answers[GROQ] = [review(adjustment=0)]
+    await migrated_client.post(f"{URL}/{ticket}/score", headers=lead)
+
+    [score] = (await migrated_client.get(f"{URL}/{ticket}/history", headers=lead)).json()
+
+    assert score["scoredWith"]["aboutProjects"].startswith("These projects build video games")
+
+
+async def test_the_history_of_another_project_cannot_be_read(
+    migrated_client: AsyncClient, empty_database: str, sign_in: SignIn
+) -> None:
+    ticket = add_ticket(empty_database)
+    tester = await sign_in("Bob", "qa_tester")
+
+    response = await migrated_client.get(f"{URL}/{ticket}/history", headers=tester)
+
+    assert response.status_code == 404

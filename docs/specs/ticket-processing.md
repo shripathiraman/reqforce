@@ -95,6 +95,8 @@ The ticket text is untrusted. Both prompts tell the model so, and the model's an
 
 Each result is stored with its Jira key and version, the rules and prompt used, provider, model, job ID, trace ID and time (`provenance`). The score of the rules and the adjustment of the model are stored separately.
 
+Every score that is saved is also kept in `requirement_scores`, with the result, the checks that applied, the text about the projects of the rule set, and what the ticket said. `GET /api/v1/requirement-scoring/{ticketId}/history` returns them, the latest first, to whoever can see the ticket. A preview or a simulation is not kept, and neither are scores from before this table. The history goes when its ticket is deleted. No page shows it yet.
+
 ## Differences from NestJS
 
 - NestJS gave each rule a number of points. Here every check counts the same.
