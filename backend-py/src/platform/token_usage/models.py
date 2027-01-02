@@ -77,6 +77,15 @@ class TokenUsage(Base):
     cached_input_tokens: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0")
     )
+    cache_write_input_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
+    input_audio_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
+    output_audio_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
     is_cached: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     cost_euro: Mapped[Decimal] = mapped_column(Numeric(10, 6), nullable=False)
     latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)

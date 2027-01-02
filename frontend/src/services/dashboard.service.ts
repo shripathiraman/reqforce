@@ -33,7 +33,16 @@ type BackendDashboardResponse = {
     date?: string;
     day?: string;
     inputTokens?: number;
+    inputUncachedTokens?: number;
+    inputCachedTokens?: number;
+    cacheWriteInputTokens?: number;
+    inputAudioTokens?: number;
     outputTokens?: number;
+    outputAudioTokens?: number;
+    totalTokens?: number;
+    calls?: number;
+    model?: string;
+    project?: string;
     costEur?: number;
     costEuro?: number;
     cost?: number;
@@ -79,7 +88,21 @@ const normalizeTokenUsage = (data: BackendDashboardResponse): TokenUsageData[] =
     .map((entry) => ({
       date: String(entry.date ?? entry.day ?? ''),
       inputTokens: Number(entry.inputTokens ?? 0),
+      inputUncachedTokens:
+        entry.inputUncachedTokens !== undefined ? Number(entry.inputUncachedTokens) : undefined,
+      inputCachedTokens:
+        entry.inputCachedTokens !== undefined ? Number(entry.inputCachedTokens) : undefined,
+      cacheWriteInputTokens:
+        entry.cacheWriteInputTokens !== undefined ? Number(entry.cacheWriteInputTokens) : undefined,
+      inputAudioTokens:
+        entry.inputAudioTokens !== undefined ? Number(entry.inputAudioTokens) : undefined,
       outputTokens: Number(entry.outputTokens ?? 0),
+      outputAudioTokens:
+        entry.outputAudioTokens !== undefined ? Number(entry.outputAudioTokens) : undefined,
+      totalTokens: entry.totalTokens !== undefined ? Number(entry.totalTokens) : undefined,
+      calls: entry.calls !== undefined ? Number(entry.calls) : undefined,
+      model: entry.model,
+      project: entry.project,
       costEur: Number(entry.costEur ?? entry.costEuro ?? entry.cost ?? 0),
     }))
     .filter((entry) => entry.date.length > 0);

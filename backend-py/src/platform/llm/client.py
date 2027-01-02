@@ -47,6 +47,9 @@ class Reply:
     input_tokens: int = 0
     output_tokens: int = 0
     cached_tokens: int = 0
+    cache_write_input_tokens: int = 0
+    input_audio_tokens: int = 0
+    output_audio_tokens: int = 0
     latency_ms: int = 0
 
 
@@ -107,17 +110,39 @@ def _status_error(
     return ProviderError(reason)
 
 
+def _extra_int(obj: Any, *keys: str) -> int:
+    if obj is None:
+        return 0
+    extra = getattr(obj, "model_extra", None)
+    for key in keys:
+        value = getattr(obj, key, None)
+        if value is None and isinstance(extra, dict):
+            value = extra.get(key)
+        if value is not None:
+            return int(value)
+    return 0
+
+
 def _reply(completion: ChatCompletion) -> Reply:
     usage = completion.usage
     if usage is None:
         return Reply(completion.choices[0].message.content or "")
-    details = usage.prompt_tokens_details
+    prompt_details = usage.prompt_tokens_details
+    completion_details = usage.completion_tokens_details
     return Reply(
         content=completion.choices[0].message.content or "",
         input_tokens=usage.prompt_tokens,
         # Some providers count hidden thinking only in the total
         output_tokens=max(usage.completion_tokens, usage.total_tokens - usage.prompt_tokens),
-        cached_tokens=(details.cached_tokens or 0) if details else 0,
+        cached_tokens=(prompt_details.cached_tokens or 0) if prompt_details else 0,
+        cache_write_input_tokens=(
+            _extra_int(
+                prompt_details, "cache_creation_input_tokens", "cache_write_input_tokens"
+            )
+            or _extra_int(usage, "cache_creation_input_tokens", "cache_write_input_tokens")
+        ),
+        input_audio_tokens=(prompt_details.audio_tokens or 0) if prompt_details else 0,
+        output_audio_tokens=(completion_details.audio_tokens or 0) if completion_details else 0,
     )
 
 

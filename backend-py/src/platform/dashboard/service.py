@@ -304,6 +304,10 @@ async def get_token_usage_trend(db: AsyncSession, days: int = 30) -> list[dict[s
                 func.coalesce(func.sum(TokenUsage.cost_euro), 0),
                 func.coalesce(func.sum(TokenUsage.input_tokens), 0),
                 func.coalesce(func.sum(TokenUsage.output_tokens), 0),
+                func.coalesce(func.sum(TokenUsage.cached_input_tokens), 0),
+                func.coalesce(func.sum(TokenUsage.cache_write_input_tokens), 0),
+                func.coalesce(func.sum(TokenUsage.input_audio_tokens), 0),
+                func.coalesce(func.sum(TokenUsage.output_audio_tokens), 0),
                 func.count(TokenUsage.id),
             )
             .where(TokenUsage.created_at >= since)
@@ -317,9 +321,16 @@ async def get_token_usage_trend(db: AsyncSession, days: int = 30) -> list[dict[s
             "cost": float(c),
             "costEuro": float(c),
             "inputTokens": int(i),
+            "inputCachedTokens": int(cached),
+            "inputUncachedTokens": max(0, int(i) - int(cached)),
+            "cacheWriteInputTokens": int(cache_write),
+            "inputAudioTokens": int(input_audio),
             "outputTokens": int(o),
-            "totalTokens": int(i) + int(o),
+            "outputAudioTokens": int(output_audio),
+            "totalTokens": (
+                int(i) + int(cache_write) + int(input_audio) + int(o) + int(output_audio)
+            ),
             "calls": int(cnt),
         }
-        for d, c, i, o, cnt in rows
+        for d, c, i, o, cached, cache_write, input_audio, output_audio, cnt in rows
     ]
